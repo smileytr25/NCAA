@@ -67,8 +67,7 @@ def main():
             cursor.executemany("""
                 INSERT INTO player_photos (season, player, team, photo_url)
                 VALUES (%s, %s, %s, %s)
-                ON CONFLICT (season, player, team) DO UPDATE SET
-                    photo_url = EXCLUDED.photo_url
+                ON CONFLICT (season, player, team) DO NOTHING
             """, rows)
 
         conn.commit()
