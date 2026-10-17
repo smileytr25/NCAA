@@ -5,26 +5,13 @@ from bs4 import BeautifulSoup, Comment
 import time 
 from io import StringIO 
 import os 
-import psycopg2 
 import unicodedata 
 from dotenv import load_dotenv
-from zoneinfo import ZoneInfo
-from datetime import date
 from datetime import datetime, timedelta
+from db import get_db_connection
+from util import arizona_today, get_season
 
 load_dotenv()
-
-ARIZONA_TIMEZONE = ZoneInfo("America/Phoenix")
-
-def arizona_today() -> date:
-    """Return today's date in Arizona time for all scraper date boundaries."""
-    return datetime.now(ARIZONA_TIMEZONE).date()
-
-def get_season(date_value=None) -> str:
-
-    date = pd.Timestamp(date_value) if date_value is not None else pd.Timestamp(arizona_today())
-    start_year = date.year if date.month >= 10 else date.year - 1
-    return f"{start_year}-{str(start_year + 1)[-2:]}"
 
 def normalize_name(s):
     if s is None:
@@ -39,13 +26,6 @@ def normalize_name(s):
     s = s.replace("’", "'").replace("‘", "'")
 
     return s.strip()
-
-def get_db_connection():
-    database_url = os.getenv("DATABASE_URL")
-    if not database_url:
-        raise RuntimeError("DATABASE_URL environment variable is not set")
-
-    return psycopg2.connect(database_url)
 
 def get_game_box_score(game_link: str, date: str, gameID: str) -> pd.DataFrame:
     box_score_url = f"https://www.sports-reference.com{game_link}"

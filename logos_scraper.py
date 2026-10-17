@@ -1,0 +1,62 @@
+import requests 
+from bs4 import BeautifulSoup
+from dotenv import load_dotenv
+from db import get_db_connection
+from util import get_season
+
+def main():
+    load_dotenv()
+    url = "https://www.ncaa.com/standings/basketball-men/d1"
+    r = requests.get(url, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError("Error requesting page")
+
+    conf_logos = {}
+    tm_logos = {} 
+
+    soup = BeautifulSoup(r.content, "html.parser")
+    main_section = soup.find("div", class_="layout--has-sidebar")
+
+    conference_logos = main_section.find_all("figure", class_="standings-conference")
+    for logo in conference_logos:
+        conference_name = logo.text 
+        conf_logos[conference_name] = logo.find("image")["src"]
+
+    tables = main_section.find_all("table")
+    for table in tables:
+        rows = table.find("tbody").find_all("tr")
+
+        for row in rows:
+            team = row.find("td")
+            team_name = team.text 
+            tm_logos[team_name] = team.find("img")["src"]
+
+    season = get_season()
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    insert_query = """
+        INSERT INTO logo_images (season, name, logo_url) VALUES (
+        %s, %s, %s)
+        ON CONFLICT (season, name) DO UPDATE SET
+            logo_url = EXCLUDED.logo_url;
+        """
+
+    for conf, url in conf_logos.items():
+        cursor.execute(insert_query, (season, conf, url))
+    
+    conn.commit() 
+
+    for team, url in tm_logos.items():
+        cursor.execute(insert_query, (season, team, url))
+    
+    conn.commit()
+
+    cursor.close()
+    conn.close()
+
+if __name__ == "__main__":
+    main()
+
+

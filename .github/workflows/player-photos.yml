@@ -1,0 +1,31 @@
+name: Player photos scraper
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Optional season override, such as 2025-26"
+        required: false
+        type: string
+
+jobs:
+  scrape-player-photos:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Scrape player photos
+        run: python player_photos_scraper.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SEASON: ${{ inputs.season }}

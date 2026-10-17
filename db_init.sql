@@ -126,14 +126,19 @@ CREATE TABLE IF NOT EXISTS schedule (
 
 DROP TABLE IF EXISTS player_photos;
 CREATE TABLE IF NOT EXISTS player_photos (
-    player VARCHAR,
-    photo_url VARCHAR 
+    season VARCHAR NOT NULL,
+    player VARCHAR NOT NULL,
+    team VARCHAR NOT NULL,
+    photo_url VARCHAR,
+    UNIQUE (season, player, team)
 );
 
 DROP TABLE IF EXISTS logo_images;
 CREATE TABLE IF NOT EXISTS logo_images (
-    team VARCHAR,
-    logo_url VARCHAR 
+    season VARCHAR NOT NULL,
+    name VARCHAR NOT NULL,
+    logo_url VARCHAR NOT NULL,
+    UNIQUE (season, name)
 );
 
 DROP TABLE IF EXISTS team_totals;
@@ -164,10 +169,6 @@ CREATE TABLE IF NOT EXISTS team_totals (
     fg2_pct FLOAT,
     UNIQUE (season, team)
 );
-
-DROP INDEX IF EXISTS team_totals_team_unique;
-CREATE UNIQUE INDEX IF NOT EXISTS team_totals_team_unique
-    ON team_totals (team);
 
 DROP TABLE IF EXISTS team_ratings;
 CREATE TABLE IF NOT EXISTS team_ratings (
