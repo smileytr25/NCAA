@@ -1,0 +1,29 @@
+name: Daily NCAA scraper
+
+on:
+  schedule:
+    # 12:00 PM America/Phoenix (Arizona is UTC-7 year-round).
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run daily scraper
+        run: python scraper.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DAY_SCORES_URL: ${{ secrets.DAY_SCORES_URL }}
