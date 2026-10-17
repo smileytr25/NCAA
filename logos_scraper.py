@@ -1,3 +1,4 @@
+import os
 import requests 
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
@@ -31,7 +32,7 @@ def main():
             team_name = team.text 
             tm_logos[team_name] = team.find("img")["src"]
 
-    season = get_season()
+    season = os.getenv("SEASON") or get_season()
 
     conn = get_db_connection()
     cursor = conn.cursor()
