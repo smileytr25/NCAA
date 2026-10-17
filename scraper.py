@@ -133,6 +133,9 @@ def get_day_games_data(month: int, day: int, year: int, throttle: int = 15, thro
     pages_visited = 0
     start_time = time.time() 
 
+    if games is None:
+        return pd.DataFrame(), pd.DataFrame(), []
+
     for game in games:
         teams = game.find_all("tr", class_=["winner", "loser"])
         
@@ -174,6 +177,10 @@ def get_day_games_data(month: int, day: int, year: int, throttle: int = 15, thro
         gameID = f"{date}-{teams[0].find('a').text}-vs-{teams[1].find('a').text}-m"
 
         box_score_dict = get_game_box_score(game_link, date, gameID) # Add the box score dictionary to the list
+        if box_score_dict is None:
+            print(f"Skipping unavailable box score: {gameID}")
+            continue
+
         men_game_box_scores.append(box_score_dict)
 
         game_data_row = { # Add a game level summary to the list 
@@ -438,6 +445,11 @@ def update_data(date_start, date_end):
     
     dates = get_dates(date_start, date_end)
     games_df, teams_df, box_scores = get_days_game_data(dates)
+
+    if not box_scores:
+        print(f"No completed box scores found between {date_start} and {date_end}; nothing to update.")
+        conn.close()
+        return
 
     for box in box_scores:
         (four_factors, away_box_score_basic, home_box_score_basic, away_box_score_advanced, home_box_score_advanced) = format_box_score(box)
