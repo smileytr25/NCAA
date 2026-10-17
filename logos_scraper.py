@@ -21,7 +21,7 @@ def main():
     conference_logos = main_section.find_all("figure", class_="standings-conference")
     for logo in conference_logos:
         conference_name = logo.text 
-        conf_logos[conference_name] = logo.find("image")["src"]
+        conf_logos[conference_name] = logo.find("img")["src"]
 
     tables = main_section.find_all("table")
     for table in tables:
