@@ -515,8 +515,7 @@ def update_data(date_start, date_end):
             gameid, player, date, team, opponent, venue, result, role,
             mp, fgm, fga, fg_pct, fg3m, fg3a, fg3_pct, fg2m, fg2a, fg2_pct,
             ftm, fta, ft_pct, orb, drb, trb, ast, stl, blk, tov, pf, pts, gmsc
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ) VALUES %s
         ON CONFLICT (gameid, player) DO UPDATE SET
             date = EXCLUDED.date,
             team = EXCLUDED.team,
@@ -548,7 +547,13 @@ def update_data(date_start, date_end):
             pts = EXCLUDED.pts,
             gmsc = EXCLUDED.gmsc;
     """
-    execute_values(cursor, insert_query, basic_player_rows, page_size=1000)
+    execute_values(
+        cursor,
+        insert_query,
+        basic_player_rows,
+        template="(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        page_size=1000,
+    )
 
     conn.commit() 
 
@@ -569,8 +574,7 @@ def update_data(date_start, date_end):
             gameid, player, team, opponent, venue, result, role,
             mp, ts_pct, efg_pct, fg3a_ratio, ftr, orb_pct, drb_pct, trb_pct, ast_pct,
             stl_pct, blk_pct, tov_pct, usg_pct, ortg, drtg, bpm
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-        %s, %s, %s, %s, %s, %s, %s)
+        ) VALUES %s
         ON CONFLICT (gameid, player) DO UPDATE SET
             team = EXCLUDED.team,
             opponent = EXCLUDED.opponent,
@@ -594,7 +598,13 @@ def update_data(date_start, date_end):
             drtg = EXCLUDED.drtg,
             bpm = EXCLUDED.bpm;
     """
-    execute_values(cursor, insert_query, advanced_player_rows, page_size=1000)
+    execute_values(
+        cursor,
+        insert_query,
+        advanced_player_rows,
+        template="(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        page_size=1000,
+    )
         
     conn.commit()
 
