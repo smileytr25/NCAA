@@ -34,12 +34,13 @@ jobs:
       - name: Run daily scraper
         run: |
           if [[ -n "${{ inputs.start_date }}" || -n "${{ inputs.end_date }}" ]]; then
-            python -m scraper.scraper \
+            python -u -m scraper.scraper \
               --start-date "${{ inputs.start_date }}" \
               --end-date "${{ inputs.end_date }}"
           else
-            python -m scraper.scraper
+            python -u -m scraper.scraper
           fi
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DAY_SCORES_URL: ${{ secrets.DAY_SCORES_URL }}
+          PYTHONUNBUFFERED: "1"
