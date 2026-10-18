@@ -13,6 +13,76 @@ CREATE TABLE IF NOT EXISTS games (
     winner VARCHAR,
     PRIMARY KEY (season, gameid)
 );
+
+DROP TABLE IF EXISTS players_box_advanced;
+DROP TABLE IF EXISTS players_box;
+DROP TABLE IF EXISTS players_box_w_conferences;
+CREATE TABLE IF NOT EXISTS players_box (
+    gameid VARCHAR NOT NULL,
+    player VARCHAR NOT NULL,
+    date DATE,
+    team VARCHAR,
+    opponent VARCHAR,
+    venue VARCHAR,
+    result VARCHAR,
+    role VARCHAR,
+    mp FLOAT,
+    fgm INT,
+    fga INT,
+    fg_pct FLOAT,
+    fg3m INT,
+    fg3a INT,
+    fg3_pct FLOAT,
+    fg2m INT,
+    fg2a INT,
+    fg2_pct FLOAT,
+    ftm INT,
+    fta INT,
+    ft_pct FLOAT,
+    orb INT,
+    drb INT,
+    trb INT,
+    ast INT,
+    stl INT,
+    blk INT,
+    tov INT,
+    pf INT,
+    pts INT,
+    gmsc FLOAT,
+    PRIMARY KEY (gameid, player)
+);
+
+CREATE TABLE IF NOT EXISTS players_box_advanced (
+    gameid VARCHAR NOT NULL,
+    player VARCHAR NOT NULL,
+    team VARCHAR,
+    opponent VARCHAR,
+    venue VARCHAR,
+    result VARCHAR,
+    role VARCHAR,
+    mp FLOAT,
+    ts_pct FLOAT,
+    efg_pct FLOAT,
+    fg3a_ratio FLOAT,
+    orb_pct FLOAT,
+    drb_pct FLOAT,
+    trb_pct FLOAT,
+    ast_pct FLOAT,
+    stl_pct FLOAT,
+    blk_pct FLOAT,
+    tov_pct FLOAT,
+    usg_pct FLOAT,
+    ortg FLOAT,
+    drtg FLOAT,
+    bpm FLOAT,
+    PRIMARY KEY (gameid, player)
+);
+
+CREATE TABLE IF NOT EXISTS players_box_w_conferences (
+    LIKE players_box INCLUDING ALL,
+    conference VARCHAR
+);
+
 DROP TABLE IF EXISTS teams;
 CREATE TABLE IF NOT EXISTS teams (
     season VARCHAR NOT NULL,
@@ -23,6 +93,12 @@ CREATE TABLE IF NOT EXISTS teams (
     points INT,
     result VARCHAR,
     UNIQUE (season, gameid, team)
+);
+
+DROP TABLE IF EXISTS teams_w_conferences;
+CREATE TABLE IF NOT EXISTS teams_w_conferences (
+    LIKE teams INCLUDING ALL,
+    conference VARCHAR
 );
 
 DROP TABLE IF EXISTS conferences;
@@ -163,6 +239,13 @@ CREATE TABLE IF NOT EXISTS matchups (
     UNIQUE (season, gameid, team)
 );
 
+DROP TABLE IF EXISTS matchups_w_conferences;
+CREATE TABLE IF NOT EXISTS matchups_w_conferences (
+    LIKE matchups INCLUDING ALL,
+    team_conference VARCHAR,
+    opp_conference VARCHAR
+);
+
 DROP TABLE IF EXISTS schedule;
 CREATE TABLE IF NOT EXISTS schedule (
     season VARCHAR NOT NULL,
@@ -241,5 +324,16 @@ CREATE TABLE IF NOT EXISTS game_distribution_metrics (
     metrics_json TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team, opponent, gamedate, n_samples, sims, blowout_margin)
+);
+
+DROP TABLE IF EXISTS game_point_predictions;
+CREATE TABLE IF NOT EXISTS game_point_predictions (
+    team VARCHAR(255) NOT NULL,
+    opponent VARCHAR(255) NOT NULL,
+    gamedate DATE NOT NULL,
+    location VARCHAR(20) NOT NULL,
+    prediction_json TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (team, opponent, gamedate)
 );
 

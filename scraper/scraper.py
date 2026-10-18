@@ -422,8 +422,6 @@ def get_team_totals_df(box_scores: list[dict]) -> pd.DataFrame:
     return team_totals_df
 
 def update_data(date_start, date_end):
-    conn = get_db_connection()
-    cursor = conn.cursor()
     season = get_season(date_start)
     
     dates = get_dates(date_start, date_end)
@@ -431,8 +429,13 @@ def update_data(date_start, date_end):
 
     if not box_scores:
         print(f"No completed box scores found between {date_start} and {date_end}; nothing to update.")
-        conn.close()
         return
+
+    # Open the database connection only after scraping is complete. A long
+    # historical scrape can otherwise leave the SSL connection idle long
+    # enough for the database provider to close it before inserts begin.
+    conn = get_db_connection()
+    cursor = conn.cursor()
 
     for box in box_scores:
         (four_factors, away_box_score_basic, home_box_score_basic, away_box_score_advanced, home_box_score_advanced) = format_box_score(box)
@@ -496,7 +499,7 @@ def update_data(date_start, date_end):
         INSERT INTO players_box (
             gameid, player, date, team, opponent, venue, result, role,
             mp, fgm, fga, fg_pct, fg3m, fg3a, fg3_pct, fg2m, fg2a, fg2_pct,
-            ftm, fta, ft_pct, orb, drb, trb, ast, stl, blk, tov, pf, pts, gmsc,
+            ftm, fta, ft_pct, orb, drb, trb, ast, stl, blk, tov, pf, pts, gmsc
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
         %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (gameid, player) DO NOTHING;
