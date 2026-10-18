@@ -5,6 +5,15 @@ on:
     # 12:00 PM America/Phoenix (Arizona is UTC-7 year-round).
     - cron: "0 19 * * *"
   workflow_dispatch:
+    inputs:
+      start_date:
+        description: "First date to scrape (YYYY-MM-DD)"
+        required: false
+        type: string
+      end_date:
+        description: "Last date to scrape (YYYY-MM-DD, inclusive)"
+        required: false
+        type: string
 
 jobs:
   scrape:
@@ -23,7 +32,14 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run daily scraper
-        run: python -m scraper.scraper
+        run: |
+          if [[ -n "${{ inputs.start_date }}" || -n "${{ inputs.end_date }}" ]]; then
+            python -m scraper.scraper \
+              --start-date "${{ inputs.start_date }}" \
+              --end-date "${{ inputs.end_date }}"
+          else
+            python -m scraper.scraper
+          fi
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DAY_SCORES_URL: ${{ secrets.DAY_SCORES_URL }}

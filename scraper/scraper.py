@@ -5,13 +5,17 @@ from bs4 import BeautifulSoup, Comment
 import time 
 from io import StringIO 
 import os 
+import argparse
 import unicodedata 
 from dotenv import load_dotenv
 from datetime import datetime, timedelta
 from utility.db import get_db_connection
 from utility.util import arizona_today, get_season
+from utility.rate_limiter import RateLimiter
 
 load_dotenv()
+
+SPORTS_REFERENCE_RATE_LIMITER = RateLimiter(max_requests=15, window_seconds=60)
 
 def normalize_name(s):
     if s is None:
@@ -30,6 +34,7 @@ def normalize_name(s):
 def get_game_box_score(game_link: str, date: str, gameID: str) -> pd.DataFrame:
     box_score_url = f"https://www.sports-reference.com{game_link}"
 
+    SPORTS_REFERENCE_RATE_LIMITER.acquire()
     r = requests.get(box_score_url)
     if r.status_code == 404:
         return 
@@ -37,6 +42,7 @@ def get_game_box_score(game_link: str, date: str, gameID: str) -> pd.DataFrame:
     if r.status_code != 200:
         print(f"Rate limited. Waiting {r.headers['Retry-After']} seconds.")
         time.sleep(int(r.headers['Retry-After']))
+        SPORTS_REFERENCE_RATE_LIMITER.acquire()
         r = requests.get(box_score_url)
     
     soup = BeautifulSoup(r.text, "html.parser")
@@ -85,12 +91,16 @@ def get_day_games(date: str):
     day_scores_url = os.getenv("DAY_SCORES_URL")
     if not day_scores_url:
         raise RuntimeError("DAY_SCORES_URL environment variable is not set")
-    
+
     month, day, year = map(int, date.split("-"))
+
+    SPORTS_REFERENCE_RATE_LIMITER.acquire()
+
     r = requests.get(day_scores_url.format(month, day, year))
     if r.status_code != 200:
         print(f"Rate limited. Waiting {r.headers['Retry-After']} seconds.")
         time.sleep(int(r.headers['Retry-After']))
+        SPORTS_REFERENCE_RATE_LIMITER.acquire()
         r = requests.get(day_scores_url.format(month, day, year))
 
     soup = BeautifulSoup(r.text, "html.parser")
@@ -109,9 +119,6 @@ def get_day_games_data(month: int, day: int, year: int, throttle: int = 15, thro
     men_game_data_rows = [] # Game level summaries
     men_team_data_rows = [] # Team level summaries
     men_game_box_scores = [] # Detailed box score dictionaries
-
-    pages_visited = 0
-    start_time = time.time() 
 
     if games is None:
         return pd.DataFrame(), pd.DataFrame(), []
@@ -182,15 +189,6 @@ def get_day_games_data(month: int, day: int, year: int, throttle: int = 15, thro
 
         print(f"Done with {game_data_row['Away Team']} @ {game_data_row["Home Team"]} on {game_data_row["Date"]}")
 
-        pages_visited += 1 
-        if pages_visited >= throttle:
-            sleep_time = max(throttle_time - (time.time() - start_time), 0)
-            print(f"Sleeping for {sleep_time:.2f} seconds")
-            time.sleep(sleep_time)
-
-            start_time = time.time() 
-            pages_visited = 0 
-
     men_games_df = pd.DataFrame(men_game_data_rows)
     men_teams_df = pd.DataFrame(men_team_data_rows)
 
@@ -217,10 +215,6 @@ def get_days_game_data(dates: list[tuple[int, int, int]], throttle: int = 15, th
         box_scores.extend(men_game_box_scores)
 
         print("Done with date:", f"{year}-{month:02d}-{day:02d}")
-        print("Sleeping for 60 seconds before next date...")
-
-        if (month, day, year) != dates[-1]:
-            time.sleep(60)
 
     games_df = pd.concat([games_df] + game_frames, ignore_index=True)
     teams_df = pd.concat([teams_df] + team_frames, ignore_index=True)
@@ -230,6 +224,9 @@ def get_days_game_data(dates: list[tuple[int, int, int]], throttle: int = 15, th
 def get_dates(start, end):
     start_date = datetime.strptime(start, "%Y-%m-%d")
     end_date = datetime.strptime(end, "%Y-%m-%d")
+    if end_date < start_date:
+        raise ValueError("end date must be on or after start date")
+
     delta = end_date - start_date 
 
     dates = [] 
@@ -843,6 +840,35 @@ def model_and_train(start_date, end_date):
 
 
 if __name__ == "__main__":
-    scrape_date = (arizona_today() - timedelta(days=1)).isoformat()
-    update_data(scrape_date, scrape_date)
+    parser = argparse.ArgumentParser(
+        description="Scrape NCAA men's basketball games for a date or inclusive date range."
+    )
+    parser.add_argument(
+        "--start-date",
+        help="First date to scrape, in YYYY-MM-DD format. Defaults to yesterday when omitted.",
+    )
+    parser.add_argument(
+        "--end-date",
+        help="Last date to scrape, in YYYY-MM-DD format (inclusive). Defaults to start date.",
+    )
+    args = parser.parse_args()
+
+    if bool(args.start_date) != bool(args.end_date):
+        parser.error("--start-date and --end-date must be provided together")
+
+    if args.start_date and args.end_date:
+        try:
+            # Parse here so invalid dates produce a useful CLI error instead of a traceback.
+            start_date = datetime.strptime(args.start_date, "%Y-%m-%d").date()
+            end_date = datetime.strptime(args.end_date, "%Y-%m-%d").date()
+        except ValueError:
+            parser.error("dates must use YYYY-MM-DD format")
+
+        if end_date < start_date:
+            parser.error("--end-date must be on or after --start-date")
+
+        update_data(start_date.isoformat(), end_date.isoformat())
+    else:
+        scrape_date = (arizona_today() - timedelta(days=1)).isoformat()
+        update_data(scrape_date, scrape_date)
 

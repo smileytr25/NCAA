@@ -96,6 +96,11 @@ def train():
     for alpha in (0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95):
         predictions[alpha] = np.maximum(0, np.expm1(cv_quantile_preds(alpha, cv, X, y)))
 
+    # Conformal adjustments widen the nominal intervals using held-out predictions.
+    delta_50 = np.quantile(np.maximum(predictions[0.25] - y, y - predictions[0.75]), 0.50)
+    delta_80 = np.quantile(np.maximum(predictions[0.10] - y, y - predictions[0.90]), 0.80)
+    delta_90 = np.quantile(np.maximum(predictions[0.05] - y, y - predictions[0.95]), 0.90)
+
     print(f"Rows: {len(features):,}")
     print(f"Median quantile MAE: {mean_absolute_error(y, predictions[0.50]):.3f}")
 
@@ -104,6 +109,9 @@ def train():
         joblib.dump(make_pipeline(alpha).fit(X, np.log1p(y)), MODEL_DIR / f"team_points_q{int(alpha * 100):02d}.joblib")
     
     joblib.dump(list(X.columns), MODEL_DIR / "team_points_features.joblib")
+    joblib.dump(delta_50, MODEL_DIR / "conformal_delta_50.joblib")
+    joblib.dump(delta_80, MODEL_DIR / "conformal_delta_80.joblib")
+    joblib.dump(delta_90, MODEL_DIR / "conformal_delta_90.joblib")
 
 if __name__ == "__main__":
     train()
