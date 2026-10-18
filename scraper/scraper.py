@@ -8,8 +8,8 @@ import os
 import unicodedata 
 from dotenv import load_dotenv
 from datetime import datetime, timedelta
-from db import get_db_connection
-from util import arizona_today, get_season
+from utility.db import get_db_connection
+from utility.util import arizona_today, get_season
 
 load_dotenv()
 

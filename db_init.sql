@@ -13,7 +13,6 @@ CREATE TABLE IF NOT EXISTS games (
     winner VARCHAR,
     PRIMARY KEY (season, gameid)
 );
-
 DROP TABLE IF EXISTS teams;
 CREATE TABLE IF NOT EXISTS teams (
     season VARCHAR NOT NULL,
@@ -36,6 +35,59 @@ DROP TABLE IF EXISTS current_ap;
 CREATE TABLE IF NOT EXISTS current_ap (
     team VARCHAR,
     rank INT 
+);
+
+DROP TABLE IF EXISTS name_mappings;
+CREATE TABLE IF NOT EXISTS name_mappings (
+    mapping_type VARCHAR NOT NULL,
+    source VARCHAR NOT NULL,
+    source_name VARCHAR NOT NULL,
+    canonical_name VARCHAR NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (mapping_type, source, source_name)
+);
+
+DROP TABLE IF EXISTS ap_polls;
+CREATE TABLE IF NOT EXISTS ap_polls (
+    season VARCHAR NOT NULL,
+    poll_date DATE NOT NULL,
+    rank INT NOT NULL,
+    team VARCHAR NOT NULL,
+    first_place_votes INT NOT NULL DEFAULT 0,
+    points INT NOT NULL DEFAULT 0,
+    previous_rank INT,
+    wins INT NOT NULL DEFAULT 0,
+    losses INT NOT NULL DEFAULT 0,
+    UNIQUE (poll_date, team)
+);
+
+DROP TABLE IF EXISTS net_rankings;
+CREATE TABLE IF NOT EXISTS net_rankings (
+    season VARCHAR NOT NULL,
+    ranking_date DATE NOT NULL,
+    net_rank INT NOT NULL,
+    team VARCHAR NOT NULL,
+    conference VARCHAR,
+    previous_rank INT,
+    wins INT NOT NULL,
+    losses INT NOT NULL,
+    quad1_wins INT NOT NULL,
+    quad1_losses INT NOT NULL,
+    quad2_wins INT NOT NULL,
+    quad2_losses INT NOT NULL,
+    quad3_wins INT NOT NULL,
+    quad3_losses INT NOT NULL,
+    quad4_wins INT NOT NULL,
+    quad4_losses INT NOT NULL,
+    home_wins INT NOT NULL,
+    home_losses INT NOT NULL,
+    road_wins INT NOT NULL,
+    road_losses INT NOT NULL,
+    neutral_wins INT NOT NULL,
+    neutral_losses INT NOT NULL,
+    non_div1_wins INT NOT NULL,
+    non_div1_losses INT NOT NULL,
+    UNIQUE (ranking_date, team)
 );
 
 DROP TABLE IF EXISTS matchups;
@@ -177,3 +229,17 @@ CREATE TABLE IF NOT EXISTS team_ratings (
     adjdef FLOAT,
     adjpythagorean FLOAT 
 );
+
+DROP TABLE IF EXISTS game_distribution_metrics;
+CREATE TABLE IF NOT EXISTS game_distribution_metrics (
+    team VARCHAR(255) NOT NULL,
+    opponent VARCHAR(255) NOT NULL,
+    gamedate DATE NOT NULL,
+    n_samples INTEGER NOT NULL DEFAULT 20000,
+    sims INTEGER NOT NULL DEFAULT 200,
+    blowout_margin NUMERIC NOT NULL DEFAULT 15.0,
+    metrics_json TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (team, opponent, gamedate, n_samples, sims, blowout_margin)
+);
+

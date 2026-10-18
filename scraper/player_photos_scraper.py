@@ -2,8 +2,8 @@ import os
 import unicodedata
 import re 
 from dotenv import load_dotenv
-from db import get_db_connection
-from util import get_season
+from utility.db import get_db_connection
+from utility.util import get_season
 
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 

@@ -2,8 +2,8 @@ import os
 import requests 
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
-from db import get_db_connection
-from util import get_season
+from utility.db import get_db_connection
+from utility.util import get_season
 
 def main():
     load_dotenv()

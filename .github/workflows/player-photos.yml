@@ -25,7 +25,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Scrape player photos
-        run: python player_photos_scraper.py
+        run: python -m scraper.player_photos_scraper
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SEASON: ${{ inputs.season }}

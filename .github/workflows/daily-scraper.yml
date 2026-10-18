@@ -23,7 +23,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run daily scraper
-        run: python scraper.py
+        run: python -m scraper.scraper
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DAY_SCORES_URL: ${{ secrets.DAY_SCORES_URL }}
