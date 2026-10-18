@@ -92,7 +92,7 @@ def get_day_games(date: str):
     if not day_scores_url:
         raise RuntimeError("DAY_SCORES_URL environment variable is not set")
 
-    month, day, year = map(int, date.split("-"))
+    year, month, day = map(int, date.split("-"))
 
     SPORTS_REFERENCE_RATE_LIMITER.acquire()
 
