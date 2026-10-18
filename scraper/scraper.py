@@ -504,10 +504,29 @@ def update_data(date_start, date_end):
         "PTS", "GmSc"
     ]
 
+    basic_players_to_insert = basic_players_box_df[sql_order].copy()
+    basic_players_to_insert["Player"] = basic_players_to_insert["Player"].map(normalize_name)
+    basic_duplicate_mask = basic_players_to_insert.duplicated(
+        subset=["GameID", "Player"], keep=False
+    )
+    basic_duplicate_keys = (
+        basic_players_to_insert.loc[basic_duplicate_mask, ["GameID", "Player"]]
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+    )
+    basic_duplicate_keys = list(basic_duplicate_keys)
+    if basic_duplicate_keys:
+        print(
+            f"Duplicate basic player keys before deduplication "
+            f"({len(basic_duplicate_keys)}): {basic_duplicate_keys}"
+        )
+    basic_players_to_insert = basic_players_to_insert.drop_duplicates(
+        subset=["GameID", "Player"], keep="last"
+    )
+
     basic_player_rows = []
-    for _, row in basic_players_box_df[sql_order].iterrows():
+    for _, row in basic_players_to_insert.iterrows():
         values = row.tolist()
-        values[1] = normalize_name(values[1])
         basic_player_rows.append(values)
 
     insert_query = """
@@ -563,10 +582,29 @@ def update_data(date_start, date_end):
         "STL%", "BLK%", "TOV%", "USG%", "ORtg", "DRtg", "BPM"
     ]
 
+    advanced_players_to_insert = advanced_players_box_df[sql_order_adv].copy()
+    advanced_players_to_insert["Player"] = advanced_players_to_insert["Player"].map(normalize_name)
+    advanced_duplicate_mask = advanced_players_to_insert.duplicated(
+        subset=["GameID", "Player"], keep=False
+    )
+    advanced_duplicate_keys = (
+        advanced_players_to_insert.loc[advanced_duplicate_mask, ["GameID", "Player"]]
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+    )
+    advanced_duplicate_keys = list(advanced_duplicate_keys)
+    if advanced_duplicate_keys:
+        print(
+            f"Duplicate advanced player keys before deduplication "
+            f"({len(advanced_duplicate_keys)}): {advanced_duplicate_keys}"
+        )
+    advanced_players_to_insert = advanced_players_to_insert.drop_duplicates(
+        subset=["GameID", "Player"], keep="last"
+    )
+
     advanced_player_rows = []
-    for _, row in advanced_players_box_df[sql_order_adv].iterrows():
+    for _, row in advanced_players_to_insert.iterrows():
         values = row.tolist()
-        values[1] = normalize_name(values[1])
         advanced_player_rows.append(values)
 
     insert_query = """
