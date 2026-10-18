@@ -121,7 +121,10 @@ def get_day_games_data(month: int, day: int, year: int, throttle: int = 15, thro
     men_game_box_scores = [] # Detailed box score dictionaries
 
     if games is None:
+        print(f"No men's game summaries found for {date}")
         return pd.DataFrame(), pd.DataFrame(), []
+
+    print(f"Found {len(games)} men's game summaries for {date}")
 
     for game in games:
         teams = game.find_all("tr", class_=["winner", "loser"])
@@ -187,7 +190,10 @@ def get_day_games_data(month: int, day: int, year: int, throttle: int = 15, thro
 
         men_game_data_rows.append(game_data_row)
 
-        print(f"Done with {game_data_row['Away Team']} @ {game_data_row["Home Team"]} on {game_data_row["Date"]}")
+        print(
+            f"Done with {game_data_row['Away Team']} @ "
+            f"{game_data_row['Home Team']} on {game_data_row['Date']}"
+        )
 
     men_games_df = pd.DataFrame(men_game_data_rows)
     men_teams_df = pd.DataFrame(men_team_data_rows)
