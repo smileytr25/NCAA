@@ -1,11 +1,13 @@
 import pandas as pd 
 import numpy as np 
 import requests 
+from psycopg2.extras import execute_values
 from bs4 import BeautifulSoup, Comment 
 import time 
 from io import StringIO 
 import os 
 import argparse
+import re
 import unicodedata 
 from dotenv import load_dotenv
 from datetime import datetime, timedelta
@@ -64,7 +66,18 @@ def get_game_box_score(game_link: str, date: str, gameID: str) -> pd.DataFrame:
     box_score_advanced = soup.find_all("table", id=lambda x: x and x.startswith("box-score-advanced-"))
     away_box_score_advanced, home_box_score_advanced = box_score_advanced
 
-    where = soup.find("div", class_="scorebox_meta").find_all("div")[1].text.replace('"', '')
+    scorebox_meta = soup.find("div", class_="scorebox_meta")
+    venue_link = scorebox_meta.find(
+        "a",
+        href=re.compile(r"/cbb/venues/")
+    ) if scorebox_meta else None
+    where = venue_link.get_text(" ", strip=True) if venue_link else None
+
+    if not where and scorebox_meta:
+        # Preserve a useful value if Sports-Reference renders venue text
+        # without a venue link on a particular box score.
+        meta_values = [value.strip() for value in scorebox_meta.stripped_strings if value.strip()]
+        where = meta_values[-1] if meta_values else None
 
     line_score = pd.read_html(StringIO(str(line_score)))[0]
     four_factors = pd.read_html(StringIO(str(four_factors)))[0]
@@ -276,7 +289,7 @@ def format_box_score_basic(box_score: dict, location: str) -> pd.DataFrame:
     date = box_score["Date"]
     box_score_basic = box_score["away_box_score_basic"] if location == "away" else box_score["home_box_score_basic"]
     team = box_score["line_score"].iloc[0, 0] if location == "away" else box_score["line_score"].iloc[1,0]
-    opp_team = box_score["line_score"].iloc[1,0] if location == "away" else box_score["line_score"].iloc[1,1]
+    opp_team = box_score["line_score"].iloc[1, 0] if location == "away" else box_score["line_score"].iloc[0, 0]
     result = box_score["line_score"].iloc[0,-1] > box_score["line_score"].iloc[1, -1] if location == "away" else box_score["line_score"].iloc[1,-1] > box_score["line_score"].iloc[0,-1]
     box = "W" if result else "L"
 
@@ -491,23 +504,51 @@ def update_data(date_start, date_end):
         "PTS", "GmSc"
     ]
 
-    for index, row in basic_players_box_df[sql_order].iterrows():
-        row = row.copy()
-        row["Player"] = normalize_name(row["Player"])
+    basic_player_rows = []
+    for _, row in basic_players_box_df[sql_order].iterrows():
+        values = row.tolist()
+        values[1] = normalize_name(values[1])
+        basic_player_rows.append(values)
 
-        insert_query = """
+    insert_query = """
         INSERT INTO players_box (
             gameid, player, date, team, opponent, venue, result, role,
             mp, fgm, fga, fg_pct, fg3m, fg3a, fg3_pct, fg2m, fg2a, fg2_pct,
             ftm, fta, ft_pct, orb, drb, trb, ast, stl, blk, tov, pf, pts, gmsc
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
         %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (gameid, player) DO NOTHING;
-        """
-
-        cursor.execute(insert_query, tuple(row))
-        if index % 1000 == 0:
-            conn.commit()
+        ON CONFLICT (gameid, player) DO UPDATE SET
+            date = EXCLUDED.date,
+            team = EXCLUDED.team,
+            opponent = EXCLUDED.opponent,
+            venue = EXCLUDED.venue,
+            result = EXCLUDED.result,
+            role = EXCLUDED.role,
+            mp = EXCLUDED.mp,
+            fgm = EXCLUDED.fgm,
+            fga = EXCLUDED.fga,
+            fg_pct = EXCLUDED.fg_pct,
+            fg3m = EXCLUDED.fg3m,
+            fg3a = EXCLUDED.fg3a,
+            fg3_pct = EXCLUDED.fg3_pct,
+            fg2m = EXCLUDED.fg2m,
+            fg2a = EXCLUDED.fg2a,
+            fg2_pct = EXCLUDED.fg2_pct,
+            ftm = EXCLUDED.ftm,
+            fta = EXCLUDED.fta,
+            ft_pct = EXCLUDED.ft_pct,
+            orb = EXCLUDED.orb,
+            drb = EXCLUDED.drb,
+            trb = EXCLUDED.trb,
+            ast = EXCLUDED.ast,
+            stl = EXCLUDED.stl,
+            blk = EXCLUDED.blk,
+            tov = EXCLUDED.tov,
+            pf = EXCLUDED.pf,
+            pts = EXCLUDED.pts,
+            gmsc = EXCLUDED.gmsc;
+    """
+    execute_values(cursor, insert_query, basic_player_rows, page_size=1000)
 
     conn.commit() 
 
@@ -517,23 +558,43 @@ def update_data(date_start, date_end):
         "STL%", "BLK%", "TOV%", "USG%", "ORtg", "DRtg", "BPM"
     ]
 
-    for index, row in advanced_players_box_df[sql_order_adv].iterrows():
-        row = row.copy()
-        row["Player"] = normalize_name(row["Player"])
+    advanced_player_rows = []
+    for _, row in advanced_players_box_df[sql_order_adv].iterrows():
+        values = row.tolist()
+        values[1] = normalize_name(values[1])
+        advanced_player_rows.append(values)
 
-        insert_query = """
+    insert_query = """
         INSERT INTO players_box_advanced (
             gameid, player, team, opponent, venue, result, role,
             mp, ts_pct, efg_pct, fg3a_ratio, ftr, orb_pct, drb_pct, trb_pct, ast_pct,
             stl_pct, blk_pct, tov_pct, usg_pct, ortg, drtg, bpm
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
         %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (gameid, player) DO NOTHING;
-        """
-
-        cursor.execute(insert_query, tuple(row))
-        if index % 1000 == 0:
-            conn.commit()
+        ON CONFLICT (gameid, player) DO UPDATE SET
+            team = EXCLUDED.team,
+            opponent = EXCLUDED.opponent,
+            venue = EXCLUDED.venue,
+            result = EXCLUDED.result,
+            role = EXCLUDED.role,
+            mp = EXCLUDED.mp,
+            ts_pct = EXCLUDED.ts_pct,
+            efg_pct = EXCLUDED.efg_pct,
+            fg3a_ratio = EXCLUDED.fg3a_ratio,
+            ftr = EXCLUDED.ftr,
+            orb_pct = EXCLUDED.orb_pct,
+            drb_pct = EXCLUDED.drb_pct,
+            trb_pct = EXCLUDED.trb_pct,
+            ast_pct = EXCLUDED.ast_pct,
+            stl_pct = EXCLUDED.stl_pct,
+            blk_pct = EXCLUDED.blk_pct,
+            tov_pct = EXCLUDED.tov_pct,
+            usg_pct = EXCLUDED.usg_pct,
+            ortg = EXCLUDED.ortg,
+            drtg = EXCLUDED.drtg,
+            bpm = EXCLUDED.bpm;
+    """
+    execute_values(cursor, insert_query, advanced_player_rows, page_size=1000)
         
     conn.commit()
 
@@ -549,10 +610,11 @@ def update_data(date_start, date_end):
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (season, gameid) DO NOTHING;
         """
-        row["Home Rank"] = None if row["Home Rank"] == "NR" else int(row["Home Rank"])
-        row["Away Rank"] = None if row["Away Rank"] == "NR" else int(row["Away Rank"])
+        values = row.tolist()
+        values[7] = None if values[7] == "NR" else int(values[7])
+        values[8] = None if values[8] == "NR" else int(values[8])
 
-        cursor.execute(insert_query, (season, *tuple(row)))
+        cursor.execute(insert_query, (season, *values))
         if index % 1000 == 0:
             conn.commit()
 
@@ -569,8 +631,9 @@ def update_data(date_start, date_end):
         ) VALUES (%s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (season, gameid, team) DO NOTHING;
         """
-        row["Rank"] = None if row["Rank"] == "NR" else int(row["Rank"])
-        cursor.execute(insert_query, (season, *tuple(row)))
+        values = row.tolist()
+        values[4] = None if values[4] == "NR" else int(values[4])
+        cursor.execute(insert_query, (season, *values))
         if index % 1000 == 0:
             conn.commit()
 
@@ -795,13 +858,14 @@ def prepare_features(date_start, date_end):
         ON CONFLICT (season, gameid, team) DO NOTHING;
         """
 
-        row["rank"] = None if row["rank"] == "NR" or pd.isna(row["rank"]) else int(row["rank"])
-        row["opp_rank"] = None if row["opp_rank"] == "NR" or pd.isna(row["opp_rank"]) else int(row["opp_rank"])
-        row["team_is_ranked"] = True if row["team_is_ranked"] == 1 else False
-        row["opp_is_ranked"] = True if row["opp_is_ranked"] == 1 else False
-        row["team_is_higher_ranked"] = True if row["team_is_higher_ranked"] == 1 else False
-        
-        cursor.execute(insert_query, (season, *tuple(row)))
+        values = row.tolist()
+        values[27] = None if values[27] == "NR" or pd.isna(values[27]) else int(values[27])
+        values[28] = None if values[28] == "NR" or pd.isna(values[28]) else int(values[28])
+        values[24] = values[24] == 1
+        values[25] = values[25] == 1
+        values[26] = values[26] == 1
+
+        cursor.execute(insert_query, (season, *values))
         if index % 1000 == 0:
             conn.commit()
         
