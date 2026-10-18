@@ -505,21 +505,10 @@ def update_data(date_start, date_end):
     ]
 
     basic_players_to_insert = basic_players_box_df[sql_order].copy()
+    basic_players_to_insert = basic_players_to_insert[
+        basic_players_to_insert["Player"] != "School Totals"
+    ]
     basic_players_to_insert["Player"] = basic_players_to_insert["Player"].map(normalize_name)
-    basic_duplicate_mask = basic_players_to_insert.duplicated(
-        subset=["GameID", "Player"], keep=False
-    )
-    basic_duplicate_keys = (
-        basic_players_to_insert.loc[basic_duplicate_mask, ["GameID", "Player"]]
-        .drop_duplicates()
-        .itertuples(index=False, name=None)
-    )
-    basic_duplicate_keys = list(basic_duplicate_keys)
-    if basic_duplicate_keys:
-        print(
-            f"Duplicate basic player keys before deduplication "
-            f"({len(basic_duplicate_keys)}): {basic_duplicate_keys}"
-        )
     basic_players_to_insert = basic_players_to_insert.drop_duplicates(
         subset=["GameID", "Player"], keep="last"
     )
@@ -583,21 +572,10 @@ def update_data(date_start, date_end):
     ]
 
     advanced_players_to_insert = advanced_players_box_df[sql_order_adv].copy()
+    advanced_players_to_insert = advanced_players_to_insert[
+        advanced_players_to_insert["Player"] != "School Totals"
+    ]
     advanced_players_to_insert["Player"] = advanced_players_to_insert["Player"].map(normalize_name)
-    advanced_duplicate_mask = advanced_players_to_insert.duplicated(
-        subset=["GameID", "Player"], keep=False
-    )
-    advanced_duplicate_keys = (
-        advanced_players_to_insert.loc[advanced_duplicate_mask, ["GameID", "Player"]]
-        .drop_duplicates()
-        .itertuples(index=False, name=None)
-    )
-    advanced_duplicate_keys = list(advanced_duplicate_keys)
-    if advanced_duplicate_keys:
-        print(
-            f"Duplicate advanced player keys before deduplication "
-            f"({len(advanced_duplicate_keys)}): {advanced_duplicate_keys}"
-        )
     advanced_players_to_insert = advanced_players_to_insert.drop_duplicates(
         subset=["GameID", "Player"], keep="last"
     )
@@ -680,7 +658,7 @@ def update_data(date_start, date_end):
         ON CONFLICT (season, gameid, team) DO NOTHING;
         """
         values = row.tolist()
-        values[4] = None if values[4] == "NR" else int(values[4])
+        values[3] = None if values[3] == "NR" else int(values[3])
         cursor.execute(insert_query, (season, *values))
         if index % 1000 == 0:
             conn.commit()
