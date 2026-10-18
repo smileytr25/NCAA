@@ -445,7 +445,7 @@ def get_player_pg_stats(player, team=None):
     conference = player_games.iloc[0]["conference"]              
     pg_stats = (
         player_games
-        .drop(["gameid", "date", "team", "opponent", "result", "role", "conference", "venue"], axis=1)
+        .drop(["gameid", "date", "team", "opponent", "result", "role", "conference"], axis=1)
         .groupby("player")
         .agg("mean")
     )
@@ -3956,7 +3956,6 @@ def game_box_score():
     box_score = players_box_df[players_box_df.gameid.eq(gameID)]
     teams = [box_score.iloc[0]["team"], box_score.iloc[0]["opponent"]]
     response = {}
-    response["venue"] = box_score.iloc[0]["venue"]
     
     # Get location from matchups_df since it's not in players_box_df
     try:

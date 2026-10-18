@@ -46,7 +46,7 @@ def get_poll_rows(poll_url: str) -> list[tuple]:
     if table is None or heading is None:
         raise RuntimeError("Could not find the AP poll table or date")
 
-    poll_date = pd.to_datetime(heading.get_text(strip=True).split(" AP")[0]).date()
+    poll_date = heading.get_text(" ", strip=True)
     df = pd.read_html(StringIO(str(table)))[0].iloc[:25].copy()
     df = df.rename(columns={"Rank": "current_rank", "Rank.2": "previous_rank"})
 
@@ -59,7 +59,11 @@ def get_poll_rows(poll_url: str) -> list[tuple]:
     df["losses"] = records.str.extract(r"-(\d+)$")[0].astype(int)
     df["points"] = df["Points"].astype(int)
 
-    season = get_season(poll_date)
+    try:
+        season_label = poll_date.replace(" AP Poll", "")
+        season = get_season(pd.to_datetime(season_label).date())
+    except (TypeError, ValueError):
+        season = get_season()
     return [
         (
             season, poll_date, int(row.current_rank), row.team,
@@ -79,12 +83,39 @@ def main() -> None:
 
     try:
         with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT source_name, canonical_name
+                FROM name_mappings
+                WHERE mapping_type = 'team' AND source = 'ap'
+            """)
+            ap_team_mappings = dict(cursor.fetchall())
+            rows = [
+                (
+                    season,
+                    poll_date,
+                    rank,
+                    ap_team_mappings.get(team, team),
+                    first_place_votes,
+                    points,
+                    previous_rank,
+                    wins,
+                    losses,
+                )
+                for season, poll_date, rank, team, first_place_votes, points,
+                previous_rank, wins, losses in rows
+            ]
+
+            cursor.execute("SELECT COALESCE(MAX(poll_id), 0) + 1 FROM ap_polls")
+            poll_id = cursor.fetchone()[0]
+            rows = [(poll_id, *row) for row in rows]
+
             cursor.executemany("""
                 INSERT INTO ap_polls (
-                    season, poll_date, rank, team, first_place_votes,
+                    poll_id, season, poll_date, rank, team, first_place_votes,
                     points, previous_rank, wins, losses
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (poll_date, team) DO UPDATE SET
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (poll_id, team) DO UPDATE SET
+                    poll_date = EXCLUDED.poll_date,
                     season = EXCLUDED.season,
                     rank = EXCLUDED.rank,
                     first_place_votes = EXCLUDED.first_place_votes,
@@ -93,11 +124,23 @@ def main() -> None:
                     wins = EXCLUDED.wins,
                     losses = EXCLUDED.losses
             """, rows)
+
+            cursor.execute("DELETE FROM current_ap")
+            cursor.execute("""
+                INSERT INTO current_ap (
+                    poll_id, season, poll_date, rank, team, first_place_votes,
+                    points, previous_rank, wins, losses
+                )
+                SELECT poll_id, season, poll_date, rank, team, first_place_votes,
+                       points, previous_rank, wins, losses
+                FROM ap_polls
+                WHERE poll_id = (SELECT MAX(poll_id) FROM ap_polls)
+            """)
         conn.commit()
     finally:
         conn.close()
 
-    print(f"Upserted {len(rows)} AP poll rows from {poll_url}")
+    print(f"Inserted poll {poll_id} with {len(rows)} AP poll rows from {poll_url}")
 
 
 if __name__ == "__main__":

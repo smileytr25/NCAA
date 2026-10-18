@@ -23,4 +23,23 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By 
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from utility.db import get_db_connection
+
+conn = get_db_connection()
+
+players_box_df = pd.read_sql("SELECT * FROM players_box_w_conference", conn)
+matchups_df = pd.read_sql("SELECT * FROM matchups_w_conference", conn)
+conferences_df = pd.read_sql("SELECT * FROM conferences")
+ap_poll = pd.read_sql("SELECT * FROM current_ap", conn)
+logo_images_df = pd.read_sql("SELECT * FROM logo_images")
+schedule_df = pd.read_sql("SELECT * FROM schedule", conn)
+net_rankings_df = pd.read_sql("SELECT * FROM net_rankings", conn)
+kenpom_rankings_df = pd.read_sql("SELECT * FROM kenpom_rankings", conn)
+
+conferences = conferences_df.conference.unique().tolist()
+players_box_df = players_box_df[players_box_df.player != 'School Totals']
+
+conference_tournament_winners = None # Find a fix
+
+
 

@@ -3,7 +3,6 @@ CREATE TABLE IF NOT EXISTS games (
     season VARCHAR NOT NULL,
     gameid VARCHAR NOT NULL,
     date DATE,
-    venue VARCHAR,
     home_team VARCHAR,
     away_team VARCHAR,
     home_points INT,
@@ -23,7 +22,6 @@ CREATE TABLE IF NOT EXISTS players_box (
     date DATE,
     team VARCHAR,
     opponent VARCHAR,
-    venue VARCHAR,
     result VARCHAR,
     role VARCHAR,
     mp FLOAT,
@@ -57,7 +55,6 @@ CREATE TABLE IF NOT EXISTS players_box_advanced (
     player VARCHAR NOT NULL,
     team VARCHAR,
     opponent VARCHAR,
-    venue VARCHAR,
     result VARCHAR,
     role VARCHAR,
     mp FLOAT,
@@ -109,12 +106,6 @@ CREATE TABLE IF NOT EXISTS conferences (
     conference VARCHAR 
 );
 
-DROP TABLE IF EXISTS current_ap;
-CREATE TABLE IF NOT EXISTS current_ap (
-    team VARCHAR,
-    rank INT 
-);
-
 DROP TABLE IF EXISTS name_mappings;
 CREATE TABLE IF NOT EXISTS name_mappings (
     mapping_type VARCHAR NOT NULL,
@@ -125,10 +116,12 @@ CREATE TABLE IF NOT EXISTS name_mappings (
     PRIMARY KEY (mapping_type, source, source_name)
 );
 
+DROP TABLE IF EXISTS current_ap;
 DROP TABLE IF EXISTS ap_polls;
 CREATE TABLE IF NOT EXISTS ap_polls (
+    poll_id BIGINT NOT NULL,
     season VARCHAR NOT NULL,
-    poll_date DATE NOT NULL,
+    poll_date TEXT NOT NULL,
     rank INT NOT NULL,
     team VARCHAR NOT NULL,
     first_place_votes INT NOT NULL DEFAULT 0,
@@ -136,7 +129,21 @@ CREATE TABLE IF NOT EXISTS ap_polls (
     previous_rank INT,
     wins INT NOT NULL DEFAULT 0,
     losses INT NOT NULL DEFAULT 0,
-    UNIQUE (poll_date, team)
+    PRIMARY KEY (poll_id, team)
+);
+
+CREATE TABLE IF NOT EXISTS current_ap (
+    poll_id BIGINT NOT NULL,
+    season VARCHAR NOT NULL,
+    poll_date TEXT NOT NULL,
+    rank INT NOT NULL,
+    team VARCHAR NOT NULL,
+    first_place_votes INT NOT NULL DEFAULT 0,
+    points INT NOT NULL DEFAULT 0,
+    previous_rank INT,
+    wins INT NOT NULL DEFAULT 0,
+    losses INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (poll_id, team)
 );
 
 DROP TABLE IF EXISTS net_rankings;
@@ -165,6 +172,34 @@ CREATE TABLE IF NOT EXISTS net_rankings (
     neutral_losses INT NOT NULL,
     non_div1_wins INT NOT NULL,
     non_div1_losses INT NOT NULL,
+    UNIQUE (ranking_date, team)
+);
+
+DROP TABLE IF EXISTS kenpom_rankings;
+CREATE TABLE IF NOT EXISTS kenpom_rankings (
+    season VARCHAR NOT NULL,
+    ranking_date DATE NOT NULL,
+    kenpom_rank INT NOT NULL,
+    team VARCHAR NOT NULL,
+    conference VARCHAR,
+    record VARCHAR,
+    net_rating FLOAT,
+    off_rating FLOAT,
+    off_rating_rank INT,
+    def_rating FLOAT,
+    def_rating_rank INT,
+    tempo FLOAT,
+    tempo_rank INT,
+    luck FLOAT,
+    luck_rank INT,
+    sos_net_rating FLOAT,
+    sos_net_rating_rank INT,
+    sos_off_rating FLOAT,
+    sos_off_rating_rank INT,
+    sos_def_rating FLOAT,
+    sos_def_rating_rank INT,
+    ncsos_net_rating FLOAT,
+    ncsos_net_rating_rank INT,
     UNIQUE (ranking_date, team)
 );
 

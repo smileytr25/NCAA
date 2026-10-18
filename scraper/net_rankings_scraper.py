@@ -51,6 +51,13 @@ def main():
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
+            cursor.execute("""
+                SELECT source_name, canonical_name
+                FROM name_mappings
+                WHERE mapping_type = 'team' AND source = 'net'
+            """)
+            team_mapping = dict(cursor.fetchall())
+
             cursor.executemany("""
                 INSERT INTO net_rankings (
                     season, ranking_date, net_rank, team, conference, previous_rank,
@@ -83,7 +90,10 @@ def main():
                     neutral_losses = EXCLUDED.neutral_losses,
                     non_div1_wins = EXCLUDED.non_div1_wins,
                     non_div1_losses = EXCLUDED.non_div1_losses
-            """, rows)
+            """, [
+                (*row[:3], team_mapping.get(row[3], row[3]), *row[4:])
+                for row in rows
+            ])
         conn.commit()
     finally:
         conn.close()

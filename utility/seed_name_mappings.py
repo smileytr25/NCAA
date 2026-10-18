@@ -45,6 +45,12 @@ KENPOM_CONFERENCE_MAPPINGS = {
     "Slnd": "Southland", "Sum": "Summit League",
 }
 
+AP_TEAM_MAPPINGS = {
+    "Connecticut": "UConn",
+    "North Carolina": "UNC",
+    "St. John's": "St. John's (NY)",
+}
+
 KENPOM_TEAM_MAPPINGS = {
     "Connecticut": "UConn", "St. John's": "St. John's (NY)", "North Carolina": "UNC",
     "Miami FL": "Miami (FL)", "Miami OH": "Miami (OH)", "N.C. State": "NC State",
@@ -64,7 +70,7 @@ KENPOM_TEAM_MAPPINGS = {
     "Albany": "Albany (NY)", "Arkansas Pine Bluff": "Arkansas-Pine Bluff",
     "UMass Lowell": "UMass-Lowell", "Fairleigh Dickinson": "FDU",
     "Maryland Eastern Shore": "Maryland-Eastern Shore", "Louisiana Monroe": "Louisiana-Monroe",
-    "Saint Francis": "Saint Francis (PA)", "UMKC": "Kansas City",
+    "Saint Francis": "Saint Francis (PA)",
     "Gardner Webb": "Gardner-Webb",
 }
 
@@ -73,6 +79,7 @@ def mapping_rows():
     rows = []
     rows.extend(("team", "net", source, canonical) for source, canonical in NET_TEAM_MAPPINGS.items())
     rows.extend(("team", "kenpom", source, canonical) for source, canonical in KENPOM_TEAM_MAPPINGS.items())
+    rows.extend(("team", "ap", source, canonical) for source, canonical in AP_TEAM_MAPPINGS.items())
     rows.extend(("conference", "kenpom", source, canonical) for source, canonical in KENPOM_CONFERENCE_MAPPINGS.items())
     return rows
 

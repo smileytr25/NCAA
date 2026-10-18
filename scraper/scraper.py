@@ -7,7 +7,6 @@ import time
 from io import StringIO 
 import os 
 import argparse
-import re
 import unicodedata 
 from dotenv import load_dotenv
 from datetime import datetime, timedelta
@@ -66,19 +65,6 @@ def get_game_box_score(game_link: str, date: str, gameID: str) -> pd.DataFrame:
     box_score_advanced = soup.find_all("table", id=lambda x: x and x.startswith("box-score-advanced-"))
     away_box_score_advanced, home_box_score_advanced = box_score_advanced
 
-    scorebox_meta = soup.find("div", class_="scorebox_meta")
-    venue_link = scorebox_meta.find(
-        "a",
-        href=re.compile(r"/cbb/venues/")
-    ) if scorebox_meta else None
-    where = venue_link.get_text(" ", strip=True) if venue_link else None
-
-    if not where and scorebox_meta:
-        # Preserve a useful value if Sports-Reference renders venue text
-        # without a venue link on a particular box score.
-        meta_values = [value.strip() for value in scorebox_meta.stripped_strings if value.strip()]
-        where = meta_values[-1] if meta_values else None
-
     line_score = pd.read_html(StringIO(str(line_score)))[0]
     four_factors = pd.read_html(StringIO(str(four_factors)))[0]
     away_box_score_basic = pd.read_html(StringIO(str(away_box_score_basic)))[0]
@@ -89,7 +75,6 @@ def get_game_box_score(game_link: str, date: str, gameID: str) -> pd.DataFrame:
     box_score_dict = {
         "GameID": gameID,
         "Date": date,
-        "Venue": where,
         "line_score": line_score,
         "four_factors": four_factors,
         "away_box_score_basic": away_box_score_basic,
@@ -189,7 +174,6 @@ def get_day_games_data(month: int, day: int, year: int, throttle: int = 15, thro
         game_data_row = { # Add a game level summary to the list 
             "GameID": gameID,
             "Date": date,
-            "Venue": box_score_dict["Venue"],
             "Home Team": teams[1].find("a").text,
             "Home Rank": team_data_row["Rank"] if team_data_row["Location"] == "home" else 
                          teams[1].find("span", class_="pollrank").text.replace("(", "").replace(")", "") if teams[1].find("span", class_="pollrank") else "NR",
@@ -329,7 +313,6 @@ def format_box_score_basic(box_score: dict, location: str) -> pd.DataFrame:
     data["Role"] = role 
 
     box_score_basic = pd.DataFrame(data)
-    box_score_basic["Venue"] = box_score["Venue"]
     box_score_basic = box_score_basic.drop(5, axis=0)
 
     return box_score_basic 
@@ -374,7 +357,6 @@ def format_box_score_advanced(box_score: dict, location: str) -> pd.DataFrame:
         data["BPM"] = [np.nan] * len(box_score_advanced)
 
     box_score_advanced = pd.DataFrame(data)
-    box_score_advanced["Venue"] = box_score["Venue"]
     box_score_advanced = box_score_advanced.drop(5, axis=0)
 
     return box_score_advanced
@@ -463,7 +445,7 @@ def update_data(date_start, date_end):
     advanced_players_box_df = create_advanced_player_games_df(box_scores)
     
     team_totals_df = get_team_totals_df(box_scores)
-    team_totals_df = team_totals_df.drop(["Player", "Opponent", "Role", "GmSc", "GameID", "Date", "Venue"], axis=1)
+    team_totals_df = team_totals_df.drop(["Player", "Opponent", "Role", "GmSc", "GameID", "Date"], axis=1)
     team_totals_df["W"] = (team_totals_df["Result"] == "W").astype(int)
     team_totals_df["L"] = (team_totals_df["Result"] == "L").astype(int)
     team_totals_df = team_totals_df.drop(columns=["Result"])
@@ -498,7 +480,7 @@ def update_data(date_start, date_end):
     team_totals = team_totals.round(2).reset_index()
 
     sql_order = [
-        "GameID", "Player", "Date", "Team", "Opponent", "Venue", "Result", "Role",
+        "GameID", "Player", "Date", "Team", "Opponent", "Result", "Role",
         "MP", "FG", "FGA", "FG%", "3P", "3PA", "3P%", "2P", "2PA", "2P%", 
         "FT", "FTA", "FT%", "ORB", "DRB", "TRB", "AST", "STL", "BLK", "TOV", "PF",
         "PTS", "GmSc"
@@ -520,7 +502,7 @@ def update_data(date_start, date_end):
 
     insert_query = """
         INSERT INTO players_box (
-            gameid, player, date, team, opponent, venue, result, role,
+            gameid, player, date, team, opponent, result, role,
             mp, fgm, fga, fg_pct, fg3m, fg3a, fg3_pct, fg2m, fg2a, fg2_pct,
             ftm, fta, ft_pct, orb, drb, trb, ast, stl, blk, tov, pf, pts, gmsc
         ) VALUES %s
@@ -528,7 +510,6 @@ def update_data(date_start, date_end):
             date = EXCLUDED.date,
             team = EXCLUDED.team,
             opponent = EXCLUDED.opponent,
-            venue = EXCLUDED.venue,
             result = EXCLUDED.result,
             role = EXCLUDED.role,
             mp = EXCLUDED.mp,
@@ -559,14 +540,13 @@ def update_data(date_start, date_end):
         cursor,
         insert_query,
         basic_player_rows,
-        template="(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         page_size=1000,
     )
 
     conn.commit() 
 
     sql_order_adv = [
-        "GameID", "Player", "Team", "Opponent", "Venue", "Result", "Role",
+        "GameID", "Player", "Team", "Opponent", "Result", "Role",
         "MP", "TS%", "eFG%", "3PAr", "FTr", "ORB%", "DRB%", "TRB%", "AST%",
         "STL%", "BLK%", "TOV%", "USG%", "ORtg", "DRtg", "BPM"
     ]
@@ -587,14 +567,13 @@ def update_data(date_start, date_end):
 
     insert_query = """
         INSERT INTO players_box_advanced (
-            gameid, player, team, opponent, venue, result, role,
+            gameid, player, team, opponent, result, role,
             mp, ts_pct, efg_pct, fg3a_ratio, ftr, orb_pct, drb_pct, trb_pct, ast_pct,
             stl_pct, blk_pct, tov_pct, usg_pct, ortg, drtg, bpm
         ) VALUES %s
         ON CONFLICT (gameid, player) DO UPDATE SET
             team = EXCLUDED.team,
             opponent = EXCLUDED.opponent,
-            venue = EXCLUDED.venue,
             result = EXCLUDED.result,
             role = EXCLUDED.role,
             mp = EXCLUDED.mp,
@@ -618,22 +597,21 @@ def update_data(date_start, date_end):
         cursor,
         insert_query,
         advanced_player_rows,
-        template="(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         page_size=1000,
     )
         
     conn.commit()
 
     sql_order_games = [
-        "GameID", "Date", "Venue", "Home Team", "Away Team",
+        "GameID", "Date", "Home Team", "Away Team",
         "Home Points", "Away Points", "Home Rank", "Away Rank", "Winner"
     ]
     for index, row in games_df[sql_order_games].iterrows():
         insert_query = """
         INSERT INTO games (
-            season, gameid, date, venue, home_team, away_team,
+            season, gameid, date, home_team, away_team,
             home_points, away_points, home_rank, away_rank, winner
-        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (season, gameid) DO NOTHING;
         """
         values = row.tolist()

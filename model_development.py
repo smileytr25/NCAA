@@ -12,7 +12,6 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from utility.db import get_db_connection
-from utility.name_normalization import normalize_net_school_names
 
 MODEL_DIR = Path("models")
 
@@ -20,14 +19,6 @@ def gather_data():
     with get_db_connection() as conn:
         matchups = pd.read_sql("SELECT * FROM matchups_w_conferences", conn)
         net_rankings = pd.read_sql("SELECT * FROM net_rankings", conn)
-        mappings = pd.read_sql("SELECT * FROM name_mappings", conn)
-
-    net_mapping = (
-        mappings.loc[(mappings["mapping_type"] == "team") & (mappings["source"] == "net")]
-        .set_index("source_name")["canonical_name"]
-        .to_dict()
-    )
-    net_rankings["team"] = normalize_net_school_names(net_rankings["team"], net_mapping)
     return matchups, net_rankings
 
 
