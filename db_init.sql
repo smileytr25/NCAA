@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS players_box_advanced (
     ts_pct FLOAT,
     efg_pct FLOAT,
     fg3a_ratio FLOAT,
+    ftr FLOAT,
     orb_pct FLOAT,
     drb_pct FLOAT,
     trb_pct FLOAT,
@@ -77,6 +78,7 @@ CREATE TABLE IF NOT EXISTS players_box_advanced (
     bpm FLOAT,
     PRIMARY KEY (gameid, player)
 );
+ALTER TABLE players_box_advanced ADD COLUMN IF NOT EXISTS ftr FLOAT;
 
 CREATE TABLE IF NOT EXISTS players_box_w_conferences (
     LIKE players_box INCLUDING ALL,

@@ -524,7 +524,7 @@ def update_data(date_start, date_end):
         insert_query = """
         INSERT INTO players_box_advanced (
             gameid, player, team, opponent, venue, result, role,
-            mp, ts_pct, efg_pct, fg3a_ratio, orb_pct, drb_pct, trb_pct, ast_pct,
+            mp, ts_pct, efg_pct, fg3a_ratio, ftr, orb_pct, drb_pct, trb_pct, ast_pct,
             stl_pct, blk_pct, tov_pct, usg_pct, ortg, drtg, bpm
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
         %s, %s, %s, %s, %s, %s, %s)
