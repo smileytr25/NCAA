@@ -1,0 +1,21 @@
+name: Team ratings updater
+
+on:
+  schedule:
+    - cron: "45 18 * * *"
+  workflow_dispatch:
+
+jobs:
+  update-team-ratings:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Compute team ratings
+        run: python -u -m scraper.team_ratings_scraper
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

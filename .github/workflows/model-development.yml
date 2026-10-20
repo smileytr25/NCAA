@@ -21,7 +21,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Train models
-        run: python model_development.py
+        run: python -m modeling.model_development
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 

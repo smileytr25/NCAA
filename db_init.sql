@@ -106,6 +106,17 @@ CREATE TABLE IF NOT EXISTS conferences (
     conference VARCHAR 
 );
 
+DROP TABLE IF EXISTS conference_tournament_winners;
+CREATE TABLE IF NOT EXISTS conference_tournament_winners (
+    season INTEGER NOT NULL,
+    conference VARCHAR NOT NULL,
+    team VARCHAR NOT NULL,
+    tournament_date DATE,
+    source VARCHAR,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (season, conference)
+);
+
 DROP TABLE IF EXISTS name_mappings;
 CREATE TABLE IF NOT EXISTS name_mappings (
     mapping_type VARCHAR NOT NULL,
@@ -200,6 +211,37 @@ CREATE TABLE IF NOT EXISTS kenpom_rankings (
     sos_def_rating_rank INT,
     ncsos_net_rating FLOAT,
     ncsos_net_rating_rank INT,
+    UNIQUE (ranking_date, team)
+);
+
+DROP TABLE IF EXISTS barttorvik_rankings;
+CREATE TABLE IF NOT EXISTS barttorvik_rankings (
+    season VARCHAR NOT NULL,
+    ranking_date DATE NOT NULL,
+    barttorvik_rank INT NOT NULL,
+    team VARCHAR NOT NULL,
+    conference VARCHAR,
+    games INT,
+    record VARCHAR,
+    adjoe FLOAT, adjoe_rank INT,
+    adjde FLOAT, adjde_rank INT,
+    barthag FLOAT, barthag_rank INT,
+    efg_pct FLOAT, efg_pct_rank INT,
+    efgd_pct FLOAT, efgd_pct_rank INT,
+    tor FLOAT, tor_rank INT,
+    tord FLOAT, tord_rank INT,
+    orb FLOAT, orb_rank INT,
+    drb FLOAT, drb_rank INT,
+    ftr FLOAT, ftr_rank INT,
+    ftrd FLOAT, ftrd_rank INT,
+    two_p_pct FLOAT, two_p_pct_rank INT,
+    two_pd_pct FLOAT, two_pd_pct_rank INT,
+    three_p_pct FLOAT, three_p_pct_rank INT,
+    three_pd_pct FLOAT, three_pd_pct_rank INT,
+    three_pr FLOAT, three_pr_rank INT,
+    three_prd FLOAT, three_prd_rank INT,
+    adjt FLOAT, adjt_rank INT,
+    wab FLOAT, wab_rank INT,
     UNIQUE (ranking_date, team)
 );
 
@@ -344,10 +386,13 @@ CREATE TABLE IF NOT EXISTS team_totals (
 
 DROP TABLE IF EXISTS team_ratings;
 CREATE TABLE IF NOT EXISTS team_ratings (
-    team VARCHAR,
-    adjoff FLOAT,
-    adjdef FLOAT,
-    adjpythagorean FLOAT 
+    season VARCHAR NOT NULL,
+    ranking_date DATE NOT NULL,
+    team VARCHAR NOT NULL,
+    adjoff DOUBLE PRECISION NOT NULL,
+    adjdef DOUBLE PRECISION NOT NULL,
+    adjpythagorean DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (season, ranking_date, team)
 );
 
 DROP TABLE IF EXISTS game_distribution_metrics;

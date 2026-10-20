@@ -24,6 +24,8 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from utility.file_cache import is_stale
+from utility.team_ratings import compute_all_team_ratings as compute_team_ratings
 
 # Database table for game_distribution_metrics cache:
 get_team_pts_prediction_table_sql = """
@@ -2976,15 +2978,9 @@ BARTTORVIK_RATINGS_FILE = "./data/barttorvik_rankings.csv"
 
 MAX_AGE_SECONDS = 24 * 60 * 60  # 1 day
 
-def is_stale(path, max_age_seconds):
-    if not os.path.exists(path):
-        return True
-    file_age = time.time() - os.path.getmtime(path)
-    return file_age > max_age_seconds
-
 if is_stale(TEAM_RATINGS_FILE, MAX_AGE_SECONDS):
     print("Recomputing team ratings...")
-    ratings = compute_all_team_ratings()
+    ratings = compute_team_ratings(matchups_df, conn=conn)
     with open(TEAM_RATINGS_FILE, "wb") as f:
         pickle.dump(ratings, f)
 else:
