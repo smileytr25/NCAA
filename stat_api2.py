@@ -309,7 +309,6 @@ def national_sos_rankings():
     )
     return jsonify(result.to_dict("records"))
 
-
 @app.route("/bracketology/update_bracket", methods=["GET"])
 def update_bracket():
     field = show_bracketology(
@@ -326,7 +325,6 @@ def game_points():
         request.args["location"], conn, matchups_df, net_rankings_df,
     )
     return jsonify(result)
-
 
 @app.route("/predict/game_metrics", methods=["POST"])
 def game_metrics():
