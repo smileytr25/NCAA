@@ -38,6 +38,14 @@ def scrape_rankings() -> pd.DataFrame:
         raise RuntimeError(f"Unexpected KenPom table shape: {len(df.columns)} columns")
     
     df.columns = COLUMNS
+    df = df[df["kenpom_rank"].astype(str).str.fullmatch(r"\d+")].copy()
+    numeric_columns = [
+        column for column in COLUMNS
+        if column not in {"team", "conference", "record"}
+    ]
+    for column in numeric_columns:
+        df[column] = pd.to_numeric(df[column], errors="coerce")
+    df = df.astype(object).where(pd.notna(df), None)
     return df
 
 
