@@ -615,8 +615,10 @@ def update_data(date_start, date_end):
         ON CONFLICT (season, gameid) DO NOTHING;
         """
         values = row.tolist()
-        values[7] = None if values[7] == "NR" else int(values[7])
-        values[8] = None if values[8] == "NR" else int(values[8])
+        # sql_order_games places the ranks at positions 6 and 7; position 8
+        # is Winner and must remain the team-name string.
+        values[6] = None if pd.isna(values[6]) or values[6] in ("NR", "") else int(values[6])
+        values[7] = None if pd.isna(values[7]) or values[7] in ("NR", "") else int(values[7])
 
         cursor.execute(insert_query, (season, *values))
         if index % 1000 == 0:
