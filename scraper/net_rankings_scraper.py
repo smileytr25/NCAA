@@ -1,4 +1,5 @@
 from datetime import datetime
+import re
 from io import StringIO
 
 import pandas as pd
@@ -27,9 +28,17 @@ def main():
     if table is None:
         raise RuntimeError("Could not find the NET rankings table")
 
-    df = pd.read_html(StringIO(str(table)))[0]
     ranking_date = datetime.now(ARIZONA_TIMEZONE).date()
-    season = get_season(ranking_date)
+    soup = BeautifulSoup(response.content, "html.parser")
+    updated = soup.select_one("figure.rankings-last-updated")
+    if updated is None:
+        raise RuntimeError("Could not find the NET rankings through-games date")
+    match = re.search(r"Through Games\s+([A-Za-z]+\.?\s+\d{1,2}\s+\d{4})", updated.get_text(" ", strip=True))
+    if match is None:
+        raise RuntimeError(f"Could not parse NET rankings date: {updated.get_text(strip=True)}")
+    source_through_date = datetime.strptime(match.group(1).replace(".", ""), "%b %d %Y").date()
+    season = get_season(source_through_date)
+    df = pd.read_html(StringIO(str(table)))[0]
 
     rows = []
     for _, row in df.iterrows():
@@ -41,8 +50,8 @@ def main():
         non_div1_w, non_div1_l = parse_record(row["Non-Div I"])
 
         rows.append((
-            season, ranking_date, int(row["Rank"]), row["School"],
-            row["Conference"], int(row["Previous"]), record_w, record_l,
+            season, ranking_date, source_through_date, int(row["Rank"]), row["School"],
+            row["Conf"], int(row["Prev"]), record_w, record_l,
             *[value for pair in quad_records for value in pair],
             home_w, home_l, road_w, road_l, neutral_w, neutral_l,
             non_div1_w, non_div1_l,
@@ -60,15 +69,16 @@ def main():
 
             cursor.executemany("""
                 INSERT INTO net_rankings (
-                    season, ranking_date, net_rank, team, conference, previous_rank,
+                    season, ranking_date, source_through_date, net_rank, team, conference, previous_rank,
                     wins, losses, quad1_wins, quad1_losses, quad2_wins, quad2_losses,
                     quad3_wins, quad3_losses, quad4_wins, quad4_losses,
                     home_wins, home_losses, road_wins, road_losses,
                     neutral_wins, neutral_losses, non_div1_wins, non_div1_losses
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
                           %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (ranking_date, team) DO UPDATE SET
+                ON CONFLICT (source_through_date, team) DO UPDATE SET
                     season = EXCLUDED.season,
+                    ranking_date = EXCLUDED.ranking_date,
                     net_rank = EXCLUDED.net_rank,
                     conference = EXCLUDED.conference,
                     previous_rank = EXCLUDED.previous_rank,
@@ -91,14 +101,14 @@ def main():
                     non_div1_wins = EXCLUDED.non_div1_wins,
                     non_div1_losses = EXCLUDED.non_div1_losses
             """, [
-                (*row[:3], team_mapping.get(row[3], row[3]), *row[4:])
+                (*row[:4], team_mapping.get(row[4], row[4]), *row[5:])
                 for row in rows
             ])
         conn.commit()
     finally:
         conn.close()
 
-    print(f"Upserted {len(rows)} NET rankings for {ranking_date}")
+    print(f"Upserted {len(rows)} NET rankings through {source_through_date} (fetched {ranking_date})")
 
 
 if __name__ == "__main__":

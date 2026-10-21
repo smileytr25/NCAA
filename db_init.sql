@@ -161,6 +161,7 @@ DROP TABLE IF EXISTS net_rankings;
 CREATE TABLE IF NOT EXISTS net_rankings (
     season VARCHAR NOT NULL,
     ranking_date DATE NOT NULL,
+    source_through_date DATE NOT NULL,
     net_rank INT NOT NULL,
     team VARCHAR NOT NULL,
     conference VARCHAR,
@@ -183,7 +184,7 @@ CREATE TABLE IF NOT EXISTS net_rankings (
     neutral_losses INT NOT NULL,
     non_div1_wins INT NOT NULL,
     non_div1_losses INT NOT NULL,
-    UNIQUE (ranking_date, team)
+    UNIQUE (source_through_date, team)
 );
 
 DROP TABLE IF EXISTS kenpom_rankings;
