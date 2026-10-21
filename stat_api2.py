@@ -75,7 +75,6 @@ logo_images_df = pd.read_sql("SELECT * FROM logo_images")
 schedule_df = pd.read_sql("SELECT * FROM schedule", conn)
 net_rankings_df = pd.read_sql("SELECT * FROM net_rankings", conn)
 kenpom_rankings_df = pd.read_sql("SELECT * FROM kenpom_rankings", conn)
-barttorvik_rankings_df = pd.read_sql("SELECT * FROM barttorvik_rankings", conn)
 team_ratings_df = pd.read_sql("SELECT * FROM team_ratings", conn)
 conference_tournament_winners = pd.read_sql("SELECT * FROM conference_tournament_winners", conn)
 
@@ -279,13 +278,6 @@ def kenpom_rankings():
     result = kenpom_rankings_df
     result = result[result.ranking_date.eq(result.ranking_date.max())]
     return jsonify(result.sort_values("kenpom_rank").to_dict("records"))
-
-
-@app.route("/rankings/barttorvik_rankings", methods=["GET"])
-def barttorvik_rankings():
-    result = barttorvik_rankings_df
-    result = result[result.ranking_date.eq(result.ranking_date.max())]
-    return jsonify(result.sort_values("barttorvik_rank").to_dict("records"))
 
 
 @app.route("/standings/conference_standings", methods=["GET"])

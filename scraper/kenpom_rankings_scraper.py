@@ -1,12 +1,9 @@
+import argparse
 from io import StringIO
 import pandas as pd
+import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.ui import WebDriverWait
 from utility.db import get_db_connection
 from utility.util import ARIZONA_TIMEZONE, get_season
 
@@ -21,29 +18,21 @@ COLUMNS = [
 ]
 
 def scrape_rankings() -> pd.DataFrame:
-    options = Options()
-    options.add_argument("--headless=new")
-    options.add_argument("--no-sandbox")
-    options.add_argument("--disable-dev-shm-usage")
-    options.add_argument("--window-size=1920,1080")
-    options.add_argument("user-agent=Mozilla/5.0")
-    driver = webdriver.Chrome(options=options)
-    
-    try:
-        driver.get(URL)
-        
-        WebDriverWait(driver, 20).until(
-            EC.presence_of_element_located((By.TAG_NAME, "table"))
-        )
-
-        table = BeautifulSoup(driver.page_source, "html.parser").find("table")
-        if table is None:
-            raise RuntimeError("Could not find the KenPom rankings table")
-        
-        df = pd.read_html(StringIO(str(table)))[0]
-    
-    finally:
-        driver.quit()
+    response = requests.get(
+        URL,
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+            )
+        },
+        timeout=30,
+    )
+    response.raise_for_status()
+    table = BeautifulSoup(response.text, "html.parser").find("table")
+    if table is None:
+        raise RuntimeError("Could not find the KenPom rankings table")
+    df = pd.read_html(StringIO(str(table)))[0]
 
     if len(df.columns) != len(COLUMNS):
         raise RuntimeError(f"Unexpected KenPom table shape: {len(df.columns)} columns")
@@ -52,11 +41,15 @@ def scrape_rankings() -> pd.DataFrame:
     return df
 
 
-def main() -> None:
+def main(debug=False) -> None:
     load_dotenv()
     ranking_date = pd.Timestamp.now(tz=ARIZONA_TIMEZONE).date()
     season = get_season(ranking_date)
     df = scrape_rankings()
+
+    if debug:
+        print(df.to_string(index=False))
+        return
 
     with get_db_connection() as conn:
         with conn.cursor() as cursor:
@@ -102,4 +95,11 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Scrape KenPom rankings")
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Print the scraped rankings and skip database insertion",
+    )
+    args = parser.parse_args()
+    main(debug=args.debug)

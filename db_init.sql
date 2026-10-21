@@ -214,37 +214,6 @@ CREATE TABLE IF NOT EXISTS kenpom_rankings (
     UNIQUE (ranking_date, team)
 );
 
-DROP TABLE IF EXISTS barttorvik_rankings;
-CREATE TABLE IF NOT EXISTS barttorvik_rankings (
-    season VARCHAR NOT NULL,
-    ranking_date DATE NOT NULL,
-    barttorvik_rank INT NOT NULL,
-    team VARCHAR NOT NULL,
-    conference VARCHAR,
-    games INT,
-    record VARCHAR,
-    adjoe FLOAT, adjoe_rank INT,
-    adjde FLOAT, adjde_rank INT,
-    barthag FLOAT, barthag_rank INT,
-    efg_pct FLOAT, efg_pct_rank INT,
-    efgd_pct FLOAT, efgd_pct_rank INT,
-    tor FLOAT, tor_rank INT,
-    tord FLOAT, tord_rank INT,
-    orb FLOAT, orb_rank INT,
-    drb FLOAT, drb_rank INT,
-    ftr FLOAT, ftr_rank INT,
-    ftrd FLOAT, ftrd_rank INT,
-    two_p_pct FLOAT, two_p_pct_rank INT,
-    two_pd_pct FLOAT, two_pd_pct_rank INT,
-    three_p_pct FLOAT, three_p_pct_rank INT,
-    three_pd_pct FLOAT, three_pd_pct_rank INT,
-    three_pr FLOAT, three_pr_rank INT,
-    three_prd FLOAT, three_prd_rank INT,
-    adjt FLOAT, adjt_rank INT,
-    wab FLOAT, wab_rank INT,
-    UNIQUE (ranking_date, team)
-);
-
 DROP TABLE IF EXISTS matchups;
 CREATE TABLE IF NOT EXISTS matchups (
     season VARCHAR NOT NULL,
