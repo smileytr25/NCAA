@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "0 21 * * 1"
   workflow_dispatch:
+    inputs:
+      historical_backfill:
+        description: "Backfill every AP poll available since 1949"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   scrape-ap-poll:
@@ -22,6 +28,11 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Scrape AP poll
-        run: python -m scraper.ap_poll_scraper
+        run: |
+          if [ "${{ inputs.historical_backfill }}" = "true" ]; then
+            python -m scraper.ap_poll_scraper --all
+          else
+            python -m scraper.ap_poll_scraper
+          fi
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

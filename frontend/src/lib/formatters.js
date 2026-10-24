@@ -1,0 +1,13 @@
+export function formatNumber(value, digits = 1) {
+    if (value === null || value === undefined || value === "") return "—";
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toFixed(digits) : "—";
+}
+
+export function formatDate(value) {
+    if (!value) return "—";
+    const text = String(value);
+    const date = new Date(text.slice(0, 10) + "T12:00:00");
+    if (!Number.isFinite(date.getTime())) return text;
+    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
+}

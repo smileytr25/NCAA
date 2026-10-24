@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useApi } from "../lib/useApi";
+import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
-import { DataState, PageHeading, PageShell, TeamMark } from "../components/PlatformUI";
+import { DataState, PageHeading, PageShell, TeamMark } from "../components/ui";
 
 const sources = [["net", "NCAA NET"], ["kenpom", "KenPom"], ["ap", "AP poll"]];
 

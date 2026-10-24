@@ -25,7 +25,15 @@ def estimate_matchup(team, opponent, location, history):
         pace = (current["team_poss"].mean() + opposing["team_poss"].mean()) / 2
         offense = current["team_ortg"].mean()
         defense_allowed = opposing["team_drtg"].mean()
-        estimate = float(pace * (offense + defense_allowed) / 200)
+        if all(pd.notna(value) for value in (pace, offense, defense_allowed)):
+            estimate = float(pace * (offense + defense_allowed) / 200)
+        else:
+            # Older or partially refreshed rows can lack possession and
+            # efficiency fields. Preserve a useful estimate from scoring form.
+            scoring = pd.concat([current["team_pts"], opposing["opponent_pts"]]).dropna()
+            if scoring.empty:
+                raise ValueError("The stored games do not contain enough scoring data")
+            estimate = float(scoring.mean())
         if side == "home":
             estimate += home_edge
         elif side == "away":
@@ -36,11 +44,24 @@ def estimate_matchup(team, opponent, location, history):
         variation = pd.concat([current["team_pts"], opposing["opponent_pts"]]).std()
         spread = 1.282 * max(9.0, float(variation) if pd.notna(variation) else 9.0)
         median = round(max(0.0, estimate), 1)
+        # Match the trained model's percentile shape so both prediction
+        # sources can drive the same distribution visualisation.
+        q10 = max(0.0, median - spread)
+        q90 = median + spread
+        q25 = max(0.0, median - spread * 0.526)
+        q75 = median + spread * 0.526
+        q5 = max(0.0, median - spread * 1.283)
+        q95 = median + spread * 1.283
         return {
             "team": current_team,
             "opponent": other_team,
             "median_pts": median,
-            "range_80": [round(max(0.0, median - spread), 1), round(median + spread, 1)],
+            "q5": round(q5, 1), "q10": round(q10, 1),
+            "q25": round(q25, 1), "q75": round(q75, 1),
+            "q90": round(q90, 1), "q95": round(q95, 1),
+            "range_50": [round(q25, 1), round(q75, 1)],
+            "range_80": [round(q10, 1), round(q90, 1)],
+            "range_90": [round(q5, 1), round(q95, 1)],
             "games_used": len(current),
         }
 

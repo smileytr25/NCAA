@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { TeamMark } from "./PlatformUI";
+import { TeamMark } from "./ui";
 
 export default function SearchPicker({ label, value, options = [], onSelect, placeholder = "Search…", showLogo = false }) {
     const [query, setQuery] = useState("");

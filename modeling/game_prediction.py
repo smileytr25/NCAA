@@ -112,7 +112,7 @@ def _distribution(values):
     return {f"p{p}": float(np.percentile(values, p)) for p in (5, 10, 25, 50, 75, 90, 95)}
 
 def matchup_distribution_metrics(game_result, n_samples=20000, sims=200, blowout_margin=15.0):
-    teams = list(game_result)
+    teams = [team for team in game_result if isinstance(game_result[team], dict) and "median_pts" in game_result[team]]
     team_a, team_b = teams
     med_a, med_b = game_result[team_a]["median_pts"], game_result[team_b]["median_pts"]
     favorite = team_a if med_a > med_b else team_b

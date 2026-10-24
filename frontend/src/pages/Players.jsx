@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useApi } from "../lib/useApi";
+import { useApi } from "../hooks/useApi";
 import { formatNumber } from "../lib/api";
-import { DataState, PageHeading, PageShell, PlayerPortrait } from "../components/PlatformUI";
+import { DataState, PageHeading, PageShell, PlayerPortrait } from "../components/ui";
 
 function Players() {
     const [input, setInput] = useState("");

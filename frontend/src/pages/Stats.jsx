@@ -1,12 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import SearchPicker from "../components/SearchPicker";
-import { DataState, PageHeading, PageShell, PlayerPortrait, TeamMark } from "../components/PlatformUI";
+import { DataState, PageHeading, PageShell, PlayerPortrait, TeamMark } from "../components/ui";
 import { formatNumber } from "../lib/api";
-import { useApi } from "../lib/useApi";
-
-const playerStats = [["pts", "Points"], ["trb", "Rebounds"], ["ast", "Assists"], ["fg3m", "Three-pointers"], ["stl", "Steals"], ["blk", "Blocks"]];
-const teamStats = [["team_pts", "Points"], ["team_trb", "Rebounds"], ["team_ast", "Assists"], ["team_netrtg", "Net rating"]];
+import { useApi } from "../hooks/useApi";
+import { PLAYER_STATS, TEAM_STATS } from "../config/stats";
 
 export default function Stats() {
     const [scope, setScope] = useState("players");
@@ -14,7 +12,7 @@ export default function Stats() {
     const [conference, setConference] = useState("");
     const { data: conferences } = useApi("/conferences");
     const { data, loading, error } = useApi("/leaders", { scope, stat, conference });
-    const stats = scope === "players" ? playerStats : teamStats;
+    const stats = scope === "players" ? PLAYER_STATS : TEAM_STATS;
     const conferenceChoices = [{ value: "", label: "National", subtitle: "All conferences" }, ...(conferences || []).map((row) => ({ value: row.conference, label: row.conference }))];
 
     return <PageShell>

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
-import { useApi } from "../lib/useApi";
+import { useApi } from "../hooks/useApi";
 import { formatDate } from "../lib/api";
-import { DataState, GameSummary, PageShell, SectionHeading, TeamMark } from "../components/PlatformUI";
+import { DataState, GameSummary, PageShell, SectionHeading, TeamMark } from "../components/ui";
 
 function Home() {
     const { data, loading, error } = useApi("/overview");

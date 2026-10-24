@@ -1,3 +1,6 @@
+import { useApi } from "../hooks/useApi";
+import GamePredictionDistribution from "./GamePredictionDistribution";
+
 function TeamRow({ name, logo, score, rank }) {
     const hasRank = rank !== null && rank !== undefined && rank !== "" && rank !== "NR" && Number.isFinite(Number(rank));
 
@@ -27,13 +30,15 @@ function TeamRow({ name, logo, score, rank }) {
 
 function GameCard({ gamePayload, isUpset, isMarquee }) {
     const { away_team, home_team, away_points, home_points } = gamePayload;
+    const { data: prediction } = useApi(`/games/${encodeURIComponent(gamePayload.gameid)}/prediction`);
 
     return (
         <Link to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="block w-[min(84vw,22rem)] shrink-0 snap-center rounded-xl border border-white/10 bg-[#141c2a] p-5 transition hover:border-[#e4ba73]/50">
             <div className="mb-6 flex items-center gap-3 text-xs uppercase tracking-[0.16em] text-slate-500">
                 <div className="flex items-center gap-2">
                     <span>Final</span>
-                    {isUpset && <span className="rounded-full bg-rose-400/15 px-2 py-1 text-[9px] font-bold tracking-[0.12em] text-rose-300">Upset</span>}
+                    {(isUpset || prediction?.actual?.upset) && <span className="rounded-full bg-rose-400/15 px-2 py-1 text-[9px] font-bold tracking-[0.12em] text-rose-300">Upset</span>}
+                    {prediction?.actual?.blowout && <span className="rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold tracking-[0.12em] text-amber-300">Blowout</span>}
                     {isMarquee && <span className="rounded-full bg-fuchsia-400/15 px-2 py-1 text-[9px] font-bold tracking-[0.12em] text-fuchsia-300">Marquee</span>}
                 </div>
             </div>
@@ -41,6 +46,7 @@ function GameCard({ gamePayload, isUpset, isMarquee }) {
                 <TeamRow name={away_team} logo={gamePayload.away_logo} rank={gamePayload.away_rank} score={away_points} />
                 <TeamRow name={home_team} logo={gamePayload.home_logo} rank={gamePayload.home_rank} score={home_points} />
             </div>
+            {prediction && <GamePredictionDistribution data={{ ...prediction, game: gamePayload }} />}
             <div className="mt-6 border-t border-white/10 pt-4 text-xs text-[#e4ba73]">
                 View box score →
             </div>

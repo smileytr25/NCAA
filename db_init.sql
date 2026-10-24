@@ -157,6 +157,9 @@ CREATE TABLE IF NOT EXISTS current_ap (
     PRIMARY KEY (poll_id, team)
 );
 
+CREATE INDEX IF NOT EXISTS idx_ap_polls_team_date ON ap_polls (team, poll_date DESC);
+CREATE INDEX IF NOT EXISTS idx_ap_polls_date ON ap_polls (poll_date DESC);
+
 DROP TABLE IF EXISTS net_rankings;
 CREATE TABLE IF NOT EXISTS net_rankings (
     season VARCHAR NOT NULL,

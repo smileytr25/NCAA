@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router-dom";
-import { useApi } from "../lib/useApi";
+import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
-import { DataState, GameSummary, Metric, PageShell, PlayerPortrait, SectionHeading, TeamMark } from "../components/PlatformUI";
+import { DataState, GameSummary, Metric, PageShell, PlayerPortrait, SectionHeading, TeamMark } from "../components/ui";
 
 function TeamDetail() {
     const { team } = useParams();

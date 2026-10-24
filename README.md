@@ -30,7 +30,7 @@ Matchup predictions use trained quantile models when artifacts are present in `m
 
 The original `NCAAPlatform.zip` also contains 2,469 completed games through December 21, 2025, player boxes, and 5,832 scheduled games through March 8, 2026. Run `python -m scraper.import_legacy_archive --check` to validate and count its rows offline, or `--dry-run` to test inserts in a rolled-back Neon transaction. `--apply` inserts missing canonical rows without replacing existing scraper or manual data, then `python -m scraper.refresh_derived` rebuilds the dependent tables. The ZIP is currently local and untracked; archive import is a one-time operation, not a scheduled workflow. It was applied on October 23, 2026, and repeated runs are safe.
 
-GitHub Actions needs `DATABASE_URL` for all database jobs and `DAY_SCORES_URL` for the daily scraper. The committed `.env` examples contain no secrets. The frontend code never receives the Neon connection string.
+GitHub Actions needs `DATABASE_URL` for all database jobs and `DAY_SCORES_URL` for the daily scraper. The AP workflow scrapes the latest poll on its weekly schedule. Run it manually with `historical_backfill=true` once to populate every available men's AP poll since 1949; it is safe to rerun because archive poll IDs are stable. The committed `.env` examples contain no secrets. The frontend code never receives the Neon connection string.
 
 ## Current coverage and launch gaps
 

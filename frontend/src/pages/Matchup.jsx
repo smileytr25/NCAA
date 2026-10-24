@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import SearchPicker from "../components/SearchPicker";
-import { DataState, PageHeading, PageShell, TeamMark } from "../components/PlatformUI";
+import { DataState, PageHeading, PageShell, TeamMark } from "../components/ui";
 import { formatDate, formatNumber, getData } from "../lib/api";
-import { useApi } from "../lib/useApi";
+import { useApi } from "../hooks/useApi";
 
 const statRows = [
     ["points", "Points / game", true], ["points_allowed", "Points allowed", false],

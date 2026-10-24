@@ -1,0 +1,73 @@
+const base = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
+
+const CACHE_PREFIX = "courtside-api-cache:v2:";
+const memoryCache = new Map();
+const inFlight = new Map();
+
+function cacheTtl(path) {
+    if (path === "/games/day") return 2 * 60 * 1000;
+    if (path === "/games/calendar") return 10 * 60 * 1000;
+    if (path === "/matchup/predict") return 5 * 60 * 1000;
+    if (path === "/teams" || path === "/players") return 30 * 60 * 1000;
+    if (path.startsWith("/teams/") || path.startsWith("/players/") || path.startsWith("/games/")) return 10 * 60 * 1000;
+    return 10 * 60 * 1000;
+}
+
+function buildUrl(path, params = {}) {
+    const url = new URL(`${base}${path}`, window.location.origin);
+    Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, value);
+    });
+    return url;
+}
+
+function readCache(key) {
+    const memory = memoryCache.get(key);
+    if (memory) return memory;
+    try {
+        const stored = JSON.parse(sessionStorage.getItem(`${CACHE_PREFIX}${key}`));
+        if (stored) {
+            memoryCache.set(key, stored);
+            return stored;
+        }
+    } catch {
+        // Storage can be unavailable or contain an entry from an older build.
+    }
+    return null;
+}
+
+function writeCache(key, data, ttl) {
+    const entry = { data, storedAt: Date.now(), ttl };
+    memoryCache.set(key, entry);
+    try {
+        sessionStorage.setItem(`${CACHE_PREFIX}${key}`, JSON.stringify(entry));
+    } catch {
+        // The in-memory cache still avoids duplicate requests if storage is full.
+    }
+}
+
+export function getCachedData(path, params = {}) {
+    const key = buildUrl(path, params).toString();
+    const entry = readCache(key);
+    if (!entry || Date.now() - entry.storedAt >= entry.ttl) return { hit: false, data: null };
+    return { hit: true, data: entry.data };
+}
+
+export async function getData(path, params = {}) {
+    const url = buildUrl(path, params);
+    const key = url.toString();
+    const cached = getCachedData(path, params);
+    if (cached.hit) return cached.data;
+    if (inFlight.has(key)) return inFlight.get(key);
+
+    // Keep a shared request alive if one component unmounts while another is
+    // waiting for the same data. The hook ignores the result after unmount.
+    const request = fetch(url).then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+        writeCache(key, data, cacheTtl(path));
+        return data;
+    }).finally(() => inFlight.delete(key));
+    inFlight.set(key, request);
+    return request;
+}

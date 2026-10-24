@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { DataState, PageHeading, PageShell, SectionHeading, TeamMark } from "../components/PlatformUI";
+import { DataState, PageHeading, PageShell, SectionHeading, TeamMark } from "../components/ui";
 import { formatDate } from "../lib/api";
-import { useApi } from "../lib/useApi";
+import { useApi } from "../hooks/useApi";
 
 function TeamLine({ team, compact = false }) {
     return <Link to={`/teams/${encodeURIComponent(team.team)}`} className={`flex min-w-0 items-center gap-2 hover:text-[#e4ba73] ${compact ? "py-1" : "py-2"}`}>

@@ -1,0 +1,5 @@
+import { Link } from "react-router-dom";
+
+export default function SectionHeading({ title, caption, link, linkText = "View all" }) {
+    return <div className="mb-4 flex items-end justify-between gap-4"><div><h2 className="text-xl font-semibold tracking-tight text-white">{title}</h2>{caption && <p className="mt-1 text-sm text-slate-500">{caption}</p>}</div>{link && <Link className="shrink-0 text-sm font-medium text-[#e4ba73] hover:text-[#f8d49a]" to={link}>{linkText} →</Link>}</div>;
+}

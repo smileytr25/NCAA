@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useApi } from "../lib/useApi";
-import { DataState, PageHeading, PageShell, TeamMark } from "../components/PlatformUI";
+import { useApi } from "../hooks/useApi";
+import { DataState, PageHeading, PageShell, TeamMark } from "../components/ui";
 
 function Conferences() {
     const [selected, setSelected] = useState("");

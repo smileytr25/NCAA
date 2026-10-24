@@ -1,7 +1,7 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { useApi } from "../lib/useApi";
+import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
-import { DataState, Metric, PageShell, PlayerPortrait, SectionHeading } from "../components/PlatformUI";
+import { DataState, Metric, PageShell, PlayerPortrait, SectionHeading } from "../components/ui";
 
 function PlayerDetail() {
     const { player } = useParams();
