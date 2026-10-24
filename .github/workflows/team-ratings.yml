@@ -1,8 +1,6 @@
 name: Team ratings updater
 
 on:
-  schedule:
-    - cron: "45 18 * * *"
   workflow_dispatch:
 
 jobs:

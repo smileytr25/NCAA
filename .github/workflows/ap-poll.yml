@@ -1,6 +1,8 @@
 name: AP poll scraper
 
 on:
+  schedule:
+    - cron: "0 21 * * 1"
   workflow_dispatch:
 
 jobs:

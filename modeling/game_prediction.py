@@ -9,10 +9,13 @@ def build_pregame_features(history_df, team, opponent, game_date, location, net_
     history = history_df.copy()
     history["date"] = pd.to_datetime(history["date"])
     history = history[history["date"] < game_date]
-    rank_lookup = net_rankings_df[["team", "net_rank"]].drop_duplicates("team")
+    rank_lookup = (
+        net_rankings_df.sort_values("source_through_date", ascending=False)
+        [["team", "net_rank"]].drop_duplicates("team")
+    )
     rows = []
 
-    for current_team, current_opponent, current_location in ((team, opponent, location)):
+    for current_team, current_opponent, current_location in [(team, opponent, location)]:
         team_games = history[history.team == current_team].sort_values("date")
         opponent_games = history[history.team == current_opponent].sort_values("date")
 
@@ -20,8 +23,10 @@ def build_pregame_features(history_df, team, opponent, game_date, location, net_
             values = series.tail(window) if window else series
             return values.mean()
 
-        team_rank = rank_lookup.loc[rank_lookup.team == current_team, "net_rank"].iloc[0]
-        opponent_rank = rank_lookup.loc[rank_lookup.team == current_opponent, "net_rank"].iloc[0]
+        team_ranks = rank_lookup.loc[rank_lookup.team == current_team, "net_rank"]
+        opponent_ranks = rank_lookup.loc[rank_lookup.team == current_opponent, "net_rank"]
+        team_rank = team_ranks.iloc[0] if not team_ranks.empty else 200
+        opponent_rank = opponent_ranks.iloc[0] if not opponent_ranks.empty else 200
         
         rows.append({
             "team_net_rank": team_rank,
@@ -45,7 +50,8 @@ def build_pregame_features(history_df, team, opponent, game_date, location, net_
 def get_team_pts_prediction(team, opponent, gamedate, location, history_df, net_rankings_df):
     features = build_pregame_features(history_df, team, opponent, gamedate, location, net_rankings_df)
     team_prediction = predict_team_points(features, team, opponent)
-    opponent_features = build_pregame_features(history_df, opponent, team, gamedate, "home" if location == "away" else "away", net_rankings_df)
+    opponent_location = {"home": "away", "away": "home", "neutral": "neutral"}.get(location, "neutral")
+    opponent_features = build_pregame_features(history_df, opponent, team, gamedate, opponent_location, net_rankings_df)
     opponent_prediction = predict_team_points(opponent_features, opponent, team)
     return team_prediction, opponent_prediction
 
@@ -54,8 +60,8 @@ def get_or_create_prediction(team, opponent, gamedate, location, conn, history_d
     with conn.cursor() as cursor:
         cursor.execute(
             "SELECT prediction_json FROM game_point_predictions "
-            "WHERE team=%s AND opponent=%s AND gamedate=%s",
-            (team, opponent, gamedate),
+            "WHERE team=%s AND opponent=%s AND gamedate=%s AND location=%s",
+            (team, opponent, gamedate, location),
         )
 
         row = cursor.fetchone()
@@ -64,7 +70,7 @@ def get_or_create_prediction(team, opponent, gamedate, location, conn, history_d
             return json.loads(row[0]) if isinstance(row[0], str) else row[0]
         
         team_prediction, opponent_prediction = get_team_pts_prediction(team, opponent, gamedate, location, history_df, net_rankings_df)
-        result = {team: team_prediction, opponent: opponent_prediction}
+        result = {team: team_prediction, opponent: opponent_prediction, "method": "trained_model"}
         
         cursor.execute(
             "INSERT INTO game_point_predictions "

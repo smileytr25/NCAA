@@ -3,6 +3,7 @@ from operator import is_
 import psycopg2
 from flask import Flask, request, jsonify, Response
 from flask_cors import CORS 
+from platform_api import platform
 import pandas as pd 
 import numpy as np 
 import requests
@@ -67,16 +68,22 @@ from modeling.game_prediction import (
 
 conn = get_db_connection()
 
-players_box_df = pd.read_sql("SELECT * FROM players_box_w_conference", conn)
-matchups_df = pd.read_sql("SELECT * FROM matchups_w_conference", conn)
+print("Loading data...")
+
+players_box_df = pd.read_sql("SELECT * FROM players_box_w_conferences", conn)
+matchups_df = pd.read_sql("SELECT * FROM matchups_w_conferences", conn)
 conferences_df = pd.read_sql("SELECT * FROM conferences", conn)
 ap_poll = pd.read_sql("SELECT * FROM current_ap", conn)
-logo_images_df = pd.read_sql("SELECT * FROM logo_images")
+logo_images_df = pd.read_sql("SELECT * FROM logo_images", conn)
+player_photos_df = pd.read_sql("SELECT * FROM player_photos", conn)
 schedule_df = pd.read_sql("SELECT * FROM schedule", conn)
+games_df = pd.read_sql("SELECT * FROM games", conn)
 net_rankings_df = pd.read_sql("SELECT * FROM net_rankings", conn)
 kenpom_rankings_df = pd.read_sql("SELECT * FROM kenpom_rankings", conn)
 team_ratings_df = pd.read_sql("SELECT * FROM team_ratings", conn)
 conference_tournament_winners = pd.read_sql("SELECT * FROM conference_tournament_winners", conn)
+
+print("Data loading complete...")
 
 conferences = conferences_df.conference.unique().tolist()
 players_box_df = players_box_df[players_box_df.player != 'School Totals']
@@ -96,6 +103,7 @@ else:
 
 app = Flask(__name__)
 CORS(app)
+app.register_blueprint(platform)
 
 @app.route("/players/all_player_names", methods=["GET"])
 def all_players():
@@ -234,8 +242,13 @@ def top_25():
 @app.route("/players/player_photos", methods=["GET"])
 def player_photos():
     player = request.args.get("player")
-    rows = players_box_df[players_box_df.player.eq(player)] if player else players_box_df
-    return jsonify(rows[["player", "team"]].drop_duplicates().to_dict("records"))
+    team = request.args.get("team")
+    rows = player_photos_df
+    if player:
+        rows = rows[rows.player.eq(player)]
+    if team:
+        rows = rows[rows.team.eq(team)]
+    return jsonify(rows[["player", "team", "photo_url"]].drop_duplicates().to_dict("records"))
 
 
 @app.route("/games/todays_games", methods=["GET"])
@@ -243,6 +256,50 @@ def todays_games():
     target = request.args.get("date", pd.Timestamp.now().date().isoformat())
     rows = schedule_df[schedule_df.date.astype(str).eq(target)]
     return jsonify(rows.to_dict("records"))
+
+
+@app.route("/games/game_results", methods=["GET"])
+def game_results():
+    target = request.args.get("date")
+
+    if not target:
+        return jsonify({"error": "date is required in YYYY-MM-DD format"}), 400
+
+    try:
+        datetime.strptime(target, "%Y-%m-%d")
+    except ValueError:
+        return jsonify({"error": "date must use YYYY-MM-DD format"}), 400
+
+    rows = games_df[games_df.date.astype(str).eq(target)]
+    records = rows.astype(object).where(pd.notna(rows), None).to_dict("records")
+    return jsonify(records)
+
+@app.route("/games/box_scores", methods=["GET"])
+def box_scores():
+    target = request.args.get("date")
+
+    if not target:
+        return jsonify({"error": "date is required in YYYY-MM-DD format"}), 400
+    
+    try:
+        datetime.strptime(target, "%Y-%m-%d")
+    except ValueError:
+        return jsonify({"error": "date must use YYYY-MM-DD format"}), 400
+
+    rows = players_box_df[players_box_df.date.astype(str).eq(target)]
+    records = rows.astype(object).where(pd.notna(rows), None).to_dict("records")
+    return jsonify(records)
+
+@app.route("/games/date_range", methods=["GET"])
+def games_date_range():
+    dates = pd.to_datetime(games_df["date"], errors="coerce").dropna()
+    if dates.empty:
+        return jsonify({"min_date": None, "max_date": None})
+
+    return jsonify({
+        "min_date": dates.min().date().isoformat(),
+        "max_date": dates.max().date().isoformat(),
+    })
 
 
 @app.route("/games/recent_games", methods=["GET"])
@@ -338,6 +395,14 @@ def game_metrics():
     if payload.get("gamedate"):
         store_metrics(teams[0], teams[1], payload["gamedate"], metrics, conn, **options)
     return jsonify(metrics)
+
+
+if __name__ == "__main__":
+    app.run(
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", 4000)),
+        debug=os.getenv("FLASK_DEBUG", "0") == "1",
+    )
 
 
 

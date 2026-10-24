@@ -5,6 +5,7 @@ from utility.db import get_db_connection
 
 NET_TEAM_MAPPINGS = {
     "North Carolina": "UNC", "Southern California": "USC", "McNeese": "McNeese State",
+    "South Fla.": "South Florida",
     "Seattle U": "Seattle", "UNI": "Northern Iowa", "Pittsburgh": "Pitt",
     "Middle Tenn.": "Middle Tennessee", "Saint Mary's (CA)": "Saint Mary's",
     "UC San Diego": "UC-San Diego", "SFA": "Stephen F. Austin", "LMU (CA)": "Loyola Marymount",
@@ -35,6 +36,43 @@ NET_TEAM_MAPPINGS = {
     "Loyola Maryland": "Loyola (MD)", "N.C. Central": "North Carolina Central",
     "ULM": "Louisiana-Monroe", "Saint Francis": "Saint Francis (PA)",
     "Mississippi Val.": "Mississippi Valley State",
+}
+
+LOGO_TEAM_MAPPINGS = {
+    **NET_TEAM_MAPPINGS,
+    "Iowa St.": "Iowa State",
+    "IU Indy": "IU Indianapolis",
+    "Loyola Maryland": "Loyola (MD)",
+    "CSU Bakersfield": "Cal State Bakersfield",
+    "Charleston So.": "Charleston Southern",
+    "CSUN": "Cal State Northridge",
+    "UNI": "Northern Iowa",
+    "A&M-Corpus Christi": "Texas A&M-Corpus Christi",
+    "Southern Miss.": "Southern Miss",
+    "Saint Francis": "Saint Francis (PA)",
+    "Loyola (IL)": "Loyola Chicago",
+    "Ark.-Pine Bluff": "Arkansas-Pine Bluff",
+    "UC-Riverside": "UC Riverside",
+    "UC Riverside": "UC Riverside",
+    "McNeese State": "McNeese",
+    "McNeese": "McNeese",
+    "McNeese St.": "McNeese",
+    "UC-Davis": "UC Davis",
+    "UC Davis": "UC Davis",
+    "UC-Irvine": "UC Irvine",
+    "UC Irvine": "UC Irvine",
+    "UC-San Diego": "UC San Diego",
+    "UC San Diego": "UC San Diego",
+    "Southeast Mo. State": "Southeast Missouri State",
+    "Prairie View": "Prairie View A&M",
+    "St. Joseph's": "Saint Joseph's",
+    "St. Peter's": "Saint Peter's",
+    "UCSB": "UC Santa Barbara",
+    "St. Thomas": "St. Thomas",
+    "LSU New Orleans": "New Orleans",
+    "Central Conn. State": "Central Connecticut",
+    "Central Conn. St.": "Central Connecticut",
+    "Southeast Mo. St.": "Southeast Missouri State",
 }
 
 KENPOM_CONFERENCE_MAPPINGS = {
@@ -78,6 +116,7 @@ KENPOM_TEAM_MAPPINGS = {
 def mapping_rows():
     rows = []
     rows.extend(("team", "net", source, canonical) for source, canonical in NET_TEAM_MAPPINGS.items())
+    rows.extend(("team", "logo", source, canonical) for source, canonical in LOGO_TEAM_MAPPINGS.items())
     rows.extend(("team", "kenpom", source, canonical) for source, canonical in KENPOM_TEAM_MAPPINGS.items())
     rows.extend(("team", "ap", source, canonical) for source, canonical in AP_TEAM_MAPPINGS.items())
     rows.extend(("conference", "kenpom", source, canonical) for source, canonical in KENPOM_CONFERENCE_MAPPINGS.items())

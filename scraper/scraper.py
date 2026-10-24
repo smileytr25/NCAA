@@ -661,35 +661,9 @@ def update_data(date_start, date_end):
             %s, %s, %s, %s, %s, %s, %s, %s, %s,
             %s, %s, %s, %s
         ) 
-        ON CONFLICT (season, team) DO UPDATE SET
-            mp = team_totals.mp + EXCLUDED.mp,
-            fgm = team_totals.fgm + EXCLUDED.fgm,
-            fga = team_totals.fga + EXCLUDED.fga,
-            ft = team_totals.ft + EXCLUDED.ft,
-            fta = team_totals.fta + EXCLUDED.fta,
-            fg3m = team_totals.fg3m + EXCLUDED.fg3m,
-            fg3a = team_totals.fg3a + EXCLUDED.fg3a,
-            orb = team_totals.orb + EXCLUDED.orb,
-            drb = team_totals.drb + EXCLUDED.drb,
-            trb = team_totals.trb + EXCLUDED.trb,
-            ast = team_totals.ast + EXCLUDED.ast,
-            stl = team_totals.stl + EXCLUDED.stl,
-            blk = team_totals.blk + EXCLUDED.blk,
-            tov = team_totals.tov + EXCLUDED.tov,
-            pf = team_totals.pf + EXCLUDED.pf,
-            pts = team_totals.pts + EXCLUDED.pts,
-            wins = team_totals.wins + EXCLUDED.wins,
-            losses = team_totals.losses + EXCLUDED.losses,
-            fg_pct = ROUND((team_totals.fgm + EXCLUDED.fgm)::numeric /
-                           NULLIF(team_totals.fga + EXCLUDED.fga, 0), 2),
-            fg3_pct = ROUND((team_totals.fg3m + EXCLUDED.fg3m)::numeric /
-                            NULLIF(team_totals.fg3a + EXCLUDED.fg3a, 0), 2),
-            ft_pct = ROUND((team_totals.ft + EXCLUDED.ft)::numeric /
-                           NULLIF(team_totals.fta + EXCLUDED.fta, 0), 2),
-            fg2_pct = ROUND(((team_totals.fgm + EXCLUDED.fgm) -
-                             (team_totals.fg3m + EXCLUDED.fg3m))::numeric /
-                            NULLIF((team_totals.fga + EXCLUDED.fga) -
-                                   (team_totals.fg3a + EXCLUDED.fg3a), 0), 2);
+        -- The derived refresh rebuilds season totals from stored box scores.
+        -- Never increment here: a retried date would count its games twice.
+        ON CONFLICT (season, team) DO NOTHING;
         """
         cursor.execute(insert_query, (season, *tuple(row)))
         if index % 1000 == 0:

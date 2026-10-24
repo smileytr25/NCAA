@@ -59,11 +59,11 @@ def get_poll_rows(poll_url: str) -> list[tuple]:
     df["losses"] = records.str.extract(r"-(\d+)$")[0].astype(int)
     df["points"] = df["Points"].astype(int)
 
+    season_label = poll_date.replace(" AP Poll", "")
     try:
-        season_label = poll_date.replace(" AP Poll", "")
         season = get_season(pd.to_datetime(season_label).date())
-    except (TypeError, ValueError):
-        season = get_season()
+    except (TypeError, ValueError) as error:
+        raise RuntimeError(f"Cannot determine season from AP poll date: {poll_date}") from error
     return [
         (
             season, poll_date, int(row.current_rank), row.team,
@@ -79,6 +79,9 @@ def main() -> None:
     load_dotenv()
     poll_url = get_last_poll_url()
     rows = get_poll_rows(poll_url)
+    if rows[0][0] != get_season():
+        print(f"Latest available AP poll is from {rows[0][0]}; current season is {get_season()}. Skipped.")
+        return
     conn = get_db_connection()
 
     try:
@@ -105,8 +108,13 @@ def main() -> None:
                 previous_rank, wins, losses in rows
             ]
 
-            cursor.execute("SELECT COALESCE(MAX(poll_id), 0) + 1 FROM ap_polls")
-            poll_id = cursor.fetchone()[0]
+            cursor.execute("SELECT poll_id FROM ap_polls WHERE season = %s AND poll_date = %s LIMIT 1", (rows[0][0], rows[0][1]))
+            previous = cursor.fetchone()
+            if previous:
+                poll_id = previous[0]
+            else:
+                cursor.execute("SELECT COALESCE(MAX(poll_id), 0) + 1 FROM ap_polls")
+                poll_id = cursor.fetchone()[0]
             rows = [(poll_id, *row) for row in rows]
 
             cursor.executemany("""

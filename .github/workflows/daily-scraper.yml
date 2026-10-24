@@ -44,3 +44,13 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DAY_SCORES_URL: ${{ secrets.DAY_SCORES_URL }}
           PYTHONUNBUFFERED: "1"
+
+      - name: Refresh schedule and derived team data
+        run: python -u -m scraper.refresh_derived
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+
+      - name: Compute adjusted team ratings
+        run: python -u -m scraper.team_ratings_scraper
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

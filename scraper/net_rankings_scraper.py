@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 
 from utility.db import get_db_connection
+from utility.name_normalization import normalize_net_school_names
 from utility.util import ARIZONA_TIMEZONE, get_season
 
 
@@ -101,7 +102,7 @@ def main():
                     non_div1_wins = EXCLUDED.non_div1_wins,
                     non_div1_losses = EXCLUDED.non_div1_losses
             """, [
-                (*row[:4], team_mapping.get(row[4], row[4]), *row[5:])
+                (*row[:4], normalize_net_school_names(pd.Series([team_mapping.get(row[4], row[4])])).iloc[0], *row[5:])
                 for row in rows
             ])
         conn.commit()

@@ -8,8 +8,19 @@ def _apply_reference_mapping(names: pd.Series, reference_mapping: Mapping[str, s
 
 def normalize_net_school_names(names: pd.Series, reference_mapping: Mapping[str, str] | None = None) -> pd.Series:
     normalized = names.copy()
-    for source, replacement in ((" St.", " State"), (" Ky.", " Kentucky"), ("Ga.", "Georgia"), ("Fla.", "Florida"), ("Mich.", "Michigan")):
+    for source, replacement in (
+        (" Ky.", " Kentucky"),
+        ("Ga.", "Georgia"),
+        ("Fla.", "Florida"),
+        ("Mich.", "Michigan"),
+        ("IU Indy", "IU Indianapolis"),
+        ("UC-Riverside", "UC Riverside"),
+    ):
         normalized = normalized.str.replace(source, replacement, regex=False)
+
+    normalized = normalized.str.replace(
+        r"(?<=\w) St\.(?!\s+\w+[’']s\b)", " State", regex=True
+    )
     
     return _apply_reference_mapping(normalized, reference_mapping)
 
