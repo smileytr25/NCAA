@@ -34,7 +34,7 @@ function Home() {
                         <div className="grid gap-3 sm:grid-cols-2">{data?.recent_games?.map((game) => <GameSummary key={game.gameid} game={game} />)}</div>
                     </section>
                     <section>
-                        <SectionHeading title={data?.ranking_label || "Rankings"} caption="Latest available rankings" link="/rankings" />
+                        <SectionHeading title={data?.ranking_label || "Rankings"} caption={data?.ranking_through_date ? `AP poll through ${formatDate(data.ranking_through_date)}` : "Latest available rankings"} link="/rankings" />
                         <div className="overflow-hidden rounded-xl border border-white/10 bg-[#141c2a]">
                             {data?.top_25?.map((team) => (
                                 <Link to={`/teams/${encodeURIComponent(team.team)}`} key={team.team} className="flex items-center gap-3 border-b border-white/5 px-4 py-3 last:border-0 hover:bg-white/5">

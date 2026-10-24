@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { getCachedData, getData } from "../services/apiClient";
+import { useTimepoint } from "./useTimepoint";
 
 export function useApi(path, params = {}) {
-    const paramsKey = JSON.stringify(params);
-    const cached = path ? getCachedData(path, params) : { hit: false, data: null };
+    const { asOf } = useTimepoint();
+    const requestParams = { ...params, ...(asOf ? { as_of: asOf } : {}) };
+    const paramsKey = JSON.stringify(requestParams);
+    const cached = path ? getCachedData(path, requestParams) : { hit: false, data: null };
     const [state, setState] = useState({ data: cached.hit ? cached.data : null, loading: Boolean(path) && !cached.hit, error: null });
 
     useEffect(() => {

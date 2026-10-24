@@ -12,11 +12,12 @@ import PlayerDetail from "./pages/PlayerDetail";
 import GameDetail from "./pages/GameDetail";
 import Conferences from "./pages/Conferences";
 import Matchup from "./pages/Matchup";
+import { TimepointProvider } from "./context/TimepointContext";
 
 function App() {
   return (
       <BrowserRouter>
-          <Routes>
+          <TimepointProvider><Routes>
               <Route path="/" element={<Home />} />
               <Route path="/today" element={<Today />} />
               <Route path="/teams" element={<Teams />} />
@@ -30,7 +31,7 @@ function App() {
               <Route path="/rankings" element={<Rankings />} />
               <Route path="/bracketology" element={<Bracketology />} />
               <Route path="/schedule" element={<Schedule />} />
-          </Routes>
+          </Routes></TimepointProvider>
       </BrowserRouter>
   );
 }

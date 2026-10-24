@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
 import { NAV_LINKS } from "../config/navigation";
+import TimepointSelector from "./TimepointSelector";
 
 export default function NavBar() {
     return (
@@ -14,6 +15,7 @@ export default function NavBar() {
                         <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `font-medium transition hover:text-white ${isActive ? "text-[#e4ba73]" : "text-slate-400"}`}>{label}</NavLink>
                     ))}
                 </div>
+                <TimepointSelector />
             </nav>
         </header>
     );
