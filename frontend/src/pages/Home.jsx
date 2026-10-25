@@ -5,11 +5,12 @@ import { DataState, GameSummary, PageShell, SectionHeading, TeamMark } from "../
 
 function Home() {
     const { data, loading, error } = useApi("/overview");
-    const summary = data?.summary;
+    const games = data?.recent_games?.length ? data.recent_games : data?.upcoming_games || [];
+    const preseason = !data?.recent_games?.length && data?.upcoming_games?.length;
 
     return (
         <PageShell>
-            <section className="grid gap-8 border-b border-white/10 pb-12 lg:grid-cols-[1.3fr_0.7fr] lg:items-end">
+            <section className="border-b border-white/10 pb-12">
                 <div>
                     <p className="mb-5 text-xs font-semibold uppercase tracking-[0.25em] text-[#e4ba73]">College basketball, in context</p>
                     <h1 className="max-w-4xl text-5xl font-semibold leading-[1.05] tracking-[-0.055em] text-white sm:text-7xl">Every game has a bigger picture.</h1>
@@ -19,19 +20,13 @@ function Home() {
                         <Link to="/rankings" className="rounded-lg border border-white/20 px-5 py-3 text-sm font-semibold text-white hover:border-white/40">See rankings</Link>
                     </div>
                 </div>
-                <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10">
-                    <div className="bg-[#141c2a] p-5"><p className="text-xs uppercase tracking-widest text-slate-500">Latest stored slate</p><p className="mt-3 text-3xl font-semibold text-white">{formatDate(summary?.latest_game_date)}</p></div>
-                    <div className="bg-[#141c2a] p-5"><p className="text-xs uppercase tracking-widest text-slate-500">Finals</p><p className="mt-3 text-3xl font-semibold text-white">{summary?.latest_game_count ?? "—"}</p></div>
-                    <div className="bg-[#141c2a] p-5"><p className="text-xs uppercase tracking-widest text-slate-500">D-I teams</p><p className="mt-3 text-3xl font-semibold text-white">{summary?.team_count ?? "—"}</p></div>
-                    <div className="bg-[#141c2a] p-5"><p className="text-xs uppercase tracking-widest text-slate-500">NET through</p><p className="mt-3 text-xl font-semibold text-white">{formatDate(summary?.net_through_date)}</p></div>
-                </div>
             </section>
 
             <DataState loading={loading} error={error}>
                 <div className="mt-12 grid gap-10 lg:grid-cols-[1.45fr_0.75fr]">
                     <section>
-                        <SectionHeading title="Around the court" caption="Latest stored final scores" link="/today" linkText="Browse by date" />
-                        <div className="grid gap-3 sm:grid-cols-2">{data?.recent_games?.map((game) => <GameSummary key={game.gameid} game={game} />)}</div>
+                        <SectionHeading title={preseason ? "Preseason schedule" : "Around the court"} caption={preseason ? `Upcoming ${data.season} games` : "Latest stored final scores"} link={preseason ? "/schedule" : "/today"} linkText={preseason ? "View schedule" : "Browse by date"} />
+                        <div className="grid gap-3 sm:grid-cols-2">{games.map((game) => <GameSummary key={game.gameid} game={game} />)}</div>
                     </section>
                     <section>
                         <SectionHeading title={data?.ranking_label || "Rankings"} caption={data?.ranking_through_date ? `AP poll through ${formatDate(data.ranking_through_date)}` : "Latest available rankings"} link="/rankings" />

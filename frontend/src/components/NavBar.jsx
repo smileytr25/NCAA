@@ -1,21 +1,80 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { NavLink } from "react-router-dom";
 import { NAV_LINKS } from "../config/navigation";
 import TimepointSelector from "./TimepointSelector";
 
 export default function NavBar() {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const triggerRef = useRef(null);
+    const drawerRef = useRef(null);
+
+    useEffect(() => {
+        if (!menuOpen) return;
+        const trigger = triggerRef.current;
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        drawerRef.current?.querySelector("button")?.focus({ preventScroll: true });
+
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                setMenuOpen(false);
+            }
+            if (event.key !== "Tab") return;
+            const controls = [...drawerRef.current.querySelectorAll("a[href], button:not(:disabled), input:not(:disabled), [tabindex='0']")];
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last?.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+            }
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            document.removeEventListener("keydown", handleKeyDown);
+            trigger?.focus({ preventScroll: true });
+        };
+    }, [menuOpen]);
+
+    const links = NAV_LINKS.map(([label, to]) => (
+        <NavLink key={to} to={to} end={to === "/"} onClick={() => setMenuOpen(false)} className={({ isActive }) => `rounded-lg px-3 py-2.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#e4ba73] ${isActive ? "bg-[#e4ba73]/10 text-[#e4ba73]" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}>{label}</NavLink>
+    ));
+
     return (
         <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0c111b]/95 backdrop-blur-md">
-            <nav className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 sm:px-8" aria-label="Main navigation">
-                <NavLink to="/" className="mr-3 flex items-center gap-2 text-base font-black tracking-tight text-white">
+            <nav className="mx-auto flex max-w-7xl items-center gap-3 px-5 py-4 sm:px-8" aria-label="Main navigation">
+                <button ref={triggerRef} type="button" aria-label="Open navigation menu" aria-controls="navigation-drawer" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/15 bg-[#141c2a] text-white transition-colors hover:border-[#e4ba73]/60 focus-visible:outline-2 focus-visible:outline-[#e4ba73]">
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+                </button>
+                <NavLink to="/" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 text-base font-black tracking-tight text-white">
                     <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#e4ba73] text-[#0c111b]">N</span>
                     COURTSIDE<span className="text-[#e4ba73]">.</span>
                 </NavLink>
-                <div className="flex flex-1 items-center gap-5 overflow-x-auto py-1 text-sm whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    {NAV_LINKS.map(([label, to]) => (
-                        <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => `font-medium transition hover:text-white ${isActive ? "text-[#e4ba73]" : "text-slate-400"}`}>{label}</NavLink>
-                    ))}
-                </div>
-                <TimepointSelector />
+                {createPortal(
+                    <div className="navigation-overlay" data-open={menuOpen} aria-hidden={!menuOpen} inert={!menuOpen}>
+                        <div className="navigation-backdrop" onClick={() => setMenuOpen(false)} />
+                        <aside ref={drawerRef} id="navigation-drawer" role="dialog" aria-modal="true" aria-labelledby="navigation-title" className="navigation-drawer flex flex-col border-r border-white/10 bg-[#0c111b]">
+                            <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
+                                <span id="navigation-title" className="text-sm font-semibold tracking-wide text-white">Courtside</span>
+                                <button type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e4ba73]">
+                                    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m6 6 12 12M6 18 18 6" /></svg>
+                                </button>
+                            </div>
+                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8">
+                                <nav aria-label="Site pages" className="grid gap-1 py-5 text-base">{links}</nav>
+                                <div className="border-t border-white/10 pt-5">
+                                    <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Viewing context</p>
+                                    <TimepointSelector stacked />
+                                </div>
+                            </div>
+                        </aside>
+                    </div>, document.body,
+                )}
             </nav>
         </header>
     );

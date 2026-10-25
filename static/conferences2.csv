@@ -1,0 +1,366 @@
+Team,Conference
+Boston College,ACC 
+California,ACC
+Clemson,ACC
+Duke,ACC
+Florida State,ACC
+Georgia Tech,ACC
+Louisville,ACC
+Miami (FL),ACC
+NC State,ACC
+UNC,ACC
+Notre Dame,ACC
+Pitt,ACC
+SMU,ACC
+Stanford,ACC
+Syracuse,ACC
+Virginia,ACC
+Virginia Tech,ACC
+Wake Forest,ACC
+Binghamton,America East
+Bryant,America East
+Maine,America East
+New Hampshire,America East
+NJIT,America East
+Albany (NY),America East
+UMass-Lowell,America East
+UMBC,America East
+Vermont,America East
+Charlotte,American
+East Carolina,American
+Florida Atlantic,American
+Memphis,American
+North Texas,American
+Rice,American
+Temple,American
+Tulane,American
+Tulsa,American
+UAB,American
+South Florida,American
+UTSA,American
+Wichita State,American
+Bellarmine,ASUN 
+Florida Gulf Coast,ASUN
+Jacksonville,ASUN
+Lipscomb,ASUN
+North Florida,ASUN
+Queens (NC),ASUN
+Stetson,ASUN
+West Florida,ASUN
+Davidson,Atlantic 10
+Dayton,Atlantic 10
+Duquesne,Atlantic 10
+Fordham,Atlantic 10
+George Mason,Atlantic 10
+George Washington,Atlantic 10
+La Salle,Atlantic 10
+Loyola (IL),Atlantic 10
+Rhode Island,Atlantic 10
+Richmond,Atlantic 10
+St. Joseph's,Atlantic 10
+Saint Louis,Atlantic 10
+St. Bonaventure,Atlantic 10
+VCU,Atlantic 10
+Arizona,Big 12
+Arizona State,Big 12
+Baylor,Big 12
+BYU,Big 12
+Cincinnati,Big 12
+Colorado,Big 12
+Houston,Big 12
+Iowa State,Big 12
+Kansas,Big 12
+Kansas State,Big 12
+Oklahoma State,Big 12
+TCU,Big 12
+Texas Tech,Big 12
+UCF,Big 12
+Utah,Big 12
+West Virginia,Big 12
+Butler,Big East
+Creighton,Big East
+DePaul,Big East
+Georgetown,Big East
+Marquette,Big East
+Providence,Big East
+St. John's (NY),Big East
+Seton Hall,Big East
+UConn,Big East
+Villanova,Big East
+Xavier,Big East
+Eastern Washington,Big Sky
+Idaho,Big Sky
+Idaho State,Big Sky
+Montana,Big Sky
+Montana State,Big Sky
+Northern Arizona,Big Sky
+Northern Colorado,Big Sky
+Portland State,Big Sky
+Southern Utah,Big Sky
+Utah Tech,Big Sky
+Weber State,Big Sky
+Charleston Southern,Big South
+Gardner-Webb,Big South
+High Point,Big South
+Longwood,Big South
+Presbyterian,Big South
+Radford,Big South
+UNC Asheville,Big South
+USC Upstate,Big South
+Winthrop,Big South
+Illinois,Big Ten
+Indiana,Big Ten
+Iowa,Big Ten
+Maryland,Big Ten
+Michigan,Big Ten
+Michigan State,Big Ten
+Minnesota,Big Ten
+Nebraska,Big Ten
+Northwestern,Big Ten
+Ohio State,Big Ten
+Oregon,Big Ten
+Penn State,Big Ten
+Purdue,Big Ten
+Rutgers,Big Ten
+UCLA,Big Ten
+USC,Big Ten
+Washington,Big Ten
+Wisconsin,Big Ten
+Cal Poly,Big West
+Cal State Bakersfield,Big West
+Cal State Fullerton,Big West
+Cal State Northridge,Big West
+California Baptist,Big West
+Long Beach State,Big West
+Sacremento State,Big West
+UC-Irvine,Big West
+UC-Riverside,Big West
+UC-San Diego,Big West
+UCSB,Big West
+Utah Valley,Big West
+Campbell,CAA
+College of Charleston,CAA
+Drexel,CAA
+Elon,CAA
+Hampton,CAA
+Hofstra,CAA
+Monmouth,CAA
+North Carolina A&T,CAA
+Northeastern,CAA
+Stony Brook,CAA
+Towson,CAA
+UNC Wilmington,CAA
+William & Mary,CAA
+Delaware,CUSA
+Florida International,CUSA
+Jacksonville State,CUSA
+Kennesaw State,CUSA
+Liberty,CUSA
+Middle Tennessee,CUSA
+Missouri State,CUSA
+New Mexico State,CUSA
+Sam Houston,CUSA
+Western Kentucky,CUSA
+Cleveland State,Horizon
+Detroit Mercy,Horizon
+Green Bay,Horizon
+IU Indianapolis,Horizon
+Milwaukee,Horizon
+Northern Illinois,Horizon
+Northern Kentucky,Horizon
+Oakland,Horizon
+Purdue Fort Wayne,Horizon
+Robert Morris,Horizon
+Wright State,Horizon
+Youngstown State,Horizon
+Brown,Ivy League
+Columbia,Ivy League
+Cornell,Ivy League
+Dartmouth,Ivy League
+Harvard,Ivy League
+Penn,Ivy League
+Princeton,Ivy League
+Yale,Ivy League
+Canisius,Metro 
+Fairfield,Metro
+Iona,Metro
+Manhattan,Metro
+Marist,Metro
+Merrimack,Metro
+Mount St. Mary's,Metro
+Niagara,Metro
+Quinnipiac,Metro
+Rider,Metro
+Sacred Heart,Metro
+St. Peter's,Metro
+Siena,Metro
+Akron,MAC
+Ball State,MAC
+Bowling Green,MAC
+Buffalo,MAC
+Central Michigan,MAC
+Eastern Michigan,MAC
+Kent State,MAC
+Miami (OH),MAC
+Ohio,MAC
+Toledo,MAC
+UMass,MAC
+Western Michigan,MAC
+Coppin State,MEAC
+Delaware State,MEAC
+Howard,MEAC
+Maryland-Eastern Shore,MEAC
+Morgan State,MEAC
+North Carolina Central,MEAC
+Norfolk State,MEAC
+South Carolina State,MEAC
+Belmont,MVC
+Bradley,MVC
+Drake,MVC
+Evansville,MVC
+Illinois State,MVC
+Indiana State,MVC
+Murray State,MVC
+Northern Iowa,MVC
+Southern Illinois,MVC
+UIC,MVC
+Valparaiso,MVC
+Air Force,Mountain West
+Grand Canyon,Mountain West
+Hawaii,Mountain West
+Nevada,Mountain West
+New Mexico,Mountain West
+San Jose State,Mountain West
+UC-Davis,Mountain West
+UNLV,Mountain West
+UTEP,Mountain West
+Wyoming,Mountain West
+Central Connecticut,NEC
+Chicago State,NEC
+FDU,NEC
+Le Moyne,NEC
+LIU,NEC
+Mercyhurst,NEC
+New Haven,NEC
+Stonehill,NEC
+Wagner,NEC
+Eastern Illinois,OVC
+Lindenwood,OVC
+Morehead State,OVC
+Southeast Missouri State,OVC
+SIU-Edwardsville,OVC
+Southern Indiana,OVC
+Tennessee State,OVC
+UT-Martin,OVC
+Western Illinois,OVC
+Boise State,Pac 12
+Colorado State,Pac 12
+Fresno State,Pac 12
+Gonzaga,Pac 12
+Oregon State,Pac 12
+San Diego State,Pac 12
+Texas State,Pac 12
+Utah State,Pac 12
+Washington State,Pac 12
+American,Patriot League
+Army,Patriot League
+Boston University,Patriot League
+Bucknell,Patriot League
+Colgate,Patriot League
+Holy Cross,Patriot League
+Lafayette,Patriot League
+Lehigh,Patriot League
+Loyola (MD),Patriot League
+Navy,Patriot League
+Alabama,SEC
+Arkansas,SEC
+Auburn,SEC
+Florida,SEC
+Georgia,SEC
+Kentucky,SEC
+LSU,SEC
+Mississippi State,SEC
+Missouri,SEC
+Oklahoma,SEC
+Ole Miss,SEC
+South Carolina,SEC
+Tennessee,SEC
+Texas,SEC
+Texas A&M,SEC
+Vanderbilt,SEC
+Chattanooga,Southern
+The Citadel,Southern
+ETSU,Southern
+Furman,Southern
+Mercer,Southern
+Samford,Southern
+Tennessee Tech,Southern
+UNC Greensboro,Southern
+VMI,Southern
+Western Carolina,Southern
+Wofford,Southern
+East Texas A&M,Southland
+Houston Christian,Southland
+Lamar,Southland
+McNeese State,Southland
+New Orleans,Southland
+Nicholls State,Southland
+Northwestern State,Southland
+Southeastern Louisiana,Southland
+Stephen F. Austin,Southland
+Texas A&M-Corpus Christi,Southland
+Incarnate Word,Southland
+Texas-Rio Grande Valley,Southland
+Alabama A&M,SWAC
+Alabama State,SWAC
+Alcorn State,SWAC
+Arkansas-Pine Bluff,SWAC
+Bethune-Cookman,SWAC
+Florida A&M,SWAC
+Grambling,SWAC
+Jackson State,SWAC
+Mississippi Valley State,SWAC
+Prairie View,SWAC
+Soutern,SWAC
+Texas Southern,SWAC
+Kansas City,Summit
+North Dakota,Summit
+North Dakota State,Summit
+Omaha,Summit
+Oral Roberts,Summit
+South Dakota,Summit
+South Dakota State,Summit
+St. Thomas,Summit
+Appalachian State,Sun Belt
+Arkansas State,Sun Belt
+Coastal Carolina,Sun Belt
+Georgia Southern,Sun Belt
+Georgia State,Sun Belt
+James Madison,Sun Belt
+Louisiana,Sun Belt
+Louisiana Tech,Sun Belt
+Marshall,Sun Belt
+Old Dominion,Sun Belt
+South Alabama,Sun Belt
+Southern Miss,Sun Belt
+Troy,Sun Belt
+Louisiana-Monroe,Sun Belt
+Abilene Christian,UAC
+Austin Peay,UAC
+Central Arkansas,UAC
+Eastern Kentucky,UAC
+Little Rock,UAC
+North Alabama,UAC
+Tarleton State,UAC
+UT Arlington,UAC
+West Georgia,UAC
+Denver,WCC
+Loyola Marymount,WCC
+Pacific,WCC
+Pepperdine,WCC
+Portland,WCC
+Saint Mary's,WCC
+San Diego,WCC
+San Francisco,WCC
+Santa Clara,WCC
+Seattle,WCC

@@ -857,8 +857,16 @@ def prepare_features(date_start, date_end):
         pb.*,
         c.conference
     FROM players_box pb
+    JOIN games g ON g.gameid = pb.gameid
     LEFT JOIN conferences c
-    ON pb.team = c.team
+    ON c.season = g.season
+   AND (REPLACE(pb.team, '–', '-') = REPLACE(c.team, '–', '-')
+        OR EXISTS (
+            SELECT 1 FROM name_mappings nm
+            WHERE nm.mapping_type = 'team'
+              AND ((nm.source_name = pb.team AND nm.canonical_name = c.team)
+                OR (nm.canonical_name = pb.team AND nm.source_name = c.team))
+        ))
     WHERE pb.date BETWEEN %s AND %s
     ON CONFLICT (gameid, player) DO NOTHING;
     """
@@ -873,13 +881,22 @@ def prepare_features(date_start, date_end):
     CREATE TABLE teams_w_conferences AS
     SELECT t.*, c.conference
     FROM teams t
-    LEFT JOIN conferences c ON t.team = c.team;
+    LEFT JOIN conferences c ON t.team = c.team
+        AND c.season = t.season;
 
     CREATE TABLE matchups_w_conferences AS
     SELECT m.*, c.conference AS team_conference, c2.conference AS opp_conference
     FROM matchups m
-    LEFT JOIN conferences c ON m.team = c.team
-    LEFT JOIN conferences c2 ON m.opponent = c2.team;
+    LEFT JOIN conferences c ON c.season = m.season
+        AND (REPLACE(m.team, '–', '-') = REPLACE(c.team, '–', '-')
+             OR EXISTS (SELECT 1 FROM name_mappings nm WHERE nm.mapping_type = 'team'
+                       AND ((nm.source_name = m.team AND nm.canonical_name = c.team)
+                         OR (nm.canonical_name = m.team AND nm.source_name = c.team))))
+    LEFT JOIN conferences c2 ON c2.season = m.season
+        AND (REPLACE(m.opponent, '–', '-') = REPLACE(c2.team, '–', '-')
+             OR EXISTS (SELECT 1 FROM name_mappings nm WHERE nm.mapping_type = 'team'
+                       AND ((nm.source_name = m.opponent AND nm.canonical_name = c2.team)
+                         OR (nm.canonical_name = m.opponent AND nm.source_name = c2.team))));
     """
 
     cursor.execute(sql)

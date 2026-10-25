@@ -2,7 +2,7 @@ const base = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
 // Bump when response semantics change; this invalidates stale ranking payloads
 // cached before AP polls became date-aware.
-const CACHE_PREFIX = "courtside-api-cache:v5:";
+const CACHE_PREFIX = "courtside-api-cache:v12:";
 const memoryCache = new Map();
 const inFlight = new Map();
 

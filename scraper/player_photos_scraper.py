@@ -1,45 +1,8 @@
 import os
-import unicodedata
-import re 
 from dotenv import load_dotenv
 from utility.db import get_db_connection
 from utility.util import get_season
-
-SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
-
-def clean_name(name):
-    name = re.sub(r'"[^"]+"', '', name).strip()
-    name = unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode()
-    name = re.sub(r"[^A-Za-z0-9\- ]", '', name).strip()
-    name = re.sub(r"\s+", " ", name)
-    return name 
-
-def format_player_url(player):
-    base_url = "https://www.sports-reference.com/req/202511211/cbb/images/players/{}-{}{}-1.jpg"
-
-    cleaned = clean_name(player)
-    parts = cleaned.split(" ")
-
-    if len(parts) < 2:
-        return None 
-
-    first = parts[0].lower()
-    last = parts[1].lower() 
-
-    suffix = ""
-
-    if len(parts) >= 3:
-        possible_suffix = parts[-1].lower().replace(".", "")
-
-        if possible_suffix in SUFFIXES:
-            suffix = "-" + possible_suffix
-        
-        else:
-            middle = parts[1].replace(".", "").lower()
-            last = parts[-1].lower()
-            suffix = "-" + middle if middle else ""
-    
-    return base_url.format(first, last, suffix)
+from utility.rosters import ROSTER_SCHEMA_SQL, photo_url
 
 def main():
     load_dotenv()
@@ -48,20 +11,17 @@ def main():
 
     try:
         with conn.cursor() as cursor:
+            cursor.execute(ROSTER_SCHEMA_SQL)
             cursor.execute("""
-                SELECT DISTINCT pb.player, pb.team
-                FROM players_box AS pb
-                JOIN conferences AS c ON c.team = pb.team
-                WHERE c.conference <> 'Not D1'
-                  AND pb.player IS NOT NULL
-                  AND pb.player <> 'School Totals'
-                ORDER BY pb.player, pb.team
-            """)
+                SELECT player, team, player_id
+                FROM team_season_roster WHERE season = %s
+                ORDER BY player, team
+            """, (season,))
             players = cursor.fetchall()
 
             rows = [
-                (season, player, team, format_player_url(player))
-                for player, team in players
+                (season, player, team, photo_url(player_id))
+                for player, team, player_id in players
             ]
 
             cursor.executemany("""
@@ -69,9 +29,12 @@ def main():
                 VALUES (%s, %s, %s, %s)
                 ON CONFLICT (season, player, team) DO NOTHING
             """, rows)
+            inserted_count = cursor.rowcount if rows else 0
 
         conn.commit()
-        print(f"Upserted {len(rows)} player photo entries for season {season}")
+        print(f"Added {inserted_count} photo entries from {len(rows)} roster players for {season}; existing corrections preserved")
+        if not rows:
+            print(f"No roster rows: run python -m scraper.roster_scraper --season {season} first")
     finally:
         conn.close()
 

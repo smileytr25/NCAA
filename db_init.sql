@@ -102,8 +102,10 @@ CREATE TABLE IF NOT EXISTS teams_w_conferences (
 
 DROP TABLE IF EXISTS conferences;
 CREATE TABLE IF NOT EXISTS conferences (
-    team VARCHAR,
-    conference VARCHAR 
+    season VARCHAR NOT NULL,
+    team VARCHAR NOT NULL,
+    conference VARCHAR NOT NULL,
+    PRIMARY KEY (season, team)
 );
 
 DROP TABLE IF EXISTS conference_tournament_winners;
@@ -312,6 +314,20 @@ CREATE TABLE IF NOT EXISTS schedule (
 );
 
 DROP TABLE IF EXISTS player_photos;
+CREATE TABLE IF NOT EXISTS team_season_roster (
+    season VARCHAR NOT NULL,
+    team VARCHAR NOT NULL,
+    player VARCHAR NOT NULL,
+    player_id VARCHAR NOT NULL,
+    jersey_number VARCHAR,
+    class_year VARCHAR,
+    height VARCHAR,
+    weight INT,
+    PRIMARY KEY (season, team, player_id)
+);
+CREATE INDEX IF NOT EXISTS team_season_roster_player_lookup
+    ON team_season_roster (player, team, season DESC);
+
 CREATE TABLE IF NOT EXISTS player_photos (
     season VARCHAR NOT NULL,
     player VARCHAR NOT NULL,

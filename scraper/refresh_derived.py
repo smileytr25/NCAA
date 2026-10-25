@@ -50,9 +50,22 @@ ON CONFLICT (season, gameid, team) DO UPDATE SET
     location = EXCLUDED.location, team_rank = EXCLUDED.team_rank,
     opponent_rank = EXCLUDED.opponent_rank;
 
+WITH conference_aliases AS (
+    SELECT season, team, conference FROM conferences
+    UNION
+    SELECT c.season, nm.source_name, c.conference
+    FROM conferences c
+    JOIN name_mappings nm
+      ON nm.mapping_type = 'team'
+     AND (nm.canonical_name = c.team OR nm.source_name = c.team)
+)
 INSERT INTO players_box_w_conferences
 SELECT pb.*, c.conference
-FROM players_box pb LEFT JOIN conferences c ON c.team = pb.team
+FROM players_box pb
+JOIN games g ON g.gameid = pb.gameid
+LEFT JOIN conference_aliases c
+  ON c.season = g.season
+ AND REPLACE(c.team, '–', '-') = REPLACE(pb.team, '–', '-')
 ON CONFLICT (gameid, player) DO UPDATE SET
     date = EXCLUDED.date, team = EXCLUDED.team, opponent = EXCLUDED.opponent,
     result = EXCLUDED.result, role = EXCLUDED.role, mp = EXCLUDED.mp,
@@ -144,11 +157,24 @@ SELECT season, gameid, team, opponent, date, location, opponent_location,
        team_fg2m, opponent_fg2m, team_fg2a, opponent_fg2a
 FROM base;
 
+WITH conference_aliases AS (
+    SELECT season, team, conference FROM conferences
+    UNION
+    SELECT c.season, nm.source_name, c.conference
+    FROM conferences c
+    JOIN name_mappings nm
+      ON nm.mapping_type = 'team'
+     AND (nm.canonical_name = c.team OR nm.source_name = c.team)
+)
 INSERT INTO matchups_w_conferences
 SELECT m.*, c.conference, oc.conference
 FROM matchups m
-LEFT JOIN conferences c ON c.team = m.team
-LEFT JOIN conferences oc ON oc.team = m.opponent;
+LEFT JOIN conference_aliases c
+  ON c.season = m.season
+ AND REPLACE(c.team, '–', '-') = REPLACE(m.team, '–', '-')
+LEFT JOIN conference_aliases oc
+  ON oc.season = m.season
+ AND REPLACE(oc.team, '–', '-') = REPLACE(m.opponent, '–', '-');
 """
 
 

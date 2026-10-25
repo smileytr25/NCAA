@@ -32,6 +32,55 @@ The original `NCAAPlatform.zip` also contains 2,469 completed games through Dece
 
 GitHub Actions needs `DATABASE_URL` for all database jobs and `DAY_SCORES_URL` for the daily scraper. The AP workflow scrapes the latest poll on its weekly schedule. Run it manually with `historical_backfill=true` once to populate every available men's AP poll since 1949; it is safe to rerun because archive poll IDs are stable. The committed `.env` examples contain no secrets. The frontend code never receives the Neon connection string.
 
+### Season rosters and player photos
+
+Scrape a season with `venv/bin/python -u -m scraper.roster_scraper --season 2026-27`.
+Use `--team Florida` to scrape just one team, or `--dry-run` to validate without
+writing. The **Team roster scraper** GitHub Action accepts the same season and
+optional team. The scraper discovers school URLs from the season school directory,
+uses the shared 15-request/minute rate limiter, and prints progress per team.
+
+`team_season_roster` stores only player name, jersey number (text, preserving 00),
+class, height, and weight, plus season, team and the exact Sports Reference player
+ID. Photos use that ID directly rather than guessing a slug from a name. All API
+photo lookups include team and season context; existing `player_photos` corrections
+remain a fallback for players whose roster has not been scraped. The legacy
+`/players/player_photos?player=...&team=...&season=2026-27` endpoint requires a team
+for individual lookups. Scrape 2025-26 too to backfill last season's identifiers.
+
+The player photos job now reads roster IDs for its selected season and only adds
+missing legacy photo entries. It preserves existing URLs. A roster scrape makes
+photos available through the API immediately, without running that extra job.
+
+Every team has a `/teams/<team>/transition` page for the selected season, backed
+by `/api/teams/<team>/transition`. It compares the previous and current roster,
+shows incoming transfers with prior-team per-game statistics, and calculates
+returning shares from box-score totals. Preseason team overviews show a condensed
+transition summary instead of empty current-season stat cards. Import both seasons
+for complete roster comparisons; earlier box-score appearances supplement missing
+prior roster rows. Player IDs take precedence over name matches, and ambiguous
+names remain unclassified. Class experience uses FR=0 through graduate=4 and
+excludes unknown classes. Missing datasets display as unavailable, not zero retention.
+
+### Conference imports
+
+Conference membership is keyed by `(season, team)`. The existing rows have been migrated to `2025-26`. To import the next season, create a CSV with at least:
+
+```csv
+team,conference
+Duke,ACC
+Arizona,Big 12
+```
+
+Then run from the repository root:
+
+```bash
+venv/bin/python -m scraper.import_conferences path/to/conferences-2026-27.csv --season 2026-27
+venv/bin/python -m scraper.refresh_derived
+```
+
+An optional `season` column is also accepted. The importer upserts rows, so it can be rerun after correcting a team or conference. API queries and derived player/matchup tables match memberships to the selected point-in-time season.
+
 ## Current coverage and launch gaps
 
 The connected database currently contains completed game and player data through **December 21, 2025**, while NET rankings run through **April 6, 2026**. The AP current-poll table is empty. Rankings pages show their source date, and the home page shows the latest result date. The remaining 2025–26 games and 2026–27 ingestion are required before calling the platform current.

@@ -8,6 +8,7 @@ import Rankings from "./pages/Rankings";
 import Bracketology from "./pages/Bracketology";
 import Schedule from "./pages/Schedule";
 import TeamDetail from "./pages/TeamDetail";
+import TeamTransition from "./pages/TeamTransition";
 import PlayerDetail from "./pages/PlayerDetail";
 import GameDetail from "./pages/GameDetail";
 import Conferences from "./pages/Conferences";
@@ -22,6 +23,7 @@ function App() {
               <Route path="/today" element={<Today />} />
               <Route path="/teams" element={<Teams />} />
               <Route path="/teams/:team" element={<TeamDetail />} />
+              <Route path="/teams/:team/transition" element={<TeamTransition />} />
               <Route path="/players" element={<Players />} />
               <Route path="/players/:player" element={<PlayerDetail />} />
               <Route path="/games/:gameid" element={<GameDetail />} />

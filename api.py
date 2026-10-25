@@ -31,6 +31,9 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from utility.db import get_db_connection
+from utility.util import get_season
+from utility.rosters import PHOTO_BASE_URL
+from utility.season_transition import STAT_LABELS, build_transition, previous_season
 from utility.conference_standings import (
     get_conference_standings,
     get_conference_tournament_champ,
@@ -78,10 +81,15 @@ print("Loading data...")
 
 players_box_df = pd.read_sql("SELECT * FROM players_box_w_conferences", conn)
 matchups_df = pd.read_sql("SELECT * FROM matchups_w_conferences", conn)
-conferences_df = pd.read_sql("SELECT * FROM conferences", conn)
+conferences_df = pd.read_sql("""
+    SELECT * FROM conferences
+    WHERE season = COALESCE(
+        (SELECT season FROM games ORDER BY date DESC LIMIT 1),
+        (SELECT MAX(season) FROM conferences)
+    )
+""", conn)
 ap_poll = pd.read_sql("SELECT * FROM current_ap", conn)
 logo_images_df = pd.read_sql("SELECT * FROM logo_images", conn)
-player_photos_df = pd.read_sql("SELECT * FROM player_photos", conn)
 schedule_df = pd.read_sql("SELECT * FROM schedule", conn)
 games_df = pd.read_sql("SELECT * FROM games", conn)
 net_rankings_df = pd.read_sql("SELECT * FROM net_rankings", conn)
@@ -247,12 +255,25 @@ def top_25():
 def player_photos():
     player = request.args.get("player")
     team = request.args.get("team")
-    rows = player_photos_df
-    if player:
-        rows = rows[rows.player.eq(player)]
-    if team:
-        rows = rows[rows.team.eq(team)]
-    return jsonify(rows[["player", "team", "photo_url"]].drop_duplicates().to_dict("records"))
+    if player and not team:
+        return jsonify({"error": "team is required when looking up a player photo"}), 400
+    season = request.args.get("season") or get_season(_as_of_arg() or date.today())
+    if len(season) != 7 or not season[:4].isdigit() or season[4] != "-" or not season[5:].isdigit():
+        return jsonify({"error": "season must use YYYY-YY format"}), 400
+    rows = _query(f"""
+        WITH candidates AS (
+            SELECT player, team FROM team_season_roster WHERE season <= %s
+            UNION
+            SELECT player, team FROM player_photos WHERE season <= %s
+        )
+        SELECT p.player, p.team,
+               {_player_photo_sql('p.player', 'p.team', "'" + season + "'")} AS photo_url
+        FROM candidates p CROSS JOIN (SELECT %s::text AS team) requested
+        WHERE (%s IS NULL OR p.player = %s)
+          AND (%s IS NULL OR {_conference_team_match_sql('p', 'requested.team')})
+    """,
+        (season, season, team, player, player, team))
+    return jsonify(rows)
 
 
 @app.route("/games/todays_games", methods=["GET"])
@@ -420,26 +441,25 @@ def _logo_sql(team_column):
     )"""
 
 
-def _player_photo_sql(player_column, team_column):
-    """Find a photo while accepting team aliases such as Saint/St. Peter's."""
-    return f"""(
+def _player_photo_sql(player_column, team_column, season_sql=None):
+    """Prefer exact roster IDs; retain existing photo corrections as a fallback."""
+    season_sql = season_sql or _season_at_cutoff_sql()
+    photo_base = PHOTO_BASE_URL.replace("'", "''")
+    return f"""COALESCE((
+        SELECT '{photo_base}/' || photo_roster.player_id || '.jpg'
+        FROM team_season_roster photo_roster
+        WHERE photo_roster.player = {player_column}
+          AND photo_roster.season <= {season_sql}
+          AND {_conference_team_match_sql('photo_roster', team_column)}
+        ORDER BY photo_roster.season DESC, photo_roster.team, photo_roster.player_id LIMIT 1
+    ), (
         SELECT pp.photo_url FROM player_photos pp
         WHERE pp.player = {player_column}
-          AND (
-              pp.team = {team_column}
-              OR EXISTS (
-                  SELECT 1 FROM name_mappings nm
-                  WHERE nm.mapping_type = 'team' AND nm.source = 'logo'
-                    AND (
-                        (nm.source_name = REPLACE(pp.team, '–', '-')
-                         AND nm.canonical_name = REPLACE({team_column}, '–', '-'))
-                        OR (nm.canonical_name = REPLACE(pp.team, '–', '-')
-                            AND nm.source_name = REPLACE({team_column}, '–', '-'))
-                    )
-              )
-          )
-        ORDER BY pp.season DESC LIMIT 1
-    )"""
+          AND pp.season <= {season_sql}
+          AND pp.photo_url IS NOT NULL
+          AND {_conference_team_match_sql('pp', team_column)}
+        ORDER BY pp.season DESC, pp.team LIMIT 1
+    ))"""
 
 
 def _canonical_team_sql(team_column):
@@ -450,6 +470,24 @@ def _canonical_team_sql(team_column):
            AND nm.source_name = REPLACE({team_column}, '–', '-')
          LIMIT 1),
         REPLACE({team_column}, '–', '-')
+    )"""
+
+
+def _conference_team_match_sql(conference_alias, team_column):
+    """Match a conference team to a source team through punctuation and aliases."""
+    conference_team = f"{conference_alias}.team"
+    return f"""(
+        REPLACE({conference_team}, '–', '-') = REPLACE({team_column}, '–', '-')
+        OR EXISTS (
+            SELECT 1 FROM name_mappings nm
+            WHERE nm.mapping_type = 'team'
+              AND (
+                (REPLACE(nm.source_name, '–', '-') = REPLACE({team_column}, '–', '-')
+                 AND REPLACE(nm.canonical_name, '–', '-') = REPLACE({conference_team}, '–', '-'))
+                OR (REPLACE(nm.canonical_name, '–', '-') = REPLACE({team_column}, '–', '-')
+                    AND REPLACE(nm.source_name, '–', '-') = REPLACE({conference_team}, '–', '-'))
+              )
+        )
     )"""
 
 
@@ -505,7 +543,9 @@ def _canonicalize_rankings(rows, source="net"):
         return rows
     directory = _query(f"""
         SELECT c.team, {_logo_sql('c.team')} AS logo_url
-        FROM conferences c WHERE c.conference <> 'Not D1'
+        FROM conferences c
+        WHERE c.season = { _conference_season_sql() }
+          AND c.conference <> 'Not D1'
     """)
     canonical = {row["team"]: row["logo_url"] for row in directory}
     aliases = _query("""
@@ -535,42 +575,99 @@ def _as_of_arg():
     value = request.args.get("as_of", "").strip()
     if not value:
         return None
-
-
-def _as_of_sql():
-    value = _as_of_arg()
-    return f"DATE '{value.isoformat()}'" if value else "(SELECT MAX(date) FROM games)"
     try:
         return date.fromisoformat(value)
     except ValueError:
         return None
 
 
+def _conference_season_sql():
+    """Return the conference-membership season for the current timepoint."""
+    return "'" + get_season(_as_of_arg() or date.today()) + "'"
+
+
+def _season_at_cutoff_sql():
+    """Return the season represented by the selected point in time."""
+    return _conference_season_sql()
+
+
+def _as_of_sql():
+    value = _as_of_arg()
+    return f"DATE '{value.isoformat()}'" if value else "(SELECT MAX(date) FROM games)"
+
+
 @app.get("/api/timepoints")
 def timepoints():
     rows = _query("""
-        SELECT date FROM games WHERE date IS NOT NULL
-        GROUP BY date ORDER BY date DESC
+        WITH points AS (
+            SELECT date FROM games WHERE date IS NOT NULL
+            UNION
+            SELECT date FROM schedule WHERE date IS NOT NULL
+            UNION
+            SELECT poll_date::date FROM ap_polls WHERE poll_date IS NOT NULL
+            UNION
+            SELECT ranking_date FROM net_rankings WHERE ranking_date IS NOT NULL
+            UNION
+            SELECT ranking_date FROM kenpom_rankings WHERE ranking_date IS NOT NULL
+        )
+        SELECT date FROM points WHERE date IS NOT NULL ORDER BY date DESC
     """)
     dates = [row["date"].isoformat() if hasattr(row["date"], "isoformat") else str(row["date"])[:10] for row in rows]
-    return jsonify({"dates": dates, "latest_result_date": dates[0] if dates else None})
+    latest_result = _query("SELECT MAX(date) AS latest_result_date FROM games", one=True)
+    latest_result_date = latest_result["latest_result_date"] if latest_result else None
+    seasons = _query("""
+        WITH scheduled AS (
+            SELECT season FROM schedule WHERE season IS NOT NULL GROUP BY season
+        ), results AS (
+            SELECT season, MAX(date) AS latest_result_date
+            FROM games GROUP BY season
+        ), polls AS (
+            SELECT season, MIN(poll_date::date) AS first_poll_date
+            FROM ap_polls GROUP BY season
+        )
+        SELECT s.season,
+               CASE WHEN r.season IS NOT NULL THEN r.latest_result_date
+                    ELSE p.first_poll_date END AS default_date
+        FROM scheduled s
+        LEFT JOIN results r ON r.season = s.season
+        LEFT JOIN polls p ON p.season = s.season
+        WHERE r.season IS NOT NULL OR p.season IS NOT NULL
+        ORDER BY s.season DESC
+    """)
+    season_defaults = {
+        row["season"]: row["default_date"]
+        for row in seasons
+        if row["default_date"] is not None
+    }
+    return jsonify({
+        "dates": dates,
+        "seasons": list(season_defaults),
+        "season_defaults": season_defaults,
+        "latest_result_date": latest_result_date,
+        "min_date": dates[-1] if dates else None,
+        "max_date": dates[0] if dates else None,
+    })
 
 
 @app.get("/api/overview")
 def overview():
     as_of = _as_of_arg()
-    summary = _query("""
+    summary = _query(f"""
         WITH cutoff AS (
-            SELECT LEAST((SELECT MAX(date) FROM games),
-                         COALESCE(%s::date, (SELECT MAX(date) FROM games))) AS date
+            SELECT MAX(date) AS date
+            FROM games
+            WHERE season = {_conference_season_sql()}
+              AND (%s::date IS NULL OR date <= %s::date)
         )
         SELECT cutoff.date AS latest_game_date,
-               (SELECT COUNT(*) FROM games WHERE date = cutoff.date) AS latest_game_count,
-               (SELECT COUNT(DISTINCT team) FROM conferences WHERE conference <> 'Not D1') AS team_count,
+               (SELECT COUNT(*) FROM games
+                WHERE season = {_conference_season_sql()} AND date = cutoff.date) AS latest_game_count,
+               (SELECT COUNT(DISTINCT team) FROM conferences
+                WHERE season = {_conference_season_sql()} AND conference <> 'Not D1') AS team_count,
                (SELECT MAX(source_through_date) FROM net_rankings
                 WHERE source_through_date <= cutoff.date) AS net_through_date
         FROM cutoff
-    """, (as_of,), one=True)
+    """, (as_of, as_of), one=True)
     top_25 = _query(f"""
         SELECT a.rank, a.team, a.wins, a.losses, a.poll_date AS through_date,
                {_logo_sql('a.team')} AS logo_url
@@ -603,12 +700,28 @@ def overview():
                {_logo_sql('g.home_team')} AS home_logo,
                {_logo_sql('g.away_team')} AS away_logo
         FROM games g
-        WHERE g.date <= COALESCE(%s::date, (SELECT MAX(date) FROM games))
+        WHERE g.season = {_conference_season_sql()}
+          AND g.date <= COALESCE(%s::date, (SELECT MAX(date) FROM games WHERE season = {_conference_season_sql()}))
         ORDER BY date DESC, gameid DESC LIMIT 6
+    """, (as_of,))
+    upcoming = _query(f"""
+        SELECT s.gameid, s.date,
+               s.team AS away_team, s.opponent AS home_team,
+               s.team_rank AS away_rank, s.opponent_rank AS home_rank,
+               {_logo_sql('s.team')} AS away_logo,
+               {_logo_sql('s.opponent')} AS home_logo
+        FROM schedule s
+        WHERE s.season = {_conference_season_sql()}
+          AND s.location = 'away'
+          AND s.date > COALESCE(%s::date, CURRENT_DATE)
+        ORDER BY s.date, s.gameid
+        LIMIT 6
     """, (as_of,))
     return jsonify({"summary": summary, "top_25": top_25, "ranking_label": ranking_label,
                     "ranking_through_date": top_25[0]["through_date"] if top_25 else None,
-                    "recent_games": recent})
+                    "recent_games": recent, "upcoming_games": upcoming,
+                    "season": get_season(as_of or date.today()),
+                    "preseason": not bool(summary and summary.get("latest_game_date"))})
 
 
 @app.get("/api/games/calendar")
@@ -639,7 +752,7 @@ def games_day():
     """, (target,))
     players = _query(f"""
         SELECT pb.*,
-               {_player_photo_sql('pb.player', 'pb.team')} AS photo_url
+               {_player_photo_sql('pb.player', 'pb.team', "'" + get_season(target) + "'")} AS photo_url
         FROM players_box pb WHERE pb.date = %s AND pb.player <> 'School Totals'
         ORDER BY pts DESC NULLS LAST, player
     """, (target,))
@@ -710,7 +823,7 @@ def game_detail(gameid):
     game["home_record"] = record_by_team.get(game["home_team"])
     players = _query(f"""
         SELECT pb.*,
-               {_player_photo_sql('pb.player', 'pb.team')} AS photo_url
+               {_player_photo_sql('pb.player', 'pb.team', "'" + game['season'] + "'")} AS photo_url
         FROM players_box pb WHERE pb.gameid = %s AND pb.player <> 'School Totals'
         ORDER BY team, pts DESC NULLS LAST
     """, (gameid,))
@@ -793,26 +906,66 @@ def teams_directory():
         SELECT DISTINCT c.team, c.conference,
                {_logo_sql('c.team')} AS logo_url
         FROM conferences c
-        WHERE c.conference <> 'Not D1' AND c.team ILIKE %s
+        WHERE c.season = {_conference_season_sql()}
+          AND c.conference <> 'Not D1' AND c.team ILIKE %s
         ORDER BY c.team LIMIT 400
     """, (f"%{query}%",))
     return jsonify(rows)
 
 
+@app.get("/api/teams/<path:team>/transition")
+def team_season_transition(team):
+    as_of = _as_of_arg() or date.today()
+    season = get_season(as_of)
+    prior = previous_season(season)
+    profile = _query(f"""
+        SELECT c.team, c.conference, {_logo_sql('c.team')} AS logo_url
+        FROM conferences c CROSS JOIN (SELECT %s::text AS team) requested
+        WHERE c.season = %s AND {_conference_team_match_sql('c', 'requested.team')}
+        ORDER BY c.team LIMIT 1
+    """, (team, season), one=True)
+    if profile is None:
+        return jsonify({"error": "Team not found in the selected season"}), 404
+    rosters = _query(f"""
+        SELECT r.* FROM team_season_roster r
+        CROSS JOIN (SELECT %s::text AS team) requested
+        WHERE r.season = %s
+           OR (r.season = %s AND {_conference_team_match_sql('r', 'requested.team')})
+        ORDER BY r.team, r.player
+    """, (profile["team"], prior, season))
+    sums = ", ".join(f"SUM(pb.{stat}) AS {stat}" for stat in STAT_LABELS)
+    prior_stats = _query(f"""
+        SELECT pb.player, pb.team, COUNT(DISTINCT pb.gameid) AS gp,
+               MAX(pb.date) AS last_game_date, {sums}
+        FROM players_box pb JOIN games g ON g.gameid = pb.gameid
+        WHERE g.season = %s AND pb.date <= %s AND pb.player <> 'School Totals'
+        GROUP BY pb.player, pb.team
+    """, (prior, as_of))
+    aliases = _query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type = 'team'")
+    result = build_transition(profile["team"], season,
+        [row for row in rosters if row["season"] == season],
+        [row for row in rosters if row["season"] == prior], prior_stats,
+        [(row["source_name"], row["canonical_name"]) for row in aliases])
+    result.update(profile=profile, as_of=as_of.isoformat())
+    return jsonify(result)
+
+
 @app.get("/api/teams/<path:team>")
 def team_detail(team):
     cutoff = _as_of_sql()
-    season_at_cutoff = f"(SELECT MAX(season) FROM matchups WHERE date <= {cutoff})"
+    season_at_cutoff = _season_at_cutoff_sql()
     team_row = _query(f"""
         SELECT c.team, c.conference,
                {_logo_sql('c.team')} AS logo_url,
                (SELECT n.net_rank FROM net_rankings n
                 LEFT JOIN name_mappings nm ON nm.mapping_type = 'team' AND nm.source = 'net' AND nm.source_name = n.team
-                WHERE n.team = c.team OR nm.canonical_name = c.team
-                   OR regexp_replace(n.team, ' St\\.$', ' State') = c.team
+                WHERE (n.team = c.team OR nm.canonical_name = c.team
+                   OR regexp_replace(n.team, ' St\\.$', ' State') = c.team)
+                  AND n.season = {season_at_cutoff} AND n.ranking_date <= {cutoff}
                 ORDER BY n.ranking_date DESC, n.source_through_date DESC LIMIT 1) AS net_rank,
                {_ap_rank_sql('c.team', cutoff)} AS ap_rank
-        FROM conferences c WHERE c.team = %s LIMIT 1
+        FROM conferences c
+        WHERE c.season = {_conference_season_sql()} AND c.team = %s LIMIT 1
     """, (team,), one=True)
     if team_row is None:
         return jsonify({"error": "Team not found"}), 404
@@ -826,20 +979,22 @@ def team_detail(team):
                ROUND(AVG(team_ortg)::numeric, 1) AS offensive_rating,
                ROUND(AVG(team_drtg)::numeric, 1) AS defensive_rating,
                ROUND(AVG(team_netrtg)::numeric, 1) AS net_rating
-        FROM matchups WHERE team = %s AND date <= {cutoff} AND season = {season_at_cutoff}
+        FROM matchups m CROSS JOIN (SELECT %s::text AS team) requested
+        WHERE {_conference_team_match_sql('m', 'requested.team')}
+          AND date <= {cutoff} AND season = {season_at_cutoff}
     """, (team,), one=True)
     rank_row = _query(f"""
         WITH averages AS (
-            SELECT m.team, c.conference, COUNT(*) AS games,
+            SELECT m.team, m.team_conference AS conference, COUNT(*) AS games,
                    AVG(m.team_pts) AS points, AVG(m.opponent_pts) AS points_allowed,
                    AVG(m.team_trb) AS rebounds, AVG(m.team_ast) AS assists,
                    AVG(m.team_ortg) AS offensive_rating,
                    AVG(m.team_drtg) AS defensive_rating,
                    AVG(m.team_netrtg) AS net_rating
-            FROM matchups m JOIN conferences c ON c.team = m.team
-            WHERE c.conference <> 'Not D1'
+            FROM matchups_w_conferences m
+            WHERE m.team_conference <> 'Not D1'
               AND m.date <= {cutoff} AND m.season = {season_at_cutoff}
-            GROUP BY m.team, c.conference HAVING COUNT(*) >= 3
+            GROUP BY m.team, m.team_conference HAVING COUNT(*) >= 3
         ), ranked AS (
             SELECT team,
                    RANK() OVER (ORDER BY points DESC NULLS LAST) AS points_national,
@@ -869,13 +1024,18 @@ def team_detail(team):
                {_ap_rank_sql('g.away_team', 'g.date')} AS away_rank,
                {_ap_poll_date_sql('g.date')} AS ap_poll_date,
                {_logo_sql('g.home_team')} AS home_logo, {_logo_sql('g.away_team')} AS away_logo
-        FROM games g WHERE (g.home_team = %s OR g.away_team = %s) AND g.date <= {cutoff}
+        FROM games g CROSS JOIN (SELECT %s::text AS team) requested
+        WHERE ({_conference_team_match_sql('requested', 'g.home_team')}
+            OR {_conference_team_match_sql('requested', 'g.away_team')})
+          AND g.date <= {cutoff} AND g.season = {season_at_cutoff}
         ORDER BY g.date DESC LIMIT 10
-    """, (team, team))
+    """, (team,))
     upcoming = _query(f"""
         SELECT s.date, s.gameid, s.team, s.opponent, s.location, s.team_rank, s.opponent_rank,
                {_logo_sql('s.opponent')} AS opponent_logo
-        FROM schedule s WHERE s.team = %s AND s.date > {cutoff}
+        FROM schedule s CROSS JOIN (SELECT %s::text AS team) requested
+        WHERE {_conference_team_match_sql('s', 'requested.team')} AND s.date > {cutoff}
+          AND s.season = {season_at_cutoff}
         ORDER BY s.date LIMIT 8
     """, (team,))
     roster = _query(f"""
@@ -885,11 +1045,25 @@ def team_detail(team):
                ROUND(AVG(pb.ast)::numeric, 1) AS ast,
                {_player_photo_sql('pb.player', 'pb.team')} AS photo_url,
                RANK() OVER (ORDER BY AVG(pb.pts) DESC NULLS LAST) AS scoring_rank
-        FROM players_box pb WHERE pb.team = %s AND pb.player <> 'School Totals'
+        FROM players_box pb CROSS JOIN (SELECT %s::text AS team) requested
+        WHERE {_conference_team_match_sql('pb', 'requested.team')} AND pb.player <> 'School Totals'
           AND pb.date <= {cutoff}
           AND pb.gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff})
-        GROUP BY pb.player, pb.team ORDER BY pts DESC NULLS LAST LIMIT 20
+        GROUP BY pb.player, pb.team ORDER BY pts DESC NULLS LAST
     """, (team,))
+    official_roster = _query(f"""
+        SELECT r.player, r.player_id, r.jersey_number, r.class_year, r.height, r.weight,
+               {_player_photo_sql('r.player', 'r.team')} AS photo_url
+        FROM team_season_roster r CROSS JOIN (SELECT %s::text AS team) requested
+        WHERE r.season = {season_at_cutoff}
+          AND {_conference_team_match_sql('r', 'requested.team')}
+        ORDER BY r.player
+    """, (team,))
+    if official_roster:
+        production = {row["player"]: row for row in roster}
+        roster = [{"gp": 0, "pts": None, "trb": None, "ast": None, "scoring_rank": None,
+                   **production.get(row["player"], {}), **row} for row in official_roster]
+        roster.sort(key=lambda row: (row["pts"] is None, -(row["pts"] or 0), row["player"]))
     return jsonify({"team": team_row, "stats": stats, "stat_ranks": stat_ranks, "recent_games": recent, "upcoming_games": upcoming, "roster": roster})
 
 
@@ -897,14 +1071,17 @@ def team_detail(team):
 def players_directory():
     query = request.args.get("q", "").strip()
     cutoff = _as_of_sql()
-    season_at_cutoff = f"(SELECT MAX(season) FROM games WHERE date <= {cutoff})"
+    season_at_cutoff = _season_at_cutoff_sql()
     rows = _query(f"""
         SELECT pb.player, pb.team, c.conference, COUNT(*) AS gp,
                ROUND(AVG(pb.pts)::numeric, 1) AS pts,
                ROUND(AVG(pb.trb)::numeric, 1) AS trb,
                ROUND(AVG(pb.ast)::numeric, 1) AS ast,
                {_player_photo_sql('pb.player', 'pb.team')} AS photo_url
-        FROM players_box pb LEFT JOIN conferences c ON c.team = pb.team
+        FROM players_box pb
+        JOIN games g ON g.gameid = pb.gameid
+        LEFT JOIN conferences c
+          ON c.season = g.season AND {_conference_team_match_sql('c', 'pb.team')}
         WHERE pb.player <> 'School Totals' AND (pb.player ILIKE %s OR pb.team ILIKE %s)
           AND c.conference IS NOT NULL AND c.conference <> 'Not D1'
           AND pb.gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff} AND date <= {cutoff})
@@ -918,7 +1095,7 @@ def players_directory():
 def player_detail(player):
     team = request.args.get("team", "")
     cutoff = _as_of_sql()
-    season_at_cutoff = f"(SELECT MAX(season) FROM games WHERE date <= {cutoff})"
+    season_at_cutoff = _season_at_cutoff_sql()
     summary = _query(f"""
         SELECT pb.player, pb.team, c.conference, COUNT(*) AS gp,
                COUNT(*) FILTER (WHERE pb.role = 'Starter') AS gs,
@@ -931,7 +1108,10 @@ def player_detail(player):
                ROUND(SUM(pb.fgm)::numeric / NULLIF(SUM(pb.fga), 0), 3) AS fg_pct,
                ROUND(SUM(pb.fg3m)::numeric / NULLIF(SUM(pb.fg3a), 0), 3) AS fg3_pct,
                {_player_photo_sql('pb.player', 'pb.team')} AS photo_url
-        FROM players_box pb LEFT JOIN conferences c ON c.team = pb.team
+        FROM players_box pb
+        JOIN games g ON g.gameid = pb.gameid
+        LEFT JOIN conferences c
+          ON c.season = g.season AND {_conference_team_match_sql('c', 'pb.team')}
         WHERE pb.player = %s AND (%s = '' OR pb.team = %s)
           AND pb.gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff} AND date <= {cutoff})
         GROUP BY pb.player, pb.team, c.conference ORDER BY gp DESC LIMIT 1
@@ -952,7 +1132,10 @@ def player_detail(player):
     rank_row = _query(f"""
         WITH averages AS (
             SELECT pb.player, pb.team, c.conference, {averages}
-            FROM players_box pb JOIN conferences c ON c.team = pb.team
+            FROM players_box pb
+            JOIN games g ON g.gameid = pb.gameid
+            JOIN conferences c
+              ON c.season = g.season AND {_conference_team_match_sql('c', 'pb.team')}
             WHERE c.conference <> 'Not D1' AND pb.player <> 'School Totals'
               AND pb.gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff} AND date <= {cutoff})
             GROUP BY pb.player, pb.team, c.conference HAVING COUNT(*) >= 3
@@ -999,7 +1182,9 @@ def rankings():
             SELECT a.rank, a.team, c.conference, a.wins, a.losses, a.points,
                    a.poll_date AS through_date,
                    {_logo_sql('a.team')} AS logo_url
-            FROM ap_polls a LEFT JOIN conferences c ON c.team = a.team
+            FROM ap_polls a
+            LEFT JOIN conferences c
+              ON c.season = a.season AND {_conference_team_match_sql('c', 'a.team')}
             WHERE a.poll_id = %s ORDER BY a.rank
         """, (selected_poll["poll_id"],))
         polls = _query("""
@@ -1057,7 +1242,10 @@ def leaders():
             SELECT pb.player AS name, pb.team, c.conference, COUNT(*) AS games,
                    ROUND(AVG(pb.{stat})::numeric, 1) AS value,
                    {_player_photo_sql('pb.player', 'pb.team')} AS image_url
-            FROM players_box pb LEFT JOIN conferences c ON c.team = pb.team
+            FROM players_box pb
+            JOIN games g ON g.gameid = pb.gameid
+            LEFT JOIN conferences c
+              ON c.season = g.season AND {_conference_team_match_sql('c', 'pb.team')}
             WHERE pb.player <> 'School Totals' AND (%s = '' OR c.conference = %s)
               AND c.conference IS NOT NULL AND c.conference <> 'Not D1'
               AND pb.date <= {cutoff}
@@ -1069,7 +1257,8 @@ def leaders():
             SELECT m.team AS name, c.conference, COUNT(*) AS games,
                    ROUND(AVG(m.{stat})::numeric, 1) AS value,
                    {_logo_sql('m.team')} AS image_url
-            FROM matchups m LEFT JOIN conferences c ON c.team = m.team
+            FROM matchups m LEFT JOIN conferences c
+              ON c.season = m.season AND {_conference_team_match_sql('c', 'm.team')}
             WHERE (%s = '' OR c.conference = %s)
               AND c.conference IS NOT NULL AND c.conference <> 'Not D1'
               AND m.date <= {cutoff}
@@ -1081,7 +1270,7 @@ def leaders():
 
 @app.get("/api/conferences")
 def platform_conferences():
-    return jsonify(_query("SELECT DISTINCT conference FROM conferences WHERE conference IS NOT NULL AND conference <> 'Not D1' ORDER BY conference"))
+    return jsonify(_query(f"SELECT DISTINCT conference FROM conferences WHERE season = {_conference_season_sql()} AND conference IS NOT NULL AND conference <> 'Not D1' ORDER BY conference"))
 
 
 @app.get("/api/conferences/<path:name>/standings")
@@ -1095,8 +1284,10 @@ def platform_conference_standings(name):
                {_ap_rank_sql('m.team', cutoff)} AS ap_rank,
                {_logo_sql('m.team')} AS logo_url
         FROM matchups m
-        JOIN conferences c ON c.team = m.team
-        LEFT JOIN conferences oc ON oc.team = m.opponent
+        JOIN conferences c
+          ON c.season = m.season AND {_conference_team_match_sql('c', 'm.team')}
+        LEFT JOIN conferences oc
+          ON oc.season = m.season AND {_conference_team_match_sql('oc', 'm.opponent')}
         WHERE c.conference = %s AND m.date <= {cutoff}
         GROUP BY m.team ORDER BY conference_wins DESC NULLS LAST, conference_losses, wins DESC
     """, (name, name, name))
