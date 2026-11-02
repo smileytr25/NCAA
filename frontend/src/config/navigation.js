@@ -2,5 +2,5 @@ export const NAV_LINKS = [
     ["Home", "/"], ["Games", "/today"], ["Teams", "/teams"],
     ["Players", "/players"], ["Leaders", "/stats"],
     ["Rankings", "/rankings"], ["Conferences", "/conferences"],
-    ["Bracket", "/bracketology"], ["Schedule", "/schedule"],
+    ["Bracket", "/bracketology"], ["Schedule", "/schedule"], ["Watchlists", "/watchlists"],
 ];

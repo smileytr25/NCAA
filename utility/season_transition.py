@@ -5,6 +5,7 @@ import re
 import unicodedata
 
 from utility.rosters import photo_url
+from utility.team_analytics import CONCENTRATION_STATS, concentration, ratio
 
 
 STAT_LABELS = {
@@ -169,20 +170,44 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
     before, after = experience(previous), experience(current)
     delta = round(after["average"] - before["average"], 2) if after["average"] is not None and before["average"] is not None else None
     notes = []
-    if not current:
-        notes.append(f"The {season} roster has not been imported. Changes and retention cannot yet be calculated.")
-    if not previous_roster_available:
-        notes.append("Previous roster is based on available box-score appearances; class distribution and non-playing roster members may be incomplete.")
-    if not own_stats:
-        notes.append("Previous-season box scores are unavailable; returning production is not yet known.")
-    if unknown:
-        notes.append("Some additions have no unambiguous previous-season roster or box-score match; they are not labeled as transfers.")
     previous_display = [{**row,
         "status": ("returning" if (row.get("player_id") in returning_ids if row.get("player_id") else name_key(row["player"]) in returning_names)
                    else "departed") if current else "unknown",
         "previous_stats": production([stat for stat in compatible_stats(row) if stat["team_key"] == target]),
         "photo_url": photo_url(row["player_id"]) if row.get("player_id") else None,
     } for row in previous]
+    # Compare roles within their original teams. Incoming percentages from
+    # different teams are deliberately never added or projected forward.
+    origin_stats = defaultdict(list)
+    for row in stats:
+        origin_stats[row["team_key"]].append(row)
+    for player in previous_display + departed + transfers:
+        matching = compatible_stats(player)
+        origins = {team_key(origin) for origin in player.get("previous_teams", [team])}
+        player["production_roles"] = []
+        for origin in sorted(origins):
+            source = origin_stats.get(origin, [])
+            own = [row for row in matching if row["team_key"] == origin]
+            if not own or not source:
+                continue
+            shares = []
+            for stat, label in CONCENTRATION_STATS.items():
+                total = sum(float(row.get(stat) or 0) for row in source)
+                contributed = sum(float(row.get(stat) or 0) for row in own)
+                rank = 1 + sum(float(row.get(stat) or 0) > contributed for row in source) if contributed > 0 else None
+                shares.append({"stat": stat, "label": label, "share": ratio(contributed, total), "rank": rank})
+            player["production_roles"].append({"team": source[0]["team"], "shares": shares})
+    prior_concentration = concentration(own_stats)
+    departing_names = {name_key(row["player"]) for row in departed}
+    departing_ids = {row["player_id"] for row in departed if row.get("player_id")}
+    for metric in prior_concentration:
+        leaders = metric["players"][:3]
+        for leader in leaders:
+            row = next((s for s in own_stats if s["player"] == leader["player"]), {})
+            leader["departed"] = ((row.get("player_id") in departing_ids if row.get("player_id")
+                                   else name_key(leader["player"]) in departing_names) if current else None)
+        metric["departed_top_three"] = sum(leader["departed"] is True for leader in leaders) if current else None
+        metric["departed_top_three_share"] = round(sum(leader["share"] for leader in leaders if leader["departed"]), 2) if current and metric["total"] else None
     return {"team": team, "season": season, "previous_season": previous_season(season),
             "current_roster": returning + transfers + freshmen + unknown,
             "previous_roster": previous_display, "returning": returning, "departures": departed,
@@ -191,6 +216,7 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
                        "departed": len(departed) if current and previous else None, "transfers": len(transfers),
                        "freshmen": len(freshmen), "unclassified": len(unknown)},
             "retention": retention, "experience": {"previous": before, "current": after, "change": delta},
+            "concentration": prior_concentration,
             "roster_retention_percent": round(100 * len(returning) / len(previous), 1) if previous and current else None,
             "previous_stats_through": max((str(row["last_game_date"])[:10] for row in own_stats if row.get("last_game_date")), default=None),
             "coverage": {"current_roster": bool(current), "previous_roster": previous_roster_available,

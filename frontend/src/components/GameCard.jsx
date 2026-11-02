@@ -1,12 +1,16 @@
-import { useApi } from "../hooks/useApi";
-import GamePredictionDistribution from "./GamePredictionDistribution";
+import WatchOptions from "./WatchOptions";
+import WatchlistControl from "./WatchlistControl";
+import { Link } from "react-router-dom";
+import KenPomBadge from "./KenPomBadge";
+import GamePredictionPanel from "./GamePredictionPanel";
+import { formatGameTime } from "../lib/api";
 
 function TeamRow({ name, logo, score, rank }) {
     const hasRank = rank !== null && rank !== undefined && rank !== "" && rank !== "NR" && Number.isFinite(Number(rank));
 
     return (
         <div className="flex items-center justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
                 <div className="relative shrink-0">
                     {logo ? (
                         <img className="h-10 w-10 object-contain" src={logo} alt={`${name} logo`} />
@@ -21,39 +25,43 @@ function TeamRow({ name, logo, score, rank }) {
                         </span>
                     )}
                 </div>
-                <span className="truncate text-sm font-medium text-slate-200">{name}</span>
+                <span className="min-w-0 break-words text-sm font-medium text-slate-200">{name?.trim() || "Team not yet listed"}</span>
             </div>
-            <span className="text-2xl font-semibold text-white">{score ?? "-"}</span>
+            <span className="shrink-0 text-2xl font-semibold text-white">{score ?? "-"}</span>
         </div>
     );
 }
 
-function GameCard({ gamePayload, isUpset, isMarquee }) {
+function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
     const { away_team, home_team, away_points, home_points } = gamePayload;
-    const { data: prediction } = useApi(`/games/${encodeURIComponent(gamePayload.gameid)}/prediction`);
+    const pendingBox = gamePayload.box_score_available === false;
+    const live = gamePayload.score_source === "espn" && gamePayload.score_status === "in_progress";
+    const liveStatus = live ? `In progress${gamePayload.espn_status_period ? ` · Period ${gamePayload.espn_status_period}` : ""}${gamePayload.espn_status_display_clock ? ` · ${gamePayload.espn_status_display_clock}` : ""}` : null;
+    const CardLink = pendingBox ? "div" : Link;
+    const cardLinkProps = pendingBox ? {} : { to: `/games/${encodeURIComponent(gamePayload.gameid)}`, "aria-label": `${away_team} at ${home_team} box score` };
 
     return (
-        <Link to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="block w-[min(84vw,22rem)] shrink-0 snap-center rounded-xl border border-white/10 bg-[#141c2a] p-5 transition hover:border-[#e4ba73]/50">
-            <div className="mb-6 flex items-center gap-3 text-xs uppercase tracking-[0.16em] text-slate-500">
+        <div className="flex h-full w-[min(84vw,22rem)] shrink-0 snap-center flex-col rounded-xl border border-white/10 bg-[#141c2a] p-5 transition hover:border-[#e4ba73]/50">
+            <CardLink {...cardLinkProps} className="block">
+            <div className="mb-6 flex min-h-[2rem] items-start gap-3 text-xs uppercase tracking-[0.16em] text-slate-500">
                 <div className="flex items-center gap-2">
-                    <span>Final</span>
-                    {(isUpset || prediction?.actual?.upset) && <span className="rounded-full bg-rose-400/15 px-2 py-1 text-[9px] font-bold tracking-[0.12em] text-rose-300">Upset</span>}
-                    {prediction?.actual?.blowout && <span className="rounded-full bg-amber-300/15 px-2 py-1 text-[9px] font-bold tracking-[0.12em] text-amber-300">Blowout</span>}
+                    <span>{liveStatus || (pendingBox ? "Final · ESPN" : "Final")}{gamePayload.espn_scheduled_at ? ` · ${formatGameTime(gamePayload.espn_scheduled_at)}` : ""}</span>
+                    {isUpset && <span className="rounded-full bg-rose-400/15 px-2 py-1 text-[9px] font-bold tracking-[0.12em] text-rose-300">Upset</span>}
                     {isMarquee && <span className="rounded-full bg-fuchsia-400/15 px-2 py-1 text-[9px] font-bold tracking-[0.12em] text-fuchsia-300">Marquee</span>}
                 </div>
             </div>
+            <div className="mb-4 flex min-h-[2rem] items-start"><KenPomBadge game={gamePayload} /></div>
             <div className="space-y-5">
                 <TeamRow name={away_team} logo={gamePayload.away_logo} rank={gamePayload.away_rank} score={away_points} />
                 <TeamRow name={home_team} logo={gamePayload.home_logo} rank={gamePayload.home_rank} score={home_points} />
             </div>
-            {prediction && <GamePredictionDistribution data={{ ...prediction, game: gamePayload }} />}
-            <div className="mt-6 border-t border-white/10 pt-4 text-xs text-[#e4ba73]">
-                View box score →
-            </div>
-        </Link>
+            </CardLink>
+            <div className="min-h-[7.5rem]"><WatchOptions game={gamePayload} /></div>
+            <div className="min-h-[3.5rem]">{watchlistAction ?? <WatchlistControl game={gamePayload} />}</div>
+            <GamePredictionPanel className="min-h-[14rem]" game={gamePayload} />
+            {pendingBox && !live ? <p className="mt-6 border-t border-white/10 pt-4 text-xs text-[#e4ba73]">Box score pending</p> : !live && <Link to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="mt-6 block border-t border-white/10 pt-4 text-xs text-[#e4ba73]">View box score →</Link>}
+        </div>
     );
 }
 
 export default GameCard;
-import { Link } from "react-router-dom";
-

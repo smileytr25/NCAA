@@ -26,15 +26,15 @@ function DistributionRow({ name, prediction, actual, min, max, accent }) {
     return <div className="mt-4">
         <div className="mb-2 flex items-center justify-between gap-3 text-xs">
             <span className="truncate font-semibold text-slate-200">{name}</span>
-            <span className="shrink-0 tabular-nums text-slate-400">actual <strong className="text-white">{actual}</strong> · {outsideRange ? "outside 90%" : actualBand(actual, prediction)}</span>
+            <span className="shrink-0 tabular-nums text-slate-400">{actual == null ? "Projected points" : <>actual <strong className="text-white">{actual}</strong> · {outsideRange ? "outside 90%" : actualBand(actual, prediction)}</>}</span>
         </div>
         <div className="relative h-8 rounded-full border border-white/10 bg-[#0a1019]">
             <span className="absolute inset-y-1 rounded-full bg-white/[0.03]" style={{ left: `${clamp(prediction.q5, min, max)}%`, right: `${100 - clamp(prediction.q95, min, max)}%` }} />
             <span className="absolute inset-y-1 rounded-full" style={{ left: `${range80Left}%`, width: `${Math.max(0, range80Right - range80Left)}%`, backgroundColor: `${accent}33` }} />
             <span className="absolute inset-y-1 rounded-full" style={{ left: `${range50Left}%`, width: `${Math.max(0, range50Right - range50Left)}%`, backgroundColor: `${accent}66` }} />
             <span className="absolute inset-y-0 w-px bg-white/50" style={{ left: `${medianPosition}%` }} />
-            <span className="absolute -top-1 h-10 w-0.5 bg-[#e4ba73] shadow-[0_0_8px_rgba(228,186,115,0.8)]" style={{ left: `${actualPosition}%` }} />
-            <span className="absolute -top-1 h-2 w-2 -translate-x-1/2 rounded-full bg-[#e4ba73]" style={{ left: `${actualPosition}%` }} />
+            {actual != null && <><span className="absolute -top-1 h-10 w-0.5 bg-[#e4ba73] shadow-[0_0_8px_rgba(228,186,115,0.8)]" style={{ left: `${actualPosition}%` }} />
+            <span className="absolute -top-1 h-2 w-2 -translate-x-1/2 rounded-full bg-[#e4ba73]" style={{ left: `${actualPosition}%` }} /></>}
         </div>
         <div className="mt-1 flex justify-between text-[10px] tabular-nums text-slate-600"><span>{Math.round(prediction.q5)}</span><span className="text-slate-400">median {formatNumber(prediction.median_pts, 0)}</span><span>{Math.round(prediction.q95)}</span></div>
     </div>;
@@ -59,7 +59,7 @@ export default function GamePredictionDistribution({ data }) {
     return <div className="mt-5 border-t border-white/10 pt-4">
         <DistributionRow name={firstName} prediction={first} actual={firstName === data.game?.away_team ? awayScore : homeScore} min={min} max={max} accent="#7dd3fc" />
         <DistributionRow name={secondName} prediction={second} actual={secondName === data.game?.away_team ? awayScore : homeScore} min={min} max={max} accent="#c4b5fd" />
-        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-500"><span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-[#e4ba73]" />actual score</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-white/30" />50% range</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-white/15" />80% range</span></div>
-        <p className="mt-3 text-[11px] text-slate-500">{favoriteWin ? `Favorite: ${data.actual.favorite}` : `Winner: ${data.actual.winner}`} · upset chance {upsetChance == null ? "—" : `${Math.round(upsetChance * 100)}%`} · blowout chance {blowoutChance == null ? "—" : `${Math.round(blowoutChance * 100)}%`}</p>
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-500">{awayScore != null && <span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-[#e4ba73]" />actual score</span>}<span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-white/30" />50% range</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-white/15" />80% range</span></div>
+        <p className="mt-3 text-[11px] text-slate-500">{favoriteWin || !data.actual.winner ? `Favorite: ${data.actual.favorite}` : `Winner: ${data.actual.winner}`} · upset chance {upsetChance == null ? "—" : `${Math.round(upsetChance * 100)}%`} · blowout chance {blowoutChance == null ? "—" : `${Math.round(blowoutChance * 100)}%`}</p>
     </div>;
 }

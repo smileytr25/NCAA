@@ -4,7 +4,7 @@ import { formatDate } from "../lib/api";
 import { DataState, GameSummary, PageShell, SectionHeading, TeamMark } from "../components/ui";
 
 function Home() {
-    const { data, loading, error } = useApi("/overview");
+    const { data, loading, error } = useApi("/overview", {}, { refreshInterval: 120000 });
     const games = data?.recent_games?.length ? data.recent_games : data?.upcoming_games || [];
     const preseason = !data?.recent_games?.length && data?.upcoming_games?.length;
 
@@ -25,7 +25,7 @@ function Home() {
             <DataState loading={loading} error={error}>
                 <div className="mt-12 grid gap-10 lg:grid-cols-[1.45fr_0.75fr]">
                     <section>
-                        <SectionHeading title={preseason ? "Preseason schedule" : "Around the court"} caption={preseason ? `Upcoming ${data.season} games` : "Latest stored final scores"} link={preseason ? "/schedule" : "/today"} linkText={preseason ? "View schedule" : "Browse by date"} />
+                        <SectionHeading title={preseason ? "Preseason schedule" : "Around the court"} caption={preseason ? `Upcoming ${data.season} games` : "Latest final scores"} link={preseason ? "/schedule" : "/today"} linkText={preseason ? "View schedule" : "Browse by date"} />
                         <div className="grid gap-3 sm:grid-cols-2">{games.map((game) => <GameSummary key={game.gameid} game={game} />)}</div>
                     </section>
                     <section>

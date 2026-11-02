@@ -1,4 +1,29 @@
 DROP TABLE IF EXISTS games;
+CREATE TABLE IF NOT EXISTS tournament_brackets (
+    season TEXT PRIMARY KEY,
+    source_url TEXT NOT NULL,
+    starts_on DATE NOT NULL,
+    announced_on DATE NOT NULL,
+    bracket_json JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS bracket_net_snapshots (
+    season TEXT NOT NULL,
+    snapshot_date DATE NOT NULL,
+    source_url TEXT NOT NULL,
+    rankings JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (season, snapshot_date)
+);
+CREATE TABLE IF NOT EXISTS bracket_simulations (
+    season TEXT NOT NULL,
+    cutoff_date DATE NOT NULL,
+    model_version TEXT NOT NULL,
+    projection_json JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (season, cutoff_date, model_version)
+);
+
 CREATE TABLE IF NOT EXISTS games (
     season VARCHAR NOT NULL,
     gameid VARCHAR NOT NULL,
@@ -408,3 +433,52 @@ CREATE TABLE IF NOT EXISTS game_point_predictions (
     PRIMARY KEY (team, opponent, gamedate)
 );
 
+
+-- Broadcast listings are also installed by the standalone additive migration.
+-- Additive migration: safe to run against the existing database.
+CREATE TABLE IF NOT EXISTS game_broadcasts (
+    source TEXT NOT NULL,
+    source_event_id TEXT NOT NULL,
+    season TEXT NOT NULL,
+    game_date DATE NOT NULL,
+    away_team TEXT NOT NULL CHECK (BTRIM(away_team) <> ''),
+    home_team TEXT NOT NULL CHECK (BTRIM(home_team) <> ''),
+    scheduled_at TIMESTAMPTZ,
+    broadcasts JSONB NOT NULL DEFAULT '[]'::jsonb,
+    source_url TEXT,
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (source, source_event_id),
+    CHECK (jsonb_typeof(broadcasts) = 'array')
+);
+CREATE INDEX IF NOT EXISTS idx_game_broadcasts_date ON game_broadcasts (game_date);
+
+-- ESPN finals are presentation-only fallbacks, separate from canonical games.
+ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS is_final BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS away_points INTEGER CHECK (away_points >= 0);
+ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS home_points INTEGER CHECK (home_points >= 0);
+ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS status_state TEXT;
+ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS status_name TEXT;
+ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS status_period INTEGER;
+ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS status_display_clock TEXT;
+
+CREATE TABLE IF NOT EXISTS watch_lists (
+    id BIGSERIAL PRIMARY KEY,
+    name TEXT NOT NULL CHECK (BTRIM(name) <> ''),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_watch_lists_name_lower ON watch_lists (LOWER(name));
+
+CREATE TABLE IF NOT EXISTS watch_list_items (
+    id BIGSERIAL PRIMARY KEY,
+    watch_list_id BIGINT NOT NULL REFERENCES watch_lists(id) ON DELETE CASCADE,
+    season TEXT NOT NULL,
+    game_date DATE NOT NULL,
+    gameid TEXT NOT NULL,
+    away_team TEXT NOT NULL CHECK (BTRIM(away_team) <> ''),
+    home_team TEXT NOT NULL CHECK (BTRIM(home_team) <> ''),
+    added_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (watch_list_id, game_date, gameid)
+);
+
+CREATE INDEX IF NOT EXISTS idx_watch_list_items_list ON watch_list_items (watch_list_id, game_date);

@@ -47,7 +47,8 @@ SELECT season, gameid, date, home_team, away_team, 'home', home_rank, away_rank
 FROM games WHERE away_team IS NOT NULL AND home_team IS NOT NULL
 ON CONFLICT (season, gameid, team) DO UPDATE SET
     date = EXCLUDED.date, opponent = EXCLUDED.opponent,
-    location = EXCLUDED.location, team_rank = EXCLUDED.team_rank,
+    location = CASE WHEN schedule.location = 'neutral' THEN 'neutral' ELSE EXCLUDED.location END,
+    team_rank = EXCLUDED.team_rank,
     opponent_rank = EXCLUDED.opponent_rank;
 
 WITH conference_aliases AS (
@@ -156,6 +157,10 @@ SELECT season, gameid, team, opponent, date, location, opponent_location,
        team_ftm, opponent_ftm, team_fta, opponent_fta,
        team_fg2m, opponent_fg2m, team_fg2a, opponent_fg2a
 FROM base;
+
+-- Preserve explicitly imported neutral sites when rebuilding derived rows.
+UPDATE matchups m SET location='neutral', opponent_location='neutral'
+WHERE EXISTS (SELECT 1 FROM schedule s WHERE s.gameid=m.gameid AND s.location='neutral');
 
 WITH conference_aliases AS (
     SELECT season, team, conference FROM conferences

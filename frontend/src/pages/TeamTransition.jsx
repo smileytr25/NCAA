@@ -5,6 +5,8 @@ import { DataState, PageShell, PlayerPortrait, SectionHeading, TeamMark } from "
 import { TransitionMetrics } from "../components/transition/TransitionSummary";
 import { percent, signed } from "../lib/transition";
 import RosterDiff from "../components/transition/RosterDiff";
+import TeamSections from "../components/TeamSections";
+import TransitionConcentration from "../components/transition/TransitionConcentration";
 
 function PlayerChanges({ title, rows, caption, showOrigin = false }) {
     return <section className="mt-10">
@@ -29,7 +31,9 @@ export default function TeamTransition() {
         <Link to={`/teams/${encodeURIComponent(team)}`} className="text-sm text-[#e4ba73]">← {team} overview</Link>
         <DataState loading={loading} error={error}>{data && <>
             <div className="mt-7 flex items-center gap-4 border-b border-white/10 pb-7"><TeamMark name={team} src={data.profile.logo_url} size="h-16 w-16" /><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#e4ba73]">{data.previous_season} → {data.season}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{team} season transition</h1><p className="mt-2 text-sm text-slate-400">Who returns, who moves on, and what comes next.</p></div></div>
+            <TeamSections team={team} />
             <div className="mt-7 rounded-xl border border-white/10 bg-[#141c2a] p-6"><TransitionMetrics data={data} /></div>
+            <TransitionConcentration data={data} />
             {!!data.notes.length && <div className="mt-5 border-l-2 border-amber-300/40 pl-4 text-xs leading-6 text-slate-400">{data.notes.map((note) => <p key={note}>{note}</p>)}</div>}
             <section className="mt-10"><SectionHeading title="Roster changes" caption="Red: departures · Green: additions · Neutral: returning players" />
                 <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400"><span>{data.counts.returning} returning</span><span className="text-rose-300">− {data.counts.departed ?? "—"} departures</span><span className="text-emerald-300">+ {data.counts.transfers} transfers</span><span className="text-emerald-300">+ {data.counts.freshmen} freshmen</span>{data.counts.unclassified > 0 && <span>{data.counts.unclassified} additions with unknown history</span>}</div>

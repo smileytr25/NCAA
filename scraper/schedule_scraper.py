@@ -6,6 +6,7 @@ database-backed version of the original NCAAPlatform schedule_builder notebook.
 
 import argparse
 import time
+import warnings
 from datetime import date, datetime, timedelta
 
 import requests
@@ -64,7 +65,12 @@ def _rank(row) -> int | None:
 def get_day_schedule(target: date, session: requests.Session | None = None) -> list[tuple]:
     session = session or requests.Session()
     response = _get(session, target)
-    soup = BeautifulSoup(response.text, "html.parser")
+    return parse_day_schedule(response.text, target)
+
+
+def parse_day_schedule(html: str, target: date) -> list[tuple]:
+    """Read team names from the team cell, ignoring logo/box-score links."""
+    soup = BeautifulSoup(html, "html.parser")
     summaries = soup.find("div", class_="game_summaries")
     if summaries is None:
         return []
@@ -74,15 +80,26 @@ def get_day_schedule(target: date, session: requests.Session | None = None) -> l
         if "gender-m" not in game.get("class", []):
             continue
         team_rows = game.select("table.teams > tbody > tr")
-        team_rows = [row for row in team_rows if row.find("a") and row.find("td", class_="right") is not None]
+        team_rows = [row for row in team_rows if row.find("td", class_="right") is not None]
         if len(team_rows) < 2:
             continue
         away_row, home_row = team_rows[:2]
-        away_team = away_row.find("a").get_text(" ", strip=True)
-        home_team = home_row.find("a").get_text(" ", strip=True)
+        def team_name(row):
+            cell = row.find("td")
+            if cell is None:
+                return ""
+            # Empty logo anchors can precede the school name. Some non-D-I
+            # opponents have an unlinked anchor or plain text instead.
+            for rank in cell.select(".pollrank"):
+                rank.decompose()
+            return cell.get_text(" ", strip=True)
+
+        away_rank, home_rank = _rank(away_row), _rank(home_row)
+        away_team, home_team = team_name(away_row), team_name(home_row)
+        if not away_team or not home_team:
+            warnings.warn(f"Skipping incomplete schedule on {target}: {away_team!r} vs {home_team!r}")
+            continue
         gameid = f"{target.isoformat()}-{away_team}-vs-{home_team}-m"
-        away_rank = _rank(away_row)
-        home_rank = _rank(home_row)
         season = get_season(target)
         rows.extend([
             (season, gameid, target, away_team, home_team, "away", away_rank, home_rank),

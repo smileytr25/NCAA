@@ -1,0 +1,31 @@
+name: NCAA tournament brackets
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Season to import (YYYY-YY)"
+        required: true
+        default: "2025-26"
+        type: string
+
+concurrency:
+  group: tournament-brackets
+  cancel-in-progress: false
+
+jobs:
+  tournament:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Import tournament and historical NET snapshot
+        run: python -u -m scraper.tournament_scraper --season "$TOURNAMENT_SEASON"
+        env:
+          TOURNAMENT_SEASON: ${{ inputs.season }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

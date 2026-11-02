@@ -2,13 +2,13 @@ import GameCard from "./GameCard"
 
 function GamesContainer({ games }) {
     const rankValue = (rank) => {
-        if (rank === null || rank === undefined || rank === "" || rank === "NR") return 100;
+        if (rank === null || rank === undefined || rank === "" || rank === "NR") return 101;
         const value = Number(rank);
         return Number.isFinite(value) ? value : 100;
     };
 
     const marqueeRank = games.length
-        ? Math.min(...games.map((game) => rankValue(game.away_rank) + rankValue(game.home_rank)))
+        ? Math.min(...games.map((game) => rankValue(game.away_kenpom_rank) + rankValue(game.home_kenpom_rank)))
         : null;
 
     return (
@@ -19,9 +19,11 @@ function GamesContainer({ games }) {
                 {games.map((game) => {
                     const awayRank = rankValue(game.away_rank);
                     const homeRank = rankValue(game.home_rank);
+                    const awayKenPom = rankValue(game.away_kenpom_rank);
+                    const homeKenPom = rankValue(game.home_kenpom_rank);
                     const isUpset = (awayRank < homeRank && game.home_points > game.away_points) ||
                         (homeRank < awayRank && game.away_points > game.home_points);
-                    const isMarquee = marqueeRank < 200 && awayRank + homeRank === marqueeRank;
+                    const isMarquee = marqueeRank < 202 && awayKenPom + homeKenPom === marqueeRank;
 
                     return (
                         <GameCard

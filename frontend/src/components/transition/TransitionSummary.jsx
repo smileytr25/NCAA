@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
 import { percent, signed } from "../../lib/transition";
+import TransitionConcentration from "./TransitionConcentration";
 
 export function TransitionMetrics({ data }) {
     const retained = (stat) => data.retention.find((row) => row.stat === stat)?.percent;
@@ -20,6 +21,7 @@ export default function TransitionSummary({ team }) {
         </div>
         {loading ? <p className="text-sm text-slate-400">Loading roster comparison…</p> : error ? <p role="alert" className="text-sm text-rose-300">{error}</p> : data && <>
             <TransitionMetrics data={data} />
+            <TransitionConcentration data={data} compact />
             <p className="mt-6 border-t border-white/10 pt-4 text-sm text-slate-400">{data.coverage.current_roster
                 ? `${data.counts.returning} returning · ${data.counts.transfers} incoming transfer${data.counts.transfers === 1 ? "" : "s"} · ${data.counts.freshmen} freshmen · ${data.counts.departed ?? "—"} departures`
                 : `The ${data.season} roster has not been imported yet.`}</p>

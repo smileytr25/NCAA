@@ -10,7 +10,7 @@ export function useGameCalendar({ initialDate = "latest_result_date" } = {}) {
     const [selectedOverride, setSelectedOverride] = useState(null);
     const selectedDate = selectedOverride ?? asOf ?? initialDateValue;
     const pendingDate = pendingOverride ?? selectedDate;
-    const dayState = useApi(selectedDate ? "/games/day" : null, selectedDate ? { date: selectedDate } : {});
+    const dayState = useApi(selectedDate ? "/games/day" : null, selectedDate ? { date: selectedDate } : {}, { refreshInterval: 120000 });
 
     const selectDate = (date) => {
         if (date && date !== selectedDate) {

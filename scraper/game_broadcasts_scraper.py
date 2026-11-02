@@ -1,0 +1,234 @@
+"""Import ESPN's public men's scoreboard TV/streaming listings for stored games.
+
+The endpoint is undocumented. Network failures and invalid responses fail the run
+without clearing existing listings. --dry-run performs no schema/data writes.
+"""
+import argparse
+import json
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+from dotenv import load_dotenv
+from psycopg2.extras import RealDictCursor, Json, execute_values
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from utility.db import get_db_connection
+from utility.game_broadcasts import alias_index, names_match, name_key, safe_espn_url
+from utility.util import arizona_today
+
+SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard'
+# Explicit source aliases verified against stored schedule pairs. These do not
+# collapse distinct campuses (Miami OH/FL, bridgewater schools, etc.).
+ESPN_TEAM_ALIASES = {
+    'Miami': 'Miami (FL)', 'Miami (OH) Middletown': 'Miami Middletown',
+    'Virginia Lynchburg': 'Virginia University of Lynchburg', 'UAlbany': 'Albany (NY)',
+    'Cheyney (PA)': 'Cheyney', 'Long Island University': 'LIU',
+    'South Carolina Upstate': 'USC Upstate', 'Bridgewater': 'Bridgewater (VA)',
+    'UL Monroe': 'Louisiana-Monroe', 'Crookston (MN)': 'Minnesota-Crookston',
+    'UNT Dallas': 'North Texas at Dallas', 'IU Kokomo': 'Indiana University Kokomo',
+    'Lane College': 'Lane', 'Southwestern Christian U': 'Southwestern Christian',
+    'Jessup': 'William Jessup',
+}
+SCORE_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261101_espn_final_scores.sql'
+MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261101_game_broadcasts.sql'
+LIVE_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261103_espn_live_scores.sql'
+
+
+def parse_events(payload, target):
+    if not isinstance(payload, dict) or not isinstance(payload.get('events'), list):
+        raise ValueError('ESPN scoreboard response has no events array')
+    events = []
+    for event in payload['events']:
+        for competition in event.get('competitions', []):
+            teams = {c.get('homeAway'): c.get('team', {}) for c in competition.get('competitors', [])}
+            if not event.get('id') or not teams.get('away') or not teams.get('home'):
+                continue
+            candidates = lambda team: list(dict.fromkeys(v for v in
+                [team.get('location'), team.get('shortDisplayName'), team.get('displayName')] if v))
+            broadcasts = {}
+            for broadcast in competition.get('geoBroadcasts', []):
+                # Only US television/streaming; radio and overseas coverage are
+                # not substitutes for a US watch option.
+                kind = broadcast.get('type', {}).get('shortName', '')
+                if broadcast.get('region', 'us').lower() != 'us' or kind.lower() not in {'tv', 'television', 'streaming'}:
+                    continue
+                name = broadcast.get('media', {}).get('shortName')
+                if name:
+                    broadcasts[name.casefold()] = {'name': name, 'type': kind,
+                        'market': broadcast.get('market', {}).get('type', 'Unknown')}
+            if not competition.get('geoBroadcasts'):
+                for broadcast in competition.get('broadcasts', []):
+                    for name in broadcast.get('names', []):
+                        if name:
+                            broadcasts.setdefault(name.casefold(), {'name': name, 'type': 'TV / streaming',
+                                'market': broadcast.get('market', 'Unknown')})
+            source = next((safe_espn_url(link.get('href')) for link in event.get('links', [])
+                           if 'summary' in link.get('rel', []) and safe_espn_url(link.get('href'))), None)
+            status = (competition.get('status') or event.get('status') or {}).get('type', {})
+            status_state = status.get('state')
+            status_name = status.get('name')
+            status_period = status.get('period')
+            status_display_clock = status.get('displayClock')
+            competitors = {c.get('homeAway'): c for c in competition.get('competitors', [])}
+            scores = {}
+            for side in ('away', 'home'):
+                raw = str(competitors.get(side, {}).get('score', ''))
+                scores[side] = int(raw) if raw.isdigit() else None
+            final = (status.get('completed') is True and status.get('state') == 'post'
+                     and status.get('name', '').startswith('STATUS_FINAL')
+                     and all(value is not None for value in scores.values())
+                     and scores['away'] != scores['home'])
+            events.append({'source_event_id': str(event['id']), 'game_date': target,
+                           'away_names': candidates(teams['away']), 'home_names': candidates(teams['home']),
+                           'scheduled_at': competition.get('date') or event.get('date'),
+                           'broadcasts': list(broadcasts.values()), 'source_url': source,
+                           'status_state': status_state, 'status_name': status_name,
+                           'status_period': status_period, 'status_display_clock': status_display_clock,
+                           'is_final': final, 'away_points': scores['away'],
+                           'home_points': scores['home']})
+    return events
+
+
+def match_event(event, games, aliases):
+    matches = {}
+    for game in games:
+        def side(candidates, team):
+            return any(names_match(name, team, aliases) for name in candidates)
+        if ((side(event['away_names'], game['away_team']) and side(event['home_names'], game['home_team'])) or
+                (side(event['away_names'], game['home_team']) and side(event['home_names'], game['away_team']))):
+            key = tuple(sorted((name_key(game['away_team']), name_key(game['home_team']))))
+            matches.setdefault(key, game)
+    return next(iter(matches.values())) if len(matches) == 1 else None
+
+
+def matched_scores(event, game, aliases):
+    """Map ESPN's home/away scores to the stored schedule's orientation."""
+    if event['away_points'] is None or event['home_points'] is None:
+        return False, None, None
+    same = any(names_match(name, game['away_team'], aliases) for name in event['away_names'])
+    away, home = event['away_points'], event['home_points']
+    return (event['is_final'], away, home) if same else (event['is_final'], home, away)
+
+
+def session():
+    client = requests.Session()
+    client.headers['User-Agent'] = 'Courtside broadcast importer/1.0'
+    client.mount('https://', HTTPAdapter(max_retries=Retry(total=3, backoff_factor=1,
+        status_forcelist=[429, 500, 502, 503, 504], respect_retry_after_header=True)))
+    return client
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--start-date', type=date.fromisoformat)
+    parser.add_argument('--end-date', type=date.fromisoformat)
+    parser.add_argument('--season', help='Limit stored game dates to YYYY-YY')
+    parser.add_argument('--all-stored', action='store_true', help='Backfill every stored date (optionally within --season)')
+    parser.add_argument('--recent-scores', action='store_true', help='Only yesterday and today; no future-date scan')
+    parser.add_argument('--dry-run', action='store_true')
+    args = parser.parse_args()
+    start = args.start_date or (None if args.all_stored else arizona_today()-timedelta(days=1))
+    end = args.end_date or (None if args.all_stored else arizona_today()+timedelta(days=0 if args.recent_scores else 14))
+    if start and end and end < start:
+        parser.error('--end-date must be on or after --start-date')
+    load_dotenv()
+    with get_db_connection() as connection:
+        with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+            cursor.execute('''SELECT DISTINCT season, date, away_team, home_team FROM games
+                UNION SELECT DISTINCT season,date,team,opponent FROM schedule WHERE location='away' ''')
+            games = [dict(row) for row in cursor.fetchall() if (not start or row['date'] >= start)
+                     and (not end or row['date'] <= end) and (not args.season or row['season'] == args.season)]
+            cursor.execute("SELECT source_name,canonical_name FROM name_mappings WHERE mapping_type='team'")
+            aliases = alias_index(list(cursor.fetchall()) + [dict(source_name=a, canonical_name=b)
+                for a, b in ESPN_TEAM_ALIASES.items()])
+        # Release the read transaction before fetching remote pages.
+        connection.commit()
+        if not args.dry_run:
+            with connection.cursor() as cursor:
+                cursor.execute(MIGRATION.read_text())
+                cursor.execute(SCORE_MIGRATION.read_text())
+                cursor.execute(LIVE_MIGRATION.read_text())
+            connection.commit()
+        candidate_keys = None
+        if args.recent_scores and not args.dry_run:
+            cutoff = datetime.now(timezone.utc)
+            with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute("""SELECT game_date, away_team, home_team
+                    FROM game_broadcasts
+                    WHERE game_date BETWEEN %s AND %s
+                      AND COALESCE(is_final, FALSE) = FALSE
+                      AND scheduled_at IS NOT NULL AND scheduled_at <= %s""",
+                    (start, end, cutoff))
+                overdue = cursor.fetchall()
+            candidate_keys = {
+                (row['game_date'], tuple(sorted((name_key(row['away_team']), name_key(row['home_team'])))))
+                for row in overdue
+            }
+            if not candidate_keys:
+                print('No unresolved ESPN games have reached scheduled start; nothing to refresh.', flush=True)
+                return
+            games = [game for game in games if (game['date'], tuple(sorted((name_key(game['away_team']), name_key(game['home_team']))))) in candidate_keys]
+        totals = {'dates': 0, 'source_events': 0, 'matched': 0, 'with_listings': 0, 'unmatched': 0}
+        client = session()
+        for target in sorted({game['date'] for game in games}):
+            # ESPN's date partition is UTC-based. Late-evening Arizona games
+            # can appear in the previous calendar feed even though the stored
+            # schedule date belongs to the current day.
+            events_by_id = {}
+            for source_date in (target - timedelta(days=1), target):
+                response = client.get(SCOREBOARD_URL, params={'dates': source_date.strftime('%Y%m%d'),
+                                      'groups': '50', 'limit': 1000}, timeout=30)
+                response.raise_for_status()
+                payload = response.json()
+                if len(payload.get('events', [])) >= 1000:
+                    raise ValueError(f'Possible truncated scoreboard on {source_date}; refusing partial import')
+                for event in parse_events(payload, target):
+                    events_by_id[event['source_event_id']] = event
+            events = list(events_by_id.values())
+            day_games = [g for g in games if g['date'] == target]
+            rows = []
+            unmatched = []
+            for event in events:
+                game = match_event(event, day_games, aliases)
+                if not game:
+                    unmatched.append(' / '.join(event['away_names'][:1]+event['home_names'][:1]))
+                    continue
+                if candidate_keys is not None:
+                    key = (target, tuple(sorted((name_key(game['away_team']), name_key(game['home_team'])))))
+                    if key not in candidate_keys:
+                        continue
+                rows.append(('espn', event['source_event_id'], game['season'], target, game['away_team'],
+                    game['home_team'], event['scheduled_at'], Json(event['broadcasts']), event['source_url'],
+                    *matched_scores(event, game, aliases), event['status_state'], event['status_name'],
+                    event['status_period'], event['status_display_clock']))
+            if rows and not args.dry_run:
+                with connection.cursor() as cursor:
+                    execute_values(cursor, '''INSERT INTO game_broadcasts
+                        (source,source_event_id,season,game_date,away_team,home_team,scheduled_at,broadcasts,source_url,is_final,away_points,home_points,status_state,status_name,status_period,status_display_clock)
+                        VALUES %s
+                        ON CONFLICT (source,source_event_id) DO UPDATE SET
+                        season=EXCLUDED.season,game_date=EXCLUDED.game_date,away_team=EXCLUDED.away_team,
+                        home_team=EXCLUDED.home_team,scheduled_at=EXCLUDED.scheduled_at,
+                        broadcasts=EXCLUDED.broadcasts,source_url=EXCLUDED.source_url,is_final=EXCLUDED.is_final,
+                        away_points=EXCLUDED.away_points,home_points=EXCLUDED.home_points,
+                        status_state=EXCLUDED.status_state,status_name=EXCLUDED.status_name,
+                        status_period=EXCLUDED.status_period,status_display_clock=EXCLUDED.status_display_clock,
+                        fetched_at=CURRENT_TIMESTAMP''', rows, page_size=500)
+                connection.commit()
+            listed = sum(bool(row[7].adapted) for row in rows)
+            totals['dates'] += 1
+            totals['source_events'] += len(events)
+            totals['matched'] += len(rows)
+            totals['with_listings'] += listed
+            totals['unmatched'] += len(unmatched)
+            print(f'{target}: {len(rows)}/{len(events)} source games matched; {listed} with TV/stream listings' +
+                  (f'; unmatched: {", ".join(unmatched[:8])}' if unmatched else ''), flush=True)
+            time.sleep(0.2)
+        print(json.dumps({'dry_run': args.dry_run, **totals}), flush=True)
+
+
+if __name__ == '__main__':
+    main()

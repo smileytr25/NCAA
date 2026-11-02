@@ -1,29 +1,38 @@
 """Load the current team-points models and produce calibrated predictions."""
 
 import os
+import json
+import time
+from functools import lru_cache
 from pathlib import Path
 
 import boto3
 import joblib
 import numpy as np
 from dotenv import load_dotenv
+from modeling.adjusted_efficiency import MODEL_VERSION
 
 load_dotenv()
 
-MODEL_DIR = Path("models")
-MODEL_DIR.mkdir(exist_ok=True)
+MODEL_DIR = Path("models") / MODEL_VERSION
+MODEL_DIR.mkdir(parents=True, exist_ok=True)
 MODEL_FILES = [
+    "model_manifest.json",
     *(f"team_points_q{q:02d}.joblib" for q in (5, 10, 25, 50, 75, 90, 95)),
     "team_points_features.joblib",
     "conformal_delta_50.joblib",
     "conformal_delta_80.joblib",
     "conformal_delta_90.joblib",
 ]
+_download_retry_after = 0.0
 
 def download_models():
+    global _download_retry_after
     required = os.environ.get("R2_BUCKET")
     if not required:
         return
+    if time.monotonic() < _download_retry_after:
+        raise FileNotFoundError("Updated model artifacts are not available yet")
 
     endpoint = f"https://{os.environ['CLOUDFLARE_ACCOUNT_ID']}.r2.cloudflarestorage.com"
     client = boto3.client(
@@ -36,10 +45,22 @@ def download_models():
     for filename in MODEL_FILES:
         target = MODEL_DIR / filename
         if not target.exists():
-            client.download_file(required, f"models/latest/{filename}", str(target))
+            try:
+                client.download_file(required, f"models/latest/{MODEL_VERSION}/{filename}", str(target))
+            except Exception:
+                _download_retry_after = time.monotonic() + 300
+                raise
+        if filename == "model_manifest.json":
+            manifest = json.loads(target.read_text())
+            if manifest.get("feature_version") != MODEL_VERSION:
+                raise FileNotFoundError("Model artifacts need retraining for opponent-adjusted features")
 
+@lru_cache(maxsize=1)
 def load_models():
     download_models()
+    manifest_path = MODEL_DIR / "model_manifest.json"
+    if not manifest_path.exists() or json.loads(manifest_path.read_text()).get("feature_version") != MODEL_VERSION:
+        raise FileNotFoundError("Opponent-adjusted trained artifacts are not available")
     models = {
         q: joblib.load(MODEL_DIR / f"team_points_q{q:02d}.joblib")
         for q in (5, 10, 25, 50, 75, 90, 95)
