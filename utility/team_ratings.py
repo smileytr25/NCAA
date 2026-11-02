@@ -51,7 +51,12 @@ def compute_all_team_ratings(
             ranking_date = date.today()
 
         rows = [
-            (season, ranking_date, team, ratings["AdjO"], ratings["AdjD"], ratings["Pyth"])
+            # NumPy scalar values are rendered by psycopg2 as expressions such
+            # as ``np.float64(104.2)``. PostgreSQL then interprets ``np`` as a
+            # schema name. Convert every numeric rating to a native float
+            # before sending the batch to the database.
+            (season, ranking_date, str(team), float(ratings["AdjO"]),
+             float(ratings["AdjD"]), float(ratings["Pyth"]))
             for team, ratings in team_ratings.items()
         ]
         with conn.cursor() as cursor:
