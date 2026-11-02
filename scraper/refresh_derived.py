@@ -39,12 +39,23 @@ FROM players_box pb JOIN games g ON g.gameid = pb.gameid
 WHERE pb.player <> 'School Totals'
 GROUP BY g.season, pb.team;
 
+WITH schedule_rows AS (
+    SELECT season, gameid, date, away_team AS team, home_team AS opponent,
+           'away' AS location, away_rank AS team_rank, home_rank AS opponent_rank
+    FROM games WHERE away_team IS NOT NULL AND home_team IS NOT NULL
+    UNION ALL
+    SELECT season, gameid, date, home_team, away_team,
+           'home', home_rank, away_rank
+    FROM games WHERE away_team IS NOT NULL AND home_team IS NOT NULL
+), deduped_schedule AS (
+    SELECT DISTINCT ON (season, gameid, team)
+           season, gameid, date, team, opponent, location, team_rank, opponent_rank
+    FROM schedule_rows
+    ORDER BY season, gameid, team, date DESC, location
+)
 INSERT INTO schedule (season, gameid, date, team, opponent, location, team_rank, opponent_rank)
-SELECT season, gameid, date, away_team, home_team, 'away', away_rank, home_rank
-FROM games WHERE away_team IS NOT NULL AND home_team IS NOT NULL
-UNION ALL
-SELECT season, gameid, date, home_team, away_team, 'home', home_rank, away_rank
-FROM games WHERE away_team IS NOT NULL AND home_team IS NOT NULL
+SELECT season, gameid, date, team, opponent, location, team_rank, opponent_rank
+FROM deduped_schedule
 ON CONFLICT (season, gameid, team) DO UPDATE SET
     date = EXCLUDED.date, opponent = EXCLUDED.opponent,
     location = CASE WHEN schedule.location = 'neutral' THEN 'neutral' ELSE EXCLUDED.location END,
@@ -52,21 +63,28 @@ ON CONFLICT (season, gameid, team) DO UPDATE SET
     opponent_rank = EXCLUDED.opponent_rank;
 
 WITH conference_aliases AS (
-    SELECT season, team, conference FROM conferences
-    UNION
-    SELECT c.season, nm.source_name, c.conference
-    FROM conferences c
-    JOIN name_mappings nm
-      ON nm.mapping_type = 'team'
-     AND (nm.canonical_name = c.team OR nm.source_name = c.team)
+    SELECT season, team, MAX(conference) AS conference
+    FROM (
+        SELECT season, team, conference FROM conferences
+        UNION ALL
+        SELECT c.season, nm.source_name, c.conference
+        FROM conferences c
+        JOIN name_mappings nm
+          ON nm.mapping_type = 'team'
+         AND (nm.canonical_name = c.team OR nm.source_name = c.team)
+    ) aliases
+    GROUP BY season, team
+), player_rows AS (
+    SELECT DISTINCT ON (pb.gameid, pb.player) pb.*, c.conference
+    FROM players_box pb
+    JOIN games g ON g.gameid = pb.gameid
+    LEFT JOIN conference_aliases c
+      ON c.season = g.season
+     AND REPLACE(c.team, '–', '-') = REPLACE(pb.team, '–', '-')
+    ORDER BY pb.gameid, pb.player, (c.conference IS NOT NULL) DESC, c.conference
 )
 INSERT INTO players_box_w_conferences
-SELECT pb.*, c.conference
-FROM players_box pb
-JOIN games g ON g.gameid = pb.gameid
-LEFT JOIN conference_aliases c
-  ON c.season = g.season
- AND REPLACE(c.team, '–', '-') = REPLACE(pb.team, '–', '-')
+SELECT * FROM player_rows
 ON CONFLICT (gameid, player) DO UPDATE SET
     date = EXCLUDED.date, team = EXCLUDED.team, opponent = EXCLUDED.opponent,
     result = EXCLUDED.result, role = EXCLUDED.role, mp = EXCLUDED.mp,
