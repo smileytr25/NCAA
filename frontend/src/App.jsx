@@ -1,4 +1,6 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route, Link, useLocation } from "react-router-dom";
+import { PageShell, PageHeading } from "./components/ui";
 import Home from "./pages/Home";
 import Today from "./pages/Today";
 import Teams from "./pages/Teams";
@@ -17,10 +19,18 @@ import Conferences from "./pages/Conferences";
 import Matchup from "./pages/Matchup";
 import { TimepointProvider } from "./context/TimepointContext";
 
+function RoutePosition() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname]);
+  return null;
+}
+
 function App() {
   return (
       <BrowserRouter>
-          <TimepointProvider><Routes>
+          <TimepointProvider><RoutePosition /><Routes>
               <Route path="/" element={<Home />} />
               <Route path="/today" element={<Today />} />
               <Route path="/teams" element={<Teams />} />
@@ -37,6 +47,7 @@ function App() {
               <Route path="/bracketology" element={<Bracketology />} />
               <Route path="/schedule" element={<Schedule />} />
               <Route path="/watchlists" element={<Watchlists />} />
+              <Route path="*" element={<PageShell><PageHeading eyebrow="Page not found" title="Let’s get you back to the court." description="This page may have moved, or the address is incomplete." /><Link to="/today" className="inline-flex rounded-lg bg-[#e4ba73] px-5 py-3 text-sm font-semibold text-[#0c111b]">Explore today’s games →</Link></PageShell>} />
           </Routes></TimepointProvider>
       </BrowserRouter>
   );

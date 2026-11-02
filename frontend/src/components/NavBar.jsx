@@ -3,9 +3,12 @@ import { createPortal } from "react-dom";
 import { NavLink } from "react-router-dom";
 import { NAV_LINKS } from "../config/navigation";
 import TimepointSelector from "./TimepointSelector";
+import { useTimepoint } from "../hooks/useTimepoint";
+import { formatDate } from "../lib/api";
 
 export default function NavBar() {
     const [menuOpen, setMenuOpen] = useState(false);
+    const { season, asOf } = useTimepoint();
     const triggerRef = useRef(null);
     const drawerRef = useRef(null);
 
@@ -48,13 +51,14 @@ export default function NavBar() {
     return (
         <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0c111b]/95 backdrop-blur-md">
             <nav className="mx-auto flex max-w-7xl items-center gap-3 px-5 py-4 sm:px-8" aria-label="Main navigation">
-                <button ref={triggerRef} type="button" aria-label="Open navigation menu" aria-controls="navigation-drawer" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/15 bg-[#141c2a] text-white transition-colors hover:border-[#e4ba73]/60 focus-visible:outline-2 focus-visible:outline-[#e4ba73]">
+                <button ref={triggerRef} type="button" aria-label="Open navigation menu" aria-controls="navigation-drawer" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-[#141c2a] text-white transition-colors hover:border-[#e4ba73]/60 focus-visible:outline-2 focus-visible:outline-[#e4ba73]">
                     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
                 </button>
                 <NavLink to="/" onClick={() => setMenuOpen(false)} className="flex items-center gap-2 text-base font-black tracking-tight text-white">
                     <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#e4ba73] text-[#0c111b]">N</span>
                     COURTSIDE<span className="text-[#e4ba73]">.</span>
                 </NavLink>
+                <button type="button" onClick={() => setMenuOpen(true)} aria-label="Change season or date" className="ml-auto flex min-w-0 flex-col items-end gap-1 rounded-lg px-2 py-1 text-right text-[10px] text-slate-400 sm:text-xs"><span className="font-semibold text-[#e4ba73]">{season}</span><span className="hidden sm:block">Through {asOf ? formatDate(asOf) : "today"} · Change</span></button>
                 {createPortal(
                     <div className="navigation-overlay" data-open={menuOpen} aria-hidden={!menuOpen} inert={!menuOpen}>
                         <div className="navigation-backdrop" onClick={() => setMenuOpen(false)} />

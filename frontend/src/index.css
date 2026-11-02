@@ -2,9 +2,43 @@
 
 :root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color-scheme: dark; }
 body { margin: 0; background: #0c111b; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 6rem; scrollbar-gutter: stable; }
+button, a, input, select, summary { -webkit-tap-highlight-color: transparent; }
+:where(a, button, input, select, summary, [tabindex]):focus-visible { outline: 2px solid #e4ba73; outline-offset: 4px; }
+button:disabled { cursor: not-allowed; }
+:where(input, select) { max-width: 100%; }
+input::placeholder { color: #94a3b8; }
+h1, h2, h3 { overflow-wrap: break-word; text-wrap: balance; }
+main .text-slate-500 { color: #94a3b8; }
+main table { border-collapse: collapse; }
+main th { white-space: nowrap; font-weight: 600; }
+main tbody tr { transition: background-color 150ms ease; }
+main tbody tr:hover { background-color: rgb(255 255 255 / 3%); }
+main :where(.overflow-x-auto) { scrollbar-width: thin; scrollbar-color: #526078 transparent; }
+.skip-link { position: fixed; top: 0.75rem; left: 1rem; z-index: 200; padding: 0.75rem 1rem; border-radius: 0.5rem; background: #e4ba73; color: #0c111b; transform: translateY(-180%); }
+.skip-link:focus { transform: translateY(0); }
+.prediction-drawer {
+    visibility: hidden;
+    transform: translateY(100%);
+    transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 300ms;
+}
+.prediction-drawer[data-open="true"] {
+    visibility: visible;
+    transform: translateY(0);
+    transition-delay: 0s;
+}
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 ::selection { background: #e4ba73; color: #0c111b; }
+
+@keyframes score-delta-in {
+    0% { opacity: 0; transform: translateY(4px) scale(0.92); }
+    18% { opacity: 1; transform: translateY(0) scale(1); }
+    72% { opacity: 1; transform: translateY(-2px) scale(1); }
+    100% { opacity: 0; transform: translateY(-8px) scale(0.96); }
+}
+.score-delta { display: inline-block; animation: score-delta-in 3s ease-out both; }
 
 .navigation-overlay {
     position: fixed;
@@ -37,5 +71,7 @@ button { cursor: pointer; }
 .navigation-overlay[data-open="true"] .navigation-backdrop { opacity: 1; }
 .navigation-overlay[data-open="true"] .navigation-drawer { transform: translateX(0); }
 @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
     .navigation-overlay, .navigation-backdrop, .navigation-drawer { transition: none; }
+    .score-delta { animation: none; }
 }

@@ -143,6 +143,14 @@ def _prediction_inputs(cutoff_text):
     except ValueError:
         model = None
     return history, net, model
+
+
+def _default_game_prediction(game, location, target):
+    rows = _query("SELECT team FROM conferences WHERE season=%s AND conference <> 'Not D1'",
+                  (game.get("season") or get_season(target),))
+    d1_teams = {row["team"] for row in rows}
+    return default_prediction(game["away_team"], game["home_team"], location,
+                              game["away_team"] in d1_teams, game["home_team"] in d1_teams)
 @app.route("/players/all_player_names", methods=["GET"])
 def all_players():
     d1_teams = conferences_df[conferences_df.conference != "Not D1"]["team"].unique()
@@ -886,9 +894,12 @@ def games_day():
         game["kenpom_date"] = kp[0]["ranking_date"] if kp else None
     _attach_watch_options(games + scheduled)
     espn_scored = [game for game in scheduled if game.get("score_source") == "espn"]
+    in_progress = [game for game in espn_scored if game.get("score_status") == "in_progress"]
+    finals = [game for game in espn_scored if game.get("score_status") != "in_progress"]
     scheduled = [game for game in scheduled if game.get("score_source") != "espn"]
-    games.extend(espn_scored)
-    return jsonify({"date": target.isoformat(), "games": games, "players": players, "scheduled": scheduled})
+    games.extend(finals)
+    return jsonify({"date": target.isoformat(), "games": games, "in_progress": in_progress,
+                    "players": players, "scheduled": scheduled})
 
 
 @app.get("/api/games/<gameid>")
@@ -970,10 +981,10 @@ def game_prediction(gameid):
             try:
                 prediction = estimate_matchup(game["away_team"], game["home_team"], location, history)
             except ValueError:
-                prediction = default_prediction(game["away_team"], game["home_team"], location)
+                prediction = _default_game_prediction(game, location, target)
         except (KeyError, IndexError, ValueError):
             connection.rollback()
-            prediction = default_prediction(game["away_team"], game["home_team"], location)
+            prediction = _default_game_prediction(game, location, target)
 
         metrics = get_or_create_metrics(
             game["away_team"], game["home_team"], target.isoformat(), connection,
@@ -989,8 +1000,11 @@ def game_prediction(gameid):
     metrics = apply_ranking_perspective(metrics, game["away_team"], game["home_team"], game.get("away_rank"), game.get("home_rank"))
 
     played = game['away_points'] is not None and game['home_points'] is not None
-    actual_winner = (game["away_team"] if game["away_points"] > game["home_points"] else game["home_team"]) if played else None
-    margin = abs(game["away_points"] - game["home_points"]) if played else None
+    live = game.get('score_status') == 'in_progress'
+    actual_away = game.get('projected_away_points') if live else game.get('away_points')
+    actual_home = game.get('projected_home_points') if live else game.get('home_points')
+    actual_winner = (game["away_team"] if actual_away > actual_home else game["home_team"]) if actual_away is not None and actual_home is not None else None
+    margin = abs(actual_away - actual_home) if actual_away is not None and actual_home is not None else None
     favorite = metrics["favorite"]
     underdog = metrics["underdog"]
     return jsonify(_normalize({
@@ -998,8 +1012,11 @@ def game_prediction(gameid):
         "prediction": prediction,
         "metrics": metrics,
         "actual": {
-            "away_points": game["away_points"],
-            "home_points": game["home_points"],
+            "away_points": actual_away,
+            "home_points": actual_home,
+            "live_away_points": game.get('away_points') if live else None,
+            "live_home_points": game.get('home_points') if live else None,
+            "projected": live,
             "winner": actual_winner,
             "margin": margin,
             "upset": actual_winner == underdog,

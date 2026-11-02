@@ -10,7 +10,7 @@ function DiffPlayer({ player, side }) {
         <PlayerPortrait name={player.player} src={player.photo_url} size="h-8 w-8" />
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-slate-200">{player.player}</p>
             <p className="mt-0.5 truncate text-[11px] text-slate-500">{[player.jersey_number != null ? `#${player.jersey_number}` : null, player.class_year, player.height].filter(Boolean).join(" · ") || "Roster metadata unavailable"}</p></div>
-        <span className={`shrink-0 text-[10px] font-medium ${removed ? "text-rose-300" : added ? "text-emerald-300" : "text-slate-500"}`}>{removed ? "Departed" : added ? player.status === "transfer" ? "Transfer" : player.status === "freshman" ? "Freshman" : "New" : player.status === "unknown" ? "Prior roster" : "Returning"}</span>
+        <span className={`shrink-0 text-[10px] font-medium ${removed ? "text-rose-300" : added ? "text-emerald-300" : "text-slate-500"}`}><span className="block text-[9px] text-slate-400 md:hidden">{side === "previous" ? "Previous" : "Current"}</span>{removed ? "Departed" : added ? player.status === "transfer" ? "Transfer" : player.status === "freshman" ? "Freshman" : "New" : player.status === "unknown" ? "Prior roster" : "Returning"}</span>
     </div>;
 }
 
@@ -24,7 +24,7 @@ export default function RosterDiff({ data }) {
     });
     for (const after of data.current_roster) if (!used.has(after.player_id)) pairs.push({ before: null, after });
     return <div className="overflow-hidden rounded-xl border border-white/10">
-        <div className="grid grid-cols-2 border-b border-white/10 bg-[#141c2a] font-mono text-xs text-slate-400"><div className="px-4 py-4">a / {data.previous_season}</div><div className="border-l border-white/10 px-4 py-4">b / {data.season}</div></div>
+        <div className="grid grid-cols-2 border-b border-white/10 bg-[#141c2a] text-xs font-medium text-slate-400"><div className="px-4 py-4">Previous · {data.previous_season}</div><div className="border-l border-white/10 px-4 py-4">Current · {data.season}</div></div>
         {pairs.map(({ before, after }, index) => <div key={before?.player_id || after?.player_id || `${before?.player}-${index}`} className="grid border-b border-white/5 last:border-0 md:grid-cols-2">
             <DiffPlayer player={before} side="previous" /><div className="md:border-l md:border-white/10"><DiffPlayer player={after} side="current" /></div>
         </div>)}

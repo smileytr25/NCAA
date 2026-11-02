@@ -2,12 +2,13 @@ const base = (import.meta.env?.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
 // Bump when response semantics change; this invalidates stale ranking payloads
 // cached before AP polls became date-aware.
-const CACHE_PREFIX = "courtside-api-cache:v26:";
+const CACHE_PREFIX = "courtside-api-cache:v29:";
 const memoryCache = new Map();
 const inFlight = new Map();
 
 function cacheTtl(path) {
     if (path === "/games/day" || path === "/overview") return 2 * 60 * 1000;
+    if (path.endsWith("/prediction")) return 2 * 60 * 1000;
     if (path === "/games/calendar") return 10 * 60 * 1000;
     if (path === "/matchup/predict") return 5 * 60 * 1000;
     if (path === "/teams" || path === "/players") return 30 * 60 * 1000;

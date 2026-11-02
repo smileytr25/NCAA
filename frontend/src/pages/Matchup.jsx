@@ -37,8 +37,8 @@ export default function Matchup() {
     const [projectionError, setProjectionError] = useState(null);
     const [projecting, setProjecting] = useState(false);
     const { data: teams, loading: teamsLoading, error: teamsError } = useApi("/teams");
-    const { data: left, loading: leftLoading, error: leftError } = useApi(first ? `/teams/${encodeURIComponent(first)}` : "/teams");
-    const { data: right, loading: rightLoading, error: rightError } = useApi(second ? `/teams/${encodeURIComponent(second)}` : "/teams");
+    const { data: left, loading: leftLoading, error: leftError } = useApi(first ? `/teams/${encodeURIComponent(first)}` : null);
+    const { data: right, loading: rightLoading, error: rightError } = useApi(second ? `/teams/${encodeURIComponent(second)}` : null);
     const choices = useMemo(() => (teams || []).map((row) => ({ value: row.team, label: row.team, subtitle: row.conference, logo: row.logo_url })), [teams]);
 
     async function requestProjection(event) {
@@ -59,7 +59,7 @@ export default function Matchup() {
         <PageHeading eyebrow="Head to head" title="Matchup lab" description="Compare two teams, then estimate a hypothetical score from the data available before your chosen date." />
         <DataState loading={teamsLoading} error={teamsError}>
             <div className="grid items-end gap-4 rounded-2xl border border-white/10 bg-[#121a28] p-5 sm:p-7 lg:grid-cols-[1fr_auto_1fr]">
-                <SearchPicker label="First team" value={first} options={choices} showLogo placeholder="Search for a team" onSelect={(name) => { setFirst(name); setProjection(null); }} />
+                <SearchPicker label="First team" value={first} options={choices.filter((row) => row.value !== second)} showLogo placeholder="Search for a team" onSelect={(name) => { setFirst(name); setProjection(null); }} />
                 <span className="hidden pb-4 text-center text-xs font-bold tracking-[0.2em] text-[#e4ba73] lg:block">VS</span>
                 <SearchPicker label="Second team" value={second} options={choices.filter((row) => row.value !== first)} showLogo placeholder="Search for an opponent" onSelect={(name) => { setSecond(name); setProjection(null); }} />
             </div>

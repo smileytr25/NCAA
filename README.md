@@ -245,7 +245,7 @@ Validate with `venv/bin/python -m unittest discover -s tests -p 'test_game_broad
 The ESPN importer stores confirmed final scores in `game_broadcasts`, using the
 additive `migrations/20261101_espn_final_scores.sql` migration. `--recent-scores`
 refreshes only yesterday and today in Arizona time, without scanning future dates.
-The **ESPN interim final scores** workflow runs this small refresh every 15 minutes
+The **ESPN interim final scores** workflow runs this small refresh every two minutes
 (GitHub scheduling can lag), using only three lightweight importer dependencies.
 
 Home, Games & results, and Schedule use ESPN scores for matched scheduled games

@@ -134,10 +134,15 @@ def get_or_create_prediction(team, opponent, gamedate, location, conn, history_d
     return result
 
 
-def default_prediction(team, opponent, location="neutral"):
+def default_prediction(team, opponent, location="neutral", team_is_d1=True, opponent_is_d1=True):
     """Broad, transparent fallback for teams without usable D-I history."""
     site = {"home": 3.0, "away": -3.0, "neutral": 0.0}.get(location, 0.0)
-    expected = {team: max(0.0, 68.0 - site / 2), opponent: max(0.0, 68.0 + site / 2)}
+    if team_is_d1 and not opponent_is_d1:
+        expected = {team: max(0.0, 78.0 - site / 2), opponent: max(0.0, 56.0 + site / 2)}
+    elif opponent_is_d1 and not team_is_d1:
+        expected = {team: max(0.0, 56.0 - site / 2), opponent: max(0.0, 78.0 + site / 2)}
+    else:
+        expected = {team: max(0.0, 68.0 - site / 2), opponent: max(0.0, 68.0 + site / 2)}
     result = {}
     for name, other in ((team, opponent), (opponent, team)):
         median = round(expected[name], 1)

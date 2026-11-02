@@ -26,11 +26,13 @@ function Home() {
                 <div className="mt-12 grid gap-10 lg:grid-cols-[1.45fr_0.75fr]">
                     <section>
                         <SectionHeading title={preseason ? "Preseason schedule" : "Around the court"} caption={preseason ? `Upcoming ${data.season} games` : "Latest final scores"} link={preseason ? "/schedule" : "/today"} linkText={preseason ? "View schedule" : "Browse by date"} />
-                        <div className="grid gap-3 sm:grid-cols-2">{games.map((game) => <GameSummary key={game.gameid} game={game} />)}</div>
+                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{games.map((game) => <GameSummary key={game.gameid} game={game} />)}</div>
+                        {!games.length && <DataState empty="No games available at this date. Explore the daily slate to choose another day." />}
                     </section>
                     <section>
                         <SectionHeading title={data?.ranking_label || "Rankings"} caption={data?.ranking_through_date ? `AP poll through ${formatDate(data.ranking_through_date)}` : "Latest available rankings"} link="/rankings" />
                         <div className="overflow-hidden rounded-xl border border-white/10 bg-[#141c2a]">
+                            {!data?.top_25?.length && <p className="p-5 text-sm leading-6 text-slate-400">Rankings will appear when a snapshot is available for this season and date.</p>}
                             {data?.top_25?.map((team) => (
                                 <Link to={`/teams/${encodeURIComponent(team.team)}`} key={team.team} className="flex items-center gap-3 border-b border-white/5 px-4 py-3 last:border-0 hover:bg-white/5">
                                     <span className="w-6 text-sm font-semibold tabular-nums text-[#e4ba73]">{team.rank}</span>

@@ -67,11 +67,12 @@ def parse_events(payload, target):
                                 'market': broadcast.get('market', 'Unknown')})
             source = next((safe_espn_url(link.get('href')) for link in event.get('links', [])
                            if 'summary' in link.get('rel', []) and safe_espn_url(link.get('href'))), None)
-            status = (competition.get('status') or event.get('status') or {}).get('type', {})
+            status_container = competition.get('status') or event.get('status') or {}
+            status = status_container.get('type', {})
             status_state = status.get('state')
             status_name = status.get('name')
-            status_period = status.get('period')
-            status_display_clock = status.get('displayClock')
+            status_period = status_container.get('period')
+            status_display_clock = status_container.get('displayClock')
             competitors = {c.get('homeAway'): c for c in competition.get('competitors', [])}
             scores = {}
             for side in ('away', 'home'):

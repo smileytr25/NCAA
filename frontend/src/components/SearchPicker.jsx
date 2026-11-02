@@ -29,7 +29,7 @@ export default function SearchPicker({ label, value, options = [], onSelect, pla
                 onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
                 onKeyDown={(event) => {
                     if (event.key === "Escape") setOpen(false);
-                    if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); setActive((index) => Math.min(index + 1, filtered.length - 1)); }
+                    if (event.key === "ArrowDown") { event.preventDefault(); setOpen(true); setActive((index) => Math.max(0, Math.min(index + 1, filtered.length - 1))); }
                     if (event.key === "ArrowUp") { event.preventDefault(); setActive((index) => Math.max(0, index - 1)); }
                     if (event.key === "Enter" && open && filtered[active]) { event.preventDefault(); choose(filtered[active]); }
                 }}

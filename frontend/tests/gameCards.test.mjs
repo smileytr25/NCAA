@@ -19,6 +19,11 @@ test('ESPN final cards show scores without a premature box-score link', async ()
             assert.match(html, />72</);
             assert.match(html, />74</);
             assert.doesNotMatch(html, /href="\/games\//);
+            assert.match(html, /Predictions &amp; metrics/);
+            assert.match(html, /aria-expanded="false"/);
+            assert.match(html, /aria-hidden="true" inert="" data-open="false"/);
+            assert.doesNotMatch(html, /Loading prediction/);
+            assert.doesNotMatch(html, /overflow-y-auto/);
         }
     } finally {
         await server.close();

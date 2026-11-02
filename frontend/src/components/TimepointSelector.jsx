@@ -17,7 +17,7 @@ export default function TimepointSelector({ stacked = false }) {
         return () => document.removeEventListener("mousedown", closeMenu);
     }, []);
 
-    return <div className={`flex gap-3 text-xs text-slate-400 ${stacked ? "flex-col" : "items-center"}`}>
+    return <div onKeyDown={(event) => { if (event.key === "Escape") setOpen(false); }} className={`flex gap-3 text-xs text-slate-400 ${stacked ? "flex-col" : "items-center"}`}>
         <div ref={seasonMenuRef} className={`relative flex gap-2 ${stacked ? "flex-col" : "shrink-0 items-center"}`}>
             <span className={`${stacked ? "" : "hidden xl:inline"} uppercase tracking-[0.16em]`}>Season</span>
             <button type="button" aria-label="Season" aria-expanded={open} onClick={() => setOpen((current) => !current)} disabled={loading || !seasons.length} className="flex w-[6.75rem] shrink-0 items-center justify-between gap-2 rounded-lg border border-white/15 bg-[#141c2a] px-2.5 py-2 text-xs font-semibold text-white outline-none transition hover:border-[#e4ba73]/60 disabled:opacity-50">

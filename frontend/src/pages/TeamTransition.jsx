@@ -30,7 +30,7 @@ export default function TeamTransition() {
     return <PageShell>
         <Link to={`/teams/${encodeURIComponent(team)}`} className="text-sm text-[#e4ba73]">← {team} overview</Link>
         <DataState loading={loading} error={error}>{data && <>
-            <div className="mt-7 flex items-center gap-4 border-b border-white/10 pb-7"><TeamMark name={team} src={data.profile.logo_url} size="h-16 w-16" /><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#e4ba73]">{data.previous_season} → {data.season}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{team} season transition</h1><p className="mt-2 text-sm text-slate-400">Who returns, who moves on, and what comes next.</p></div></div>
+            <div className="mt-7 flex flex-col items-start gap-4 border-b sm:flex-row sm:items-center border-white/10 pb-7"><TeamMark name={team} src={data.profile.logo_url} size="h-16 w-16" /><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#e4ba73]">{data.previous_season} → {data.season}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{team} season transition</h1><p className="mt-2 text-sm text-slate-400">Who returns, who moves on, and what comes next.</p></div></div>
             <TeamSections team={team} />
             <div className="mt-7 rounded-xl border border-white/10 bg-[#141c2a] p-6"><TransitionMetrics data={data} /></div>
             <TransitionConcentration data={data} />
