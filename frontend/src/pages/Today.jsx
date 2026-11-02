@@ -31,7 +31,7 @@ function Today() {
         </div>
         <DataState loading={false} error={calendar.error} empty={!calendar.day && !calendar.loading ? "No game dates are available yet." : null}>
             {games.length > 0 && <section className="mb-10"><SectionHeading title="Final scores" caption={`${games.length} completed games`} /><GamesContainer games={sortedGames} /></section>}
-            {inProgress.length > 0 && <section className="mb-10"><SectionHeading title="In progress" caption={`${inProgress.length} live games · updates every two minutes`} /><GamesContainer games={sortedInProgress} /></section>}
+            {inProgress.length > 0 && <section className="mb-10"><SectionHeading title="In progress" caption={`${inProgress.length} live games · ESPN refreshes every five minutes`} /><GamesContainer games={sortedInProgress} /></section>}
             {scheduled.length > 0 && <section className="mb-10"><SectionHeading title="On the calendar" caption="Games without a stored final score" /><GamesContainer games={sortedScheduled} /></section>}
             {calendar.day && games.length === 0 && inProgress.length === 0 && calendar.day.scheduled.length === 0 && <p className="rounded-xl border border-white/10 p-8 text-center text-sm text-slate-400">No games found for {formatDate(calendar.selectedDate)}.</p>}
             {games.length > 0 && boxScores.length > 0 && <AnalyticStandouts games={games} boxScores={boxScores} />}
