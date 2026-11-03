@@ -44,14 +44,14 @@ function Watchlists() {
     return <PageShell>
         <PageHeading eyebrow="Your slate" title="Want to watch" description="Create named lists and save games from any schedule or game panel." />
         <form onSubmit={createList} className="mb-8 flex max-w-xl gap-2">
-            <input aria-label="Watchlist name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Name a new list" maxLength={80} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#141c2a] px-3 py-2.5 text-sm text-white" />
-            <button type="submit" disabled={!name.trim() || creating} className="rounded-lg bg-[#e4ba73] px-4 py-2.5 text-sm font-semibold text-[#0c111b] disabled:opacity-40">{creating ? "Creating…" : "Create list"}</button>
+            <input aria-label="Watchlist name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Name a new list" maxLength={80} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-surface px-3 py-2.5 text-sm text-white" />
+            <button type="submit" disabled={!name.trim() || creating} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent disabled:opacity-40">{creating ? "Creating…" : "Create list"}</button>
         </form>
-        {message && <p className="mb-5 text-sm text-[#e4ba73]">{message}</p>}
+        {message && <p className="mb-5 text-sm text-accent">{message}</p>}
         <DataState loading={loading} error={error} empty={!lists.length && !loading ? "No watchlists yet. Create one above or add a game from the schedule." : null}>
             {lists.length > 0 && <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
                 <div className="space-y-2">
-                    {lists.map((list) => <button type="button" key={list.id} onClick={() => setSelectedId(String(list.id))} className={`w-full rounded-lg border px-4 py-3 text-left ${String(list.id) === selected ? "border-[#e4ba73]/60 bg-[#e4ba73]/10" : "border-white/10 bg-[#141c2a] hover:border-white/30"}`}><span className="block text-sm font-semibold text-white">{list.name}</span><span className="mt-1 block text-xs text-slate-500">{list.item_count} {list.item_count === 1 ? "game" : "games"}</span></button>)}
+                    {lists.map((list) => <button type="button" key={list.id} onClick={() => setSelectedId(String(list.id))} className={`w-full rounded-lg border px-4 py-3 text-left ${String(list.id) === selected ? "border-accent/60 bg-accent/10" : "border-white/10 bg-surface hover:border-white/30"}`}><span className="block text-sm font-semibold text-white">{list.name}</span><span className="mt-1 block text-xs text-slate-500">{list.item_count} {list.item_count === 1 ? "game" : "games"}</span></button>)}
                 </div>
                 <div className="min-w-0">
                     <SectionHeading title={detail?.list?.name || "Selected list"} caption={`${detail?.items?.length || 0} saved games`} />

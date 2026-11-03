@@ -2,11 +2,28 @@ const base = (import.meta.env?.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
 // Bump when response semantics change; this invalidates stale ranking payloads
 // cached before AP polls became date-aware.
-const CACHE_PREFIX = "courtside-api-cache:v29:";
+const CACHE_PREFIX = "courtside-api-cache:v31:";
 const memoryCache = new Map();
 const inFlight = new Map();
 
+export function isLiveDataPath(path) {
+    return path?.startsWith("/games/") || path === "/overview" || path === "/model/evaluation" || path?.startsWith("/watchlists");
+}
+
+export function invalidateLiveData() {
+    const matches = (key) => key.includes("/games/") || key.includes("/overview") || key.includes("/model/evaluation") || key.includes("/watchlists");
+    for (const key of memoryCache.keys()) if (matches(key)) memoryCache.delete(key);
+    try {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+            const key = sessionStorage.key(i);
+            if (key?.startsWith(CACHE_PREFIX) && matches(key)) sessionStorage.removeItem(key);
+        }
+    } catch { /* The in-memory cache is still refreshed when storage is unavailable. */ }
+}
+
 function cacheTtl(path) {
+    if (path === "/espn/status") return 0;
+    if (path === "/model/evaluation") return 2 * 60 * 1000;
     if (path === "/games/day" || path === "/overview") return 2 * 60 * 1000;
     if (path.endsWith("/prediction")) return 2 * 60 * 1000;
     if (path === "/games/calendar") return 10 * 60 * 1000;
@@ -68,12 +85,23 @@ export async function getData(path, params = {}) {
 
     // Keep a shared request alive if one component unmounts while another is
     // waiting for the same data. The hook ignores the result after unmount.
-    const request = fetch(url).then(async (response) => {
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timeoutMs = path === "/espn/status" ? 8000 : 20000;
+    const timeout = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const request = fetch(url, controller ? { signal: controller.signal } : undefined).then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
         writeCache(key, data, cacheTtl(path));
         return data;
-    }).finally(() => inFlight.delete(key));
+    }).catch((error) => {
+        if (error?.name === "AbortError") {
+            throw new Error(`The data service did not respond within ${Math.round(timeoutMs / 1000)} seconds.`);
+        }
+        throw error;
+    }).finally(() => {
+        if (timeout) clearTimeout(timeout);
+        inFlight.delete(key);
+    });
     inFlight.set(key, request);
     return request;
 }

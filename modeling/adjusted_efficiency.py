@@ -6,7 +6,7 @@ import pandas as pd
 from scipy.sparse import coo_matrix, diags, vstack
 from scipy.sparse.linalg import lsqr
 
-MODEL_VERSION = "opponent-adjusted-v2"
+MODEL_VERSION = "opponent-adjusted-v3-venues"
 
 class AdjustedEfficiencyModel:
     def __init__(self, history, season=None, ridge=8.0):

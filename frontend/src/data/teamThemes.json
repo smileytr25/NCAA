@@ -1,0 +1,2893 @@
+{
+  "source": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams",
+  "teams": [
+    {
+      "id": "2000",
+      "name": "Abilene Christian",
+      "nickname": "Wildcats",
+      "primary": "#592d82",
+      "secondary": "#b1b3b3",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2000.png"
+    },
+    {
+      "id": "2005",
+      "name": "Air Force",
+      "nickname": "Falcons",
+      "primary": "#003594",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2005.png"
+    },
+    {
+      "id": "2006",
+      "name": "Akron",
+      "nickname": "Zips",
+      "primary": "#041e42",
+      "secondary": "#c5b783",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2006.png"
+    },
+    {
+      "id": "333",
+      "name": "Alabama",
+      "nickname": "Crimson Tide",
+      "primary": "#9e1b32",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/333.png"
+    },
+    {
+      "id": "2010",
+      "name": "Alabama A&M",
+      "nickname": "Bulldogs",
+      "primary": "#790000",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2010.png"
+    },
+    {
+      "id": "2011",
+      "name": "Alabama State",
+      "nickname": "Hornets",
+      "primary": "#e9a900",
+      "secondary": "#0a0a0a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2011.png"
+    },
+    {
+      "id": "2016",
+      "name": "Alcorn State",
+      "nickname": "Braves",
+      "primary": "#4b0058",
+      "secondary": "#46166a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2016.png"
+    },
+    {
+      "id": "44",
+      "name": "American University",
+      "nickname": "Eagles",
+      "primary": "#c41130",
+      "secondary": "#c8102e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/44.png"
+    },
+    {
+      "id": "2026",
+      "name": "App State",
+      "nickname": "Mountaineers",
+      "primary": "#000000",
+      "secondary": "#ffcd00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2026.png"
+    },
+    {
+      "id": "12",
+      "name": "Arizona",
+      "nickname": "Wildcats",
+      "primary": "#cc0033",
+      "secondary": "#003366",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/12.png"
+    },
+    {
+      "id": "9",
+      "name": "Arizona State",
+      "nickname": "Sun Devils",
+      "primary": "#ffc627",
+      "secondary": "#8c1d40",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/9.png"
+    },
+    {
+      "id": "8",
+      "name": "Arkansas",
+      "nickname": "Razorbacks",
+      "primary": "#a32136",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/8.png"
+    },
+    {
+      "id": "2032",
+      "name": "Arkansas State",
+      "nickname": "Red Wolves",
+      "primary": "#cc092f",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2032.png"
+    },
+    {
+      "id": "2029",
+      "name": "Arkansas-Pine Bluff",
+      "nickname": "Golden Lions",
+      "primary": "#e0aa0f",
+      "secondary": "#eaaa00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2029.png"
+    },
+    {
+      "id": "349",
+      "name": "Army",
+      "nickname": "Black Knights",
+      "primary": "#000000",
+      "secondary": "#d3bc8d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/349.png"
+    },
+    {
+      "id": "2",
+      "name": "Auburn",
+      "nickname": "Tigers",
+      "primary": "#002b5c",
+      "secondary": "#f26522",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2.png"
+    },
+    {
+      "id": "2046",
+      "name": "Austin Peay",
+      "nickname": "Governors",
+      "primary": "#8e0b0b",
+      "secondary": "#8e0b0b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2046.png"
+    },
+    {
+      "id": "252",
+      "name": "BYU",
+      "nickname": "Cougars",
+      "primary": "#0047ba",
+      "secondary": "#002e5d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/252.png"
+    },
+    {
+      "id": "2050",
+      "name": "Ball State",
+      "nickname": "Cardinals",
+      "primary": "#ba0c2f",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2050.png"
+    },
+    {
+      "id": "239",
+      "name": "Baylor",
+      "nickname": "Bears",
+      "primary": "#154734",
+      "secondary": "#ffb81c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/239.png"
+    },
+    {
+      "id": "91",
+      "name": "Bellarmine",
+      "nickname": "Knights",
+      "primary": "#000000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/91.png"
+    },
+    {
+      "id": "2057",
+      "name": "Belmont",
+      "nickname": "Bruins",
+      "primary": "#182142",
+      "secondary": "#c9262d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2057.png"
+    },
+    {
+      "id": "2065",
+      "name": "Bethune-Cookman",
+      "nickname": "Wildcats",
+      "primary": "#7b1831",
+      "secondary": "#e9aa12",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2065.png"
+    },
+    {
+      "id": "2066",
+      "name": "Binghamton",
+      "nickname": "Bearcats",
+      "primary": "#00614A",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2066.png"
+    },
+    {
+      "id": "68",
+      "name": "Boise State",
+      "nickname": "Broncos",
+      "primary": "#0033a0",
+      "secondary": "#d64309",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/68.png"
+    },
+    {
+      "id": "103",
+      "name": "Boston College",
+      "nickname": "Eagles",
+      "primary": "#8c2232",
+      "secondary": "#dbcca6",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/103.png"
+    },
+    {
+      "id": "104",
+      "name": "Boston University",
+      "nickname": "Terriers",
+      "primary": "#cc0000",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/104.png"
+    },
+    {
+      "id": "189",
+      "name": "Bowling Green",
+      "nickname": "Falcons",
+      "primary": "#fd5000",
+      "secondary": "#4f2c1d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/189.png"
+    },
+    {
+      "id": "71",
+      "name": "Bradley",
+      "nickname": "Braves",
+      "primary": "#b70002",
+      "secondary": "#c0c0c0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/71.png"
+    },
+    {
+      "id": "225",
+      "name": "Brown",
+      "nickname": "Bears",
+      "primary": "#411e09",
+      "secondary": "#949300",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/225.png"
+    },
+    {
+      "id": "2803",
+      "name": "Bryant",
+      "nickname": "Bulldogs",
+      "primary": "#000000",
+      "secondary": "#9f8343",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2803.png"
+    },
+    {
+      "id": "2083",
+      "name": "Bucknell",
+      "nickname": "Bison",
+      "primary": "#000060",
+      "secondary": "#00316e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2083.png"
+    },
+    {
+      "id": "2084",
+      "name": "Buffalo",
+      "nickname": "Bulls",
+      "primary": "#005bbb",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2084.png"
+    },
+    {
+      "id": "2086",
+      "name": "Butler",
+      "nickname": "Bulldogs",
+      "primary": "#0d1361",
+      "secondary": "#00a3e0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2086.png"
+    },
+    {
+      "id": "13",
+      "name": "Cal Poly",
+      "nickname": "Mustangs",
+      "primary": "#1E4D2B",
+      "secondary": "#eed897",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/13.png"
+    },
+    {
+      "id": "2934",
+      "name": "Cal State Bakersfield",
+      "nickname": "Roadrunners",
+      "primary": "#003BAB",
+      "secondary": "#003BAB",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2934.png"
+    },
+    {
+      "id": "2239",
+      "name": "Cal State Fullerton",
+      "nickname": "Titans",
+      "primary": "#003767",
+      "secondary": "#ff8300",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2239.png"
+    },
+    {
+      "id": "2463",
+      "name": "Cal State Northridge",
+      "nickname": "Matadors",
+      "primary": "#b50000",
+      "secondary": "#b50000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2463.png"
+    },
+    {
+      "id": "25",
+      "name": "California",
+      "nickname": "Golden Bears",
+      "primary": "#041e42",
+      "secondary": "#ffc72c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/25.png"
+    },
+    {
+      "id": "2856",
+      "name": "California Baptist",
+      "nickname": "Lancers",
+      "primary": "#000080",
+      "secondary": "#000080",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2856.png"
+    },
+    {
+      "id": "2097",
+      "name": "Campbell",
+      "nickname": "Fighting Camels",
+      "primary": "#000000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2097.png"
+    },
+    {
+      "id": "2099",
+      "name": "Canisius",
+      "nickname": "Golden Griffins",
+      "primary": "#004a81",
+      "secondary": "#dda50f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2099.png"
+    },
+    {
+      "id": "2110",
+      "name": "Central Arkansas",
+      "nickname": "Bears",
+      "primary": "#a7a9ac",
+      "secondary": "#8e959a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2110.png"
+    },
+    {
+      "id": "2115",
+      "name": "Central Connecticut",
+      "nickname": "Blue Devils",
+      "primary": "#1B49A2",
+      "secondary": "#d1d5d8",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2115.png"
+    },
+    {
+      "id": "2117",
+      "name": "Central Michigan",
+      "nickname": "Chippewas",
+      "primary": "#4c0027",
+      "secondary": "#fbab18",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2117.png"
+    },
+    {
+      "id": "232",
+      "name": "Charleston",
+      "nickname": "Cougars",
+      "primary": "#7a2531",
+      "secondary": "#9e8959",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/232.png"
+    },
+    {
+      "id": "2127",
+      "name": "Charleston Southern",
+      "nickname": "Buccaneers",
+      "primary": "#2e3192",
+      "secondary": "#ded090",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2127.png"
+    },
+    {
+      "id": "2429",
+      "name": "Charlotte",
+      "nickname": "49ers",
+      "primary": "#005035",
+      "secondary": "#a49665",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2429.png"
+    },
+    {
+      "id": "236",
+      "name": "Chattanooga",
+      "nickname": "Mocs",
+      "primary": "#00386b",
+      "secondary": "#dca71d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/236.png"
+    },
+    {
+      "id": "2130",
+      "name": "Chicago State",
+      "nickname": "Cougars",
+      "primary": "#006700",
+      "secondary": "#006700",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2130.png"
+    },
+    {
+      "id": "2132",
+      "name": "Cincinnati",
+      "nickname": "Bearcats",
+      "primary": "#000000",
+      "secondary": "#e00122",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2132.png"
+    },
+    {
+      "id": "228",
+      "name": "Clemson",
+      "nickname": "Tigers",
+      "primary": "#f56600",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/228.png"
+    },
+    {
+      "id": "325",
+      "name": "Cleveland State",
+      "nickname": "Vikings",
+      "primary": "#006633",
+      "secondary": "#231f20",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/325.png"
+    },
+    {
+      "id": "324",
+      "name": "Coastal Carolina",
+      "nickname": "Chanticleers",
+      "primary": "#006f71",
+      "secondary": "#a27752",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/324.png"
+    },
+    {
+      "id": "2142",
+      "name": "Colgate",
+      "nickname": "Raiders",
+      "primary": "#821019",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2142.png"
+    },
+    {
+      "id": "38",
+      "name": "Colorado",
+      "nickname": "Buffaloes",
+      "primary": "#cfb87c",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/38.png"
+    },
+    {
+      "id": "36",
+      "name": "Colorado State",
+      "nickname": "Rams",
+      "primary": "#004c23",
+      "secondary": "#c8c372",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/36.png"
+    },
+    {
+      "id": "171",
+      "name": "Columbia",
+      "nickname": "Lions",
+      "primary": "#7ba4db",
+      "secondary": "#183863",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/171.png"
+    },
+    {
+      "id": "2154",
+      "name": "Coppin State",
+      "nickname": "Eagles",
+      "primary": "#2e3192",
+      "secondary": "#ffd204",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2154.png"
+    },
+    {
+      "id": "172",
+      "name": "Cornell",
+      "nickname": "Big Red",
+      "primary": "#b31b1b",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/172.png"
+    },
+    {
+      "id": "156",
+      "name": "Creighton",
+      "nickname": "Bluejays",
+      "primary": "#005ca9",
+      "secondary": "#6cadde",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/156.png"
+    },
+    {
+      "id": "159",
+      "name": "Dartmouth",
+      "nickname": "Big Green",
+      "primary": "#005730",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/159.png"
+    },
+    {
+      "id": "2166",
+      "name": "Davidson",
+      "nickname": "Wildcats",
+      "primary": "#000000",
+      "secondary": "#e51837",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2166.png"
+    },
+    {
+      "id": "2168",
+      "name": "Dayton",
+      "nickname": "Flyers",
+      "primary": "#004B8D",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2168.png"
+    },
+    {
+      "id": "305",
+      "name": "DePaul",
+      "nickname": "Blue Demons",
+      "primary": "#2d649c",
+      "secondary": "#ce1125",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/305.png"
+    },
+    {
+      "id": "48",
+      "name": "Delaware",
+      "nickname": "Blue Hens",
+      "primary": "#00539f",
+      "secondary": "#ffd200",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/48.png"
+    },
+    {
+      "id": "2169",
+      "name": "Delaware State",
+      "nickname": "Hornets",
+      "primary": "#009cdb",
+      "secondary": "#d51c28",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2169.png"
+    },
+    {
+      "id": "2172",
+      "name": "Denver",
+      "nickname": "Pioneers",
+      "primary": "#98002e",
+      "secondary": "#a8996e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2172.png"
+    },
+    {
+      "id": "2174",
+      "name": "Detroit Mercy",
+      "nickname": "Titans",
+      "primary": "#165b9e",
+      "secondary": "#d31733",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2174.png"
+    },
+    {
+      "id": "2181",
+      "name": "Drake",
+      "nickname": "Bulldogs",
+      "primary": "#005596",
+      "secondary": "#bec0c2",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2181.png"
+    },
+    {
+      "id": "2182",
+      "name": "Drexel",
+      "nickname": "Dragons",
+      "primary": "#020260",
+      "secondary": "#ffd65a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2182.png"
+    },
+    {
+      "id": "150",
+      "name": "Duke",
+      "nickname": "Blue Devils",
+      "primary": "#00539b",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/150.png"
+    },
+    {
+      "id": "2184",
+      "name": "Duquesne",
+      "nickname": "Dukes",
+      "primary": "#002D62",
+      "secondary": "#b90b2e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2184.png"
+    },
+    {
+      "id": "151",
+      "name": "East Carolina",
+      "nickname": "Pirates",
+      "primary": "#582c83",
+      "secondary": "#ffc72c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/151.png"
+    },
+    {
+      "id": "2193",
+      "name": "East Tennessee State",
+      "nickname": "Buccaneers",
+      "primary": "#002d61",
+      "secondary": "#ffc423",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2193.png"
+    },
+    {
+      "id": "2837",
+      "name": "East Texas A&M",
+      "nickname": "Lions",
+      "primary": "#000000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2837.png"
+    },
+    {
+      "id": "2197",
+      "name": "Eastern Illinois",
+      "nickname": "Panthers",
+      "primary": "#000000",
+      "secondary": "#bebab9",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2197.png"
+    },
+    {
+      "id": "2198",
+      "name": "Eastern Kentucky",
+      "nickname": "Colonels",
+      "primary": "#660819",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2198.png"
+    },
+    {
+      "id": "2199",
+      "name": "Eastern Michigan",
+      "nickname": "Eagles",
+      "primary": "#006938",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2199.png"
+    },
+    {
+      "id": "331",
+      "name": "Eastern Washington",
+      "nickname": "Eagles",
+      "primary": "#a10022",
+      "secondary": "#abb4bc",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/331.png"
+    },
+    {
+      "id": "2210",
+      "name": "Elon",
+      "nickname": "Phoenix",
+      "primary": "#020303",
+      "secondary": "#b59a57",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2210.png"
+    },
+    {
+      "id": "339",
+      "name": "Evansville",
+      "nickname": "Purple Aces",
+      "primary": "#663399",
+      "secondary": "#ef6f00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/339.png"
+    },
+    {
+      "id": "2217",
+      "name": "Fairfield",
+      "nickname": "Stags",
+      "primary": "#000000",
+      "secondary": "#ebebeb",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2217.png"
+    },
+    {
+      "id": "161",
+      "name": "Fairleigh Dickinson",
+      "nickname": "Knights",
+      "primary": "#72293c",
+      "secondary": "#28334a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/161.png"
+    },
+    {
+      "id": "57",
+      "name": "Florida",
+      "nickname": "Gators",
+      "primary": "#0021a5",
+      "secondary": "#fa4616",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/57.png"
+    },
+    {
+      "id": "50",
+      "name": "Florida A&M",
+      "nickname": "Rattlers",
+      "primary": "#F89728",
+      "secondary": "#00843d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/50.png"
+    },
+    {
+      "id": "2226",
+      "name": "Florida Atlantic",
+      "nickname": "Owls",
+      "primary": "#003366",
+      "secondary": "#cc0000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2226.png"
+    },
+    {
+      "id": "526",
+      "name": "Florida Gulf Coast",
+      "nickname": "Eagles",
+      "primary": "#00885a",
+      "secondary": "#076c3b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/526.png"
+    },
+    {
+      "id": "2229",
+      "name": "Florida International",
+      "nickname": "Panthers",
+      "primary": "#091f3f",
+      "secondary": "#c3993f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2229.png"
+    },
+    {
+      "id": "52",
+      "name": "Florida State",
+      "nickname": "Seminoles",
+      "primary": "#782f40",
+      "secondary": "#ceb888",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/52.png"
+    },
+    {
+      "id": "2230",
+      "name": "Fordham",
+      "nickname": "Rams",
+      "primary": "#830032",
+      "secondary": "#909090",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2230.png"
+    },
+    {
+      "id": "278",
+      "name": "Fresno State",
+      "nickname": "Bulldogs",
+      "primary": "#b1102b",
+      "secondary": "#13284c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/278.png"
+    },
+    {
+      "id": "231",
+      "name": "Furman",
+      "nickname": "Paladins",
+      "primary": "#582c83",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/231.png"
+    },
+    {
+      "id": "2241",
+      "name": "Gardner-Webb",
+      "nickname": "Runnin' Bulldogs",
+      "primary": "#c12535",
+      "secondary": "#909090",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2241.png"
+    },
+    {
+      "id": "2244",
+      "name": "George Mason",
+      "nickname": "Patriots",
+      "primary": "#016600",
+      "secondary": "#ecb010",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2244.png"
+    },
+    {
+      "id": "45",
+      "name": "George Washington",
+      "nickname": "Revolutionaries",
+      "primary": "#002843",
+      "secondary": "#e8d2a1",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/45.png"
+    },
+    {
+      "id": "46",
+      "name": "Georgetown",
+      "nickname": "Hoyas",
+      "primary": "#110E42",
+      "secondary": "#001c58",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/46.png"
+    },
+    {
+      "id": "61",
+      "name": "Georgia",
+      "nickname": "Bulldogs",
+      "primary": "#ba0c2f",
+      "secondary": "#2c2a29",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/61.png"
+    },
+    {
+      "id": "290",
+      "name": "Georgia Southern",
+      "nickname": "Eagles",
+      "primary": "#041e42",
+      "secondary": "#a3aaae",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/290.png"
+    },
+    {
+      "id": "2247",
+      "name": "Georgia State",
+      "nickname": "Panthers",
+      "primary": "#0039a6",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2247.png"
+    },
+    {
+      "id": "59",
+      "name": "Georgia Tech",
+      "nickname": "Yellow Jackets",
+      "primary": "#b3a369",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/59.png"
+    },
+    {
+      "id": "2250",
+      "name": "Gonzaga",
+      "nickname": "Bulldogs",
+      "primary": "#041e42",
+      "secondary": "#c8102e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2250.png"
+    },
+    {
+      "id": "2755",
+      "name": "Grambling",
+      "nickname": "Tigers",
+      "primary": "#ee8601",
+      "secondary": "#ffd10a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2755.png"
+    },
+    {
+      "id": "2253",
+      "name": "Grand Canyon",
+      "nickname": "Lopes",
+      "primary": "#522398",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2253.png"
+    },
+    {
+      "id": "2739",
+      "name": "Green Bay",
+      "nickname": "Phoenix",
+      "primary": "#006633",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2739.png"
+    },
+    {
+      "id": "2261",
+      "name": "Hampton",
+      "nickname": "Pirates",
+      "primary": "#0067AC",
+      "secondary": "#0067AC",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2261.png"
+    },
+    {
+      "id": "108",
+      "name": "Harvard",
+      "nickname": "Crimson",
+      "primary": "#990000",
+      "secondary": "#dbdbdb",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/108.png"
+    },
+    {
+      "id": "62",
+      "name": "Hawai'i",
+      "nickname": "Rainbow Warriors",
+      "primary": "#005737",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/62.png"
+    },
+    {
+      "id": "2272",
+      "name": "High Point",
+      "nickname": "Panthers",
+      "primary": "#330072",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2272.png"
+    },
+    {
+      "id": "2275",
+      "name": "Hofstra",
+      "nickname": "Pride",
+      "primary": "#003594",
+      "secondary": "#ffc72c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2275.png"
+    },
+    {
+      "id": "107",
+      "name": "Holy Cross",
+      "nickname": "Crusaders",
+      "primary": "#582c83",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/107.png"
+    },
+    {
+      "id": "248",
+      "name": "Houston",
+      "nickname": "Cougars",
+      "primary": "#c8102e",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/248.png"
+    },
+    {
+      "id": "2277",
+      "name": "Houston Christian",
+      "nickname": "Huskies",
+      "primary": "#00539c",
+      "secondary": "#00539c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2277.png"
+    },
+    {
+      "id": "47",
+      "name": "Howard",
+      "nickname": "Bison",
+      "primary": "#003a63",
+      "secondary": "#e51937",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/47.png"
+    },
+    {
+      "id": "85",
+      "name": "IU Indianapolis",
+      "nickname": "Jaguars",
+      "primary": "#A81F30",
+      "secondary": "#d59f0f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/85.png"
+    },
+    {
+      "id": "70",
+      "name": "Idaho",
+      "nickname": "Vandals",
+      "primary": "#000000",
+      "secondary": "#8c6e4a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/70.png"
+    },
+    {
+      "id": "304",
+      "name": "Idaho State",
+      "nickname": "Bengals",
+      "primary": "#ef8c00",
+      "secondary": "#e9a126",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/304.png"
+    },
+    {
+      "id": "356",
+      "name": "Illinois",
+      "nickname": "Fighting Illini",
+      "primary": "#ff5f05",
+      "secondary": "#13294b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/356.png"
+    },
+    {
+      "id": "2287",
+      "name": "Illinois State",
+      "nickname": "Redbirds",
+      "primary": "#CE1126",
+      "secondary": "#ffe716",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2287.png"
+    },
+    {
+      "id": "2916",
+      "name": "Incarnate Word",
+      "nickname": "Cardinals",
+      "primary": "#000000",
+      "secondary": "#080808",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2916.png"
+    },
+    {
+      "id": "84",
+      "name": "Indiana",
+      "nickname": "Hoosiers",
+      "primary": "#970310",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/84.png"
+    },
+    {
+      "id": "282",
+      "name": "Indiana State",
+      "nickname": "Sycamores",
+      "primary": "#00669a",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/282.png"
+    },
+    {
+      "id": "314",
+      "name": "Iona",
+      "nickname": "Gaels",
+      "primary": "#6f2c3e",
+      "secondary": "#f0ab00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/314.png"
+    },
+    {
+      "id": "2294",
+      "name": "Iowa",
+      "nickname": "Hawkeyes",
+      "primary": "#231f20",
+      "secondary": "#fcd116",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2294.png"
+    },
+    {
+      "id": "66",
+      "name": "Iowa State",
+      "nickname": "Cyclones",
+      "primary": "#ae192d",
+      "secondary": "#ffc72a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/66.png"
+    },
+    {
+      "id": "2296",
+      "name": "Jackson State",
+      "nickname": "Tigers",
+      "primary": "#123297",
+      "secondary": "#b5b7ba",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2296.png"
+    },
+    {
+      "id": "294",
+      "name": "Jacksonville",
+      "nickname": "Dolphins",
+      "primary": "#00523e",
+      "secondary": "#00523e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/294.png"
+    },
+    {
+      "id": "55",
+      "name": "Jacksonville State",
+      "nickname": "Gamecocks",
+      "primary": "#cc0000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/55.png"
+    },
+    {
+      "id": "256",
+      "name": "James Madison",
+      "nickname": "Dukes",
+      "primary": "#450084",
+      "secondary": "#cbb677",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/256.png"
+    },
+    {
+      "id": "2305",
+      "name": "Kansas",
+      "nickname": "Jayhawks",
+      "primary": "#0051ba",
+      "secondary": "#e8000d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2305.png"
+    },
+    {
+      "id": "140",
+      "name": "Kansas City",
+      "nickname": "Roos",
+      "primary": "#004b87",
+      "secondary": "#ffc72c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/140.png"
+    },
+    {
+      "id": "2306",
+      "name": "Kansas State",
+      "nickname": "Wildcats",
+      "primary": "#330a57",
+      "secondary": "#e2e3e4",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2306.png"
+    },
+    {
+      "id": "338",
+      "name": "Kennesaw State",
+      "nickname": "Owls",
+      "primary": "#fdbb30",
+      "secondary": "#0b1315",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/338.png"
+    },
+    {
+      "id": "2309",
+      "name": "Kent State",
+      "nickname": "Golden Flashes",
+      "primary": "#002664",
+      "secondary": "#eaab00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2309.png"
+    },
+    {
+      "id": "96",
+      "name": "Kentucky",
+      "nickname": "Wildcats",
+      "primary": "#0033a0",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/96.png"
+    },
+    {
+      "id": "99",
+      "name": "LSU",
+      "nickname": "Tigers",
+      "primary": "#461d76",
+      "secondary": "#fdd023",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/99.png"
+    },
+    {
+      "id": "2443",
+      "name": "LSU New Orleans",
+      "nickname": "Privateers",
+      "primary": "#461d7c",
+      "secondary": "#fdd023",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2443.png"
+    },
+    {
+      "id": "2325",
+      "name": "La Salle",
+      "nickname": "Explorers",
+      "primary": "#003356",
+      "secondary": "#ffce00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2325.png"
+    },
+    {
+      "id": "322",
+      "name": "Lafayette",
+      "nickname": "Leopards",
+      "primary": "#790000",
+      "secondary": "#a59474",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/322.png"
+    },
+    {
+      "id": "2320",
+      "name": "Lamar",
+      "nickname": "Cardinals",
+      "primary": "#000000",
+      "secondary": "#ebebeb",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2320.png"
+    },
+    {
+      "id": "2329",
+      "name": "Lehigh",
+      "nickname": "Mountain Hawks",
+      "primary": "#6c2b2a",
+      "secondary": "#b69e70",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2329.png"
+    },
+    {
+      "id": "2335",
+      "name": "Liberty",
+      "nickname": "Flames",
+      "primary": "#0a254e",
+      "secondary": "#b72025",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2335.png"
+    },
+    {
+      "id": "288",
+      "name": "Lipscomb",
+      "nickname": "Bisons",
+      "primary": "#20366C",
+      "secondary": "#f6b734",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/288.png"
+    },
+    {
+      "id": "2031",
+      "name": "Little Rock",
+      "nickname": "Trojans",
+      "primary": "#AD0000",
+      "secondary": "#898d8f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2031.png"
+    },
+    {
+      "id": "299",
+      "name": "Long Beach State",
+      "nickname": "Beach",
+      "primary": "#000000",
+      "secondary": "#f1f2f3",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/299.png"
+    },
+    {
+      "id": "112358",
+      "name": "Long Island University",
+      "nickname": "Sharks",
+      "primary": "#50c9f7",
+      "secondary": "#ffbf00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/112358.png"
+    },
+    {
+      "id": "2344",
+      "name": "Longwood",
+      "nickname": "Lancers",
+      "primary": "#003273",
+      "secondary": "#9ea2a3",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2344.png"
+    },
+    {
+      "id": "309",
+      "name": "Louisiana",
+      "nickname": "Ragin' Cajuns",
+      "primary": "#ce181e",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/309.png"
+    },
+    {
+      "id": "2348",
+      "name": "Louisiana Tech",
+      "nickname": "Bulldogs",
+      "primary": "#003087",
+      "secondary": "#cb333b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2348.png"
+    },
+    {
+      "id": "97",
+      "name": "Louisville",
+      "nickname": "Cardinals",
+      "primary": "#c9001f",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/97.png"
+    },
+    {
+      "id": "2350",
+      "name": "Loyola Chicago",
+      "nickname": "Ramblers",
+      "primary": "#9d1244",
+      "secondary": "#9d1244",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2350.png"
+    },
+    {
+      "id": "2352",
+      "name": "Loyola Maryland",
+      "nickname": "Greyhounds",
+      "primary": "#76a7a0",
+      "secondary": "#c9cbca",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2352.png"
+    },
+    {
+      "id": "2351",
+      "name": "Loyola Marymount",
+      "nickname": "Lions",
+      "primary": "#880029",
+      "secondary": "#00345b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2351.png"
+    },
+    {
+      "id": "311",
+      "name": "Maine",
+      "nickname": "Black Bears",
+      "primary": "#127dbe",
+      "secondary": "#127dbe",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/311.png"
+    },
+    {
+      "id": "2363",
+      "name": "Manhattan",
+      "nickname": "Jaspers",
+      "primary": "#4f8537",
+      "secondary": "#b5b7ba",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2363.png"
+    },
+    {
+      "id": "2368",
+      "name": "Marist",
+      "nickname": "Red Foxes",
+      "primary": "#e53730",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2368.png"
+    },
+    {
+      "id": "269",
+      "name": "Marquette",
+      "nickname": "Golden Eagles",
+      "primary": "#003366",
+      "secondary": "#ffcc00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/269.png"
+    },
+    {
+      "id": "276",
+      "name": "Marshall",
+      "nickname": "Thundering Herd",
+      "primary": "#00b140",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/276.png"
+    },
+    {
+      "id": "120",
+      "name": "Maryland",
+      "nickname": "Terrapins",
+      "primary": "#ce1126",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/120.png"
+    },
+    {
+      "id": "2379",
+      "name": "Maryland Eastern Shore",
+      "nickname": "Hawks",
+      "primary": "#5c2301",
+      "secondary": "#b5b7ba",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2379.png"
+    },
+    {
+      "id": "113",
+      "name": "Massachusetts",
+      "nickname": "Minutemen",
+      "primary": "#881c1c",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/113.png"
+    },
+    {
+      "id": "2377",
+      "name": "McNeese",
+      "nickname": "Cowboys",
+      "primary": "#00529C",
+      "secondary": "#ffd204",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2377.png"
+    },
+    {
+      "id": "235",
+      "name": "Memphis",
+      "nickname": "Tigers",
+      "primary": "#004991",
+      "secondary": "#8e908f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/235.png"
+    },
+    {
+      "id": "2382",
+      "name": "Mercer",
+      "nickname": "Bears",
+      "primary": "#ff7f29",
+      "secondary": "#080808",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2382.png"
+    },
+    {
+      "id": "2385",
+      "name": "Mercyhurst",
+      "nickname": "Lakers",
+      "primary": "#000000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2385.png"
+    },
+    {
+      "id": "2771",
+      "name": "Merrimack",
+      "nickname": "Warriors",
+      "primary": "#2f4f93",
+      "secondary": "#e8c535",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2771.png"
+    },
+    {
+      "id": "2390",
+      "name": "Miami",
+      "nickname": "Hurricanes",
+      "primary": "#f47423",
+      "secondary": "#035131",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2390.png"
+    },
+    {
+      "id": "193",
+      "name": "Miami (OH)",
+      "nickname": "RedHawks",
+      "primary": "#c41230",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/193.png"
+    },
+    {
+      "id": "130",
+      "name": "Michigan",
+      "nickname": "Wolverines",
+      "primary": "#00274c",
+      "secondary": "#ffcb05",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/130.png"
+    },
+    {
+      "id": "127",
+      "name": "Michigan State",
+      "nickname": "Spartans",
+      "primary": "#173f35",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/127.png"
+    },
+    {
+      "id": "2393",
+      "name": "Middle Tennessee",
+      "nickname": "Blue Raiders",
+      "primary": "#036eb7",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2393.png"
+    },
+    {
+      "id": "270",
+      "name": "Milwaukee",
+      "nickname": "Panthers",
+      "primary": "#000000",
+      "secondary": "#ffc20e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/270.png"
+    },
+    {
+      "id": "135",
+      "name": "Minnesota",
+      "nickname": "Golden Gophers",
+      "primary": "#5e0a2f",
+      "secondary": "#fab41c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/135.png"
+    },
+    {
+      "id": "344",
+      "name": "Mississippi State",
+      "nickname": "Bulldogs",
+      "primary": "#5d1725",
+      "secondary": "#c1c6c8",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/344.png"
+    },
+    {
+      "id": "2400",
+      "name": "Mississippi Valley State",
+      "nickname": "Delta Devils",
+      "primary": "#005328",
+      "secondary": "#cf2d34",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2400.png"
+    },
+    {
+      "id": "142",
+      "name": "Missouri",
+      "nickname": "Tigers",
+      "primary": "#f1b82d",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/142.png"
+    },
+    {
+      "id": "2623",
+      "name": "Missouri State",
+      "nickname": "Bears",
+      "primary": "#5e0009",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2623.png"
+    },
+    {
+      "id": "2405",
+      "name": "Monmouth",
+      "nickname": "Hawks",
+      "primary": "#051844",
+      "secondary": "#051844",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2405.png"
+    },
+    {
+      "id": "149",
+      "name": "Montana",
+      "nickname": "Grizzlies",
+      "primary": "#751D4A",
+      "secondary": "#666666",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/149.png"
+    },
+    {
+      "id": "147",
+      "name": "Montana State",
+      "nickname": "Bobcats",
+      "primary": "#00205c",
+      "secondary": "#bc955c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/147.png"
+    },
+    {
+      "id": "2413",
+      "name": "Morehead State",
+      "nickname": "Eagles",
+      "primary": "#094FA3",
+      "secondary": "#fed91a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2413.png"
+    },
+    {
+      "id": "2415",
+      "name": "Morgan State",
+      "nickname": "Bears",
+      "primary": "#014786",
+      "secondary": "#f47937",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2415.png"
+    },
+    {
+      "id": "116",
+      "name": "Mount St. Mary's",
+      "nickname": "Mountaineers",
+      "primary": "#005596",
+      "secondary": "#ebebeb",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/116.png"
+    },
+    {
+      "id": "93",
+      "name": "Murray State",
+      "nickname": "Racers",
+      "primary": "#002148",
+      "secondary": "#000e00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/93.png"
+    },
+    {
+      "id": "152",
+      "name": "NC State",
+      "nickname": "Wolfpack",
+      "primary": "#cc0000",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/152.png"
+    },
+    {
+      "id": "2885",
+      "name": "NJIT",
+      "nickname": "Highlanders",
+      "primary": "#EE3024",
+      "secondary": "#df3e2e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2885.png"
+    },
+    {
+      "id": "2426",
+      "name": "Navy",
+      "nickname": "Midshipmen",
+      "primary": "#00225b",
+      "secondary": "#b5a67c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2426.png"
+    },
+    {
+      "id": "158",
+      "name": "Nebraska",
+      "nickname": "Cornhuskers",
+      "primary": "#e31937",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/158.png"
+    },
+    {
+      "id": "2440",
+      "name": "Nevada",
+      "nickname": "Wolf Pack",
+      "primary": "#041e42",
+      "secondary": "#8a8d8f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2440.png"
+    },
+    {
+      "id": "160",
+      "name": "New Hampshire",
+      "nickname": "Wildcats",
+      "primary": "#004990",
+      "secondary": "#c3c4c6",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/160.png"
+    },
+    {
+      "id": "2441",
+      "name": "New Haven",
+      "nickname": "Chargers",
+      "primary": "#041e42",
+      "secondary": "#ffc425",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2441.png"
+    },
+    {
+      "id": "167",
+      "name": "New Mexico",
+      "nickname": "Lobos",
+      "primary": "#ba0c2f",
+      "secondary": "#a7a8aa",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/167.png"
+    },
+    {
+      "id": "166",
+      "name": "New Mexico State",
+      "nickname": "Aggies",
+      "primary": "#7e141b",
+      "secondary": "#231f20",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/166.png"
+    },
+    {
+      "id": "315",
+      "name": "Niagara",
+      "nickname": "Purple Eagles",
+      "primary": "#69207E",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/315.png"
+    },
+    {
+      "id": "2447",
+      "name": "Nicholls",
+      "nickname": "Colonels",
+      "primary": "#C41230",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2447.png"
+    },
+    {
+      "id": "2450",
+      "name": "Norfolk State",
+      "nickname": "Spartans",
+      "primary": "#0c8968",
+      "secondary": "#fdb813",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2450.png"
+    },
+    {
+      "id": "2453",
+      "name": "North Alabama",
+      "nickname": "Lions",
+      "primary": "#663399",
+      "secondary": "#663399",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2453.png"
+    },
+    {
+      "id": "153",
+      "name": "North Carolina",
+      "nickname": "Tar Heels",
+      "primary": "#7bafd4",
+      "secondary": "#13294b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/153.png"
+    },
+    {
+      "id": "2448",
+      "name": "North Carolina A&T",
+      "nickname": "Aggies",
+      "primary": "#0505aa",
+      "secondary": "#004684",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2448.png"
+    },
+    {
+      "id": "2428",
+      "name": "North Carolina Central",
+      "nickname": "Eagles",
+      "primary": "#880023",
+      "secondary": "#c2c3c0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2428.png"
+    },
+    {
+      "id": "155",
+      "name": "North Dakota",
+      "nickname": "Fighting Hawks",
+      "primary": "#00A26B",
+      "secondary": "#c2c3c0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/155.png"
+    },
+    {
+      "id": "2449",
+      "name": "North Dakota State",
+      "nickname": "Bison",
+      "primary": "#01402A",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2449.png"
+    },
+    {
+      "id": "2454",
+      "name": "North Florida",
+      "nickname": "Ospreys",
+      "primary": "#004B8D",
+      "secondary": "#babcbe",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2454.png"
+    },
+    {
+      "id": "249",
+      "name": "North Texas",
+      "nickname": "Mean Green",
+      "primary": "#068f33",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/249.png"
+    },
+    {
+      "id": "111",
+      "name": "Northeastern",
+      "nickname": "Huskies",
+      "primary": "#CC0001",
+      "secondary": "#c2c3c0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/111.png"
+    },
+    {
+      "id": "2464",
+      "name": "Northern Arizona",
+      "nickname": "Lumberjacks",
+      "primary": "#003976",
+      "secondary": "#1b3069",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2464.png"
+    },
+    {
+      "id": "2458",
+      "name": "Northern Colorado",
+      "nickname": "Bears",
+      "primary": "#13558D",
+      "secondary": "#ffc533",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2458.png"
+    },
+    {
+      "id": "2459",
+      "name": "Northern Illinois",
+      "nickname": "Huskies",
+      "primary": "#c8102e",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2459.png"
+    },
+    {
+      "id": "2460",
+      "name": "Northern Iowa",
+      "nickname": "Panthers",
+      "primary": "#473282",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2460.png"
+    },
+    {
+      "id": "94",
+      "name": "Northern Kentucky",
+      "nickname": "Norse",
+      "primary": "#ffc82e",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/94.png"
+    },
+    {
+      "id": "77",
+      "name": "Northwestern",
+      "nickname": "Wildcats",
+      "primary": "#492f92",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/77.png"
+    },
+    {
+      "id": "2466",
+      "name": "Northwestern State",
+      "nickname": "Demons",
+      "primary": "#492F91",
+      "secondary": "#ed6118",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2466.png"
+    },
+    {
+      "id": "87",
+      "name": "Notre Dame",
+      "nickname": "Fighting Irish",
+      "primary": "#062340",
+      "secondary": "#c99700",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/87.png"
+    },
+    {
+      "id": "2473",
+      "name": "Oakland",
+      "nickname": "Golden Grizzlies",
+      "primary": "#04091c",
+      "secondary": "#bc955c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2473.png"
+    },
+    {
+      "id": "195",
+      "name": "Ohio",
+      "nickname": "Bobcats",
+      "primary": "#154734",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/195.png"
+    },
+    {
+      "id": "194",
+      "name": "Ohio State",
+      "nickname": "Buckeyes",
+      "primary": "#ba0c2f",
+      "secondary": "#a8adb4",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/194.png"
+    },
+    {
+      "id": "201",
+      "name": "Oklahoma",
+      "nickname": "Sooners",
+      "primary": "#990000",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/201.png"
+    },
+    {
+      "id": "197",
+      "name": "Oklahoma State",
+      "nickname": "Cowboys",
+      "primary": "#fe5c00",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/197.png"
+    },
+    {
+      "id": "295",
+      "name": "Old Dominion",
+      "nickname": "Monarchs",
+      "primary": "#003768",
+      "secondary": "#a1d2f1",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/295.png"
+    },
+    {
+      "id": "145",
+      "name": "Ole Miss",
+      "nickname": "Rebels",
+      "primary": "#13294b",
+      "secondary": "#cf142b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/145.png"
+    },
+    {
+      "id": "2437",
+      "name": "Omaha",
+      "nickname": "Mavericks",
+      "primary": "#e3193e",
+      "secondary": "#474648",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2437.png"
+    },
+    {
+      "id": "198",
+      "name": "Oral Roberts",
+      "nickname": "Golden Eagles",
+      "primary": "#002462",
+      "secondary": "#dac792",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/198.png"
+    },
+    {
+      "id": "2483",
+      "name": "Oregon",
+      "nickname": "Ducks",
+      "primary": "#00934b",
+      "secondary": "#fff41b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2483.png"
+    },
+    {
+      "id": "204",
+      "name": "Oregon State",
+      "nickname": "Beavers",
+      "primary": "#dc4405",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/204.png"
+    },
+    {
+      "id": "279",
+      "name": "Pacific",
+      "nickname": "Tigers",
+      "primary": "#F47820",
+      "secondary": "#c2c3c0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/279.png"
+    },
+    {
+      "id": "213",
+      "name": "Penn State",
+      "nickname": "Nittany Lions",
+      "primary": "#061440",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/213.png"
+    },
+    {
+      "id": "219",
+      "name": "Pennsylvania",
+      "nickname": "Quakers",
+      "primary": "#082A74",
+      "secondary": "#a6163d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/219.png"
+    },
+    {
+      "id": "2492",
+      "name": "Pepperdine",
+      "nickname": "Waves",
+      "primary": "#003A72",
+      "secondary": "#dc762f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2492.png"
+    },
+    {
+      "id": "221",
+      "name": "Pittsburgh",
+      "nickname": "Panthers",
+      "primary": "#003594",
+      "secondary": "#ffb81c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/221.png"
+    },
+    {
+      "id": "2501",
+      "name": "Portland",
+      "nickname": "Pilots",
+      "primary": "#330072",
+      "secondary": "#a8b3ba",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2501.png"
+    },
+    {
+      "id": "2502",
+      "name": "Portland State",
+      "nickname": "Vikings",
+      "primary": "#00311e",
+      "secondary": "#ebebeb",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2502.png"
+    },
+    {
+      "id": "2504",
+      "name": "Prairie View A&M",
+      "nickname": "Panthers",
+      "primary": "#582c83",
+      "secondary": "#eaaa00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2504.png"
+    },
+    {
+      "id": "2506",
+      "name": "Presbyterian",
+      "nickname": "Blue Hose",
+      "primary": "#194896",
+      "secondary": "#990134",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2506.png"
+    },
+    {
+      "id": "163",
+      "name": "Princeton",
+      "nickname": "Tigers",
+      "primary": "#000000",
+      "secondary": "#ff6000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/163.png"
+    },
+    {
+      "id": "2507",
+      "name": "Providence",
+      "nickname": "Friars",
+      "primary": "#000000",
+      "secondary": "#a3a19e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2507.png"
+    },
+    {
+      "id": "2509",
+      "name": "Purdue",
+      "nickname": "Boilermakers",
+      "primary": "#ceb888",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2509.png"
+    },
+    {
+      "id": "2870",
+      "name": "Purdue Fort Wayne",
+      "nickname": "Mastodons",
+      "primary": "#cfb991",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2870.png"
+    },
+    {
+      "id": "2514",
+      "name": "Quinnipiac",
+      "nickname": "Bobcats",
+      "primary": "#041B43",
+      "secondary": "#041B43",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2514.png"
+    },
+    {
+      "id": "2515",
+      "name": "Radford",
+      "nickname": "Highlanders",
+      "primary": "#BC1515",
+      "secondary": "#c2c3c0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2515.png"
+    },
+    {
+      "id": "227",
+      "name": "Rhode Island",
+      "nickname": "Rams",
+      "primary": "#091f3f",
+      "secondary": "#5ab3e8",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/227.png"
+    },
+    {
+      "id": "242",
+      "name": "Rice",
+      "nickname": "Owls",
+      "primary": "#00205b",
+      "secondary": "#c1c6c8",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/242.png"
+    },
+    {
+      "id": "257",
+      "name": "Richmond",
+      "nickname": "Spiders",
+      "primary": "#9e0712",
+      "secondary": "#b90b2e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/257.png"
+    },
+    {
+      "id": "2520",
+      "name": "Rider",
+      "nickname": "Broncs",
+      "primary": "#a80532",
+      "secondary": "#ebebeb",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2520.png"
+    },
+    {
+      "id": "2523",
+      "name": "Robert Morris",
+      "nickname": "Colonials",
+      "primary": "#00214D",
+      "secondary": "#a21d2b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2523.png"
+    },
+    {
+      "id": "164",
+      "name": "Rutgers",
+      "nickname": "Scarlet Knights",
+      "primary": "#ce0e2d",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/164.png"
+    },
+    {
+      "id": "2545",
+      "name": "SE Louisiana",
+      "nickname": "Lions",
+      "primary": "#215732",
+      "secondary": "#ffc72c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2545.png"
+    },
+    {
+      "id": "2565",
+      "name": "SIU Edwardsville",
+      "nickname": "Cougars",
+      "primary": "#eb1c23",
+      "secondary": "#080808",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2565.png"
+    },
+    {
+      "id": "2567",
+      "name": "SMU",
+      "nickname": "Mustangs",
+      "primary": "#a80000",
+      "secondary": "#0033a1",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2567.png"
+    },
+    {
+      "id": "16",
+      "name": "Sacramento State",
+      "nickname": "Hornets",
+      "primary": "#00573C",
+      "secondary": "#cdb97d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/16.png"
+    },
+    {
+      "id": "2529",
+      "name": "Sacred Heart",
+      "nickname": "Pioneers",
+      "primary": "#a40012",
+      "secondary": "#c29472",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2529.png"
+    },
+    {
+      "id": "2603",
+      "name": "Saint Joseph's",
+      "nickname": "Hawks",
+      "primary": "#9e1b32",
+      "secondary": "#6c6f70",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2603.png"
+    },
+    {
+      "id": "139",
+      "name": "Saint Louis",
+      "nickname": "Billikens",
+      "primary": "#00539C",
+      "secondary": "#ebebeb",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/139.png"
+    },
+    {
+      "id": "2608",
+      "name": "Saint Mary's",
+      "nickname": "Gaels",
+      "primary": "#d80024",
+      "secondary": "#003057",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2608.png"
+    },
+    {
+      "id": "2612",
+      "name": "Saint Peter's",
+      "nickname": "Peacocks",
+      "primary": "#004CC2",
+      "secondary": "#004CC2",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2612.png"
+    },
+    {
+      "id": "2534",
+      "name": "Sam Houston",
+      "nickname": "Bearkats",
+      "primary": "#f56423",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2534.png"
+    },
+    {
+      "id": "2535",
+      "name": "Samford",
+      "nickname": "Bulldogs",
+      "primary": "#005485",
+      "secondary": "#bc0023",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2535.png"
+    },
+    {
+      "id": "301",
+      "name": "San Diego",
+      "nickname": "Toreros",
+      "primary": "#2f99d4",
+      "secondary": "#2f99d4",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/301.png"
+    },
+    {
+      "id": "21",
+      "name": "San Diego State",
+      "nickname": "Aztecs",
+      "primary": "#a6192e",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/21.png"
+    },
+    {
+      "id": "2539",
+      "name": "San Francisco",
+      "nickname": "Dons",
+      "primary": "#005a36",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2539.png"
+    },
+    {
+      "id": "23",
+      "name": "San José State",
+      "nickname": "Spartans",
+      "primary": "#0038a8",
+      "secondary": "#ffb81a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/23.png"
+    },
+    {
+      "id": "2541",
+      "name": "Santa Clara",
+      "nickname": "Broncos",
+      "primary": "#690b0b",
+      "secondary": "#101010",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2541.png"
+    },
+    {
+      "id": "2547",
+      "name": "Seattle U",
+      "nickname": "Redhawks",
+      "primary": "#BF2E1A",
+      "secondary": "#c2c3c0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2547.png"
+    },
+    {
+      "id": "2550",
+      "name": "Seton Hall",
+      "nickname": "Pirates",
+      "primary": "#0857B1",
+      "secondary": "#8a8d8f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2550.png"
+    },
+    {
+      "id": "2561",
+      "name": "Siena",
+      "nickname": "Saints",
+      "primary": "#037961",
+      "secondary": "#eea60f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2561.png"
+    },
+    {
+      "id": "6",
+      "name": "South Alabama",
+      "nickname": "Jaguars",
+      "primary": "#00205b",
+      "secondary": "#bf0d3e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/6.png"
+    },
+    {
+      "id": "2579",
+      "name": "South Carolina",
+      "nickname": "Gamecocks",
+      "primary": "#73000a",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2579.png"
+    },
+    {
+      "id": "2569",
+      "name": "South Carolina State",
+      "nickname": "Bulldogs",
+      "primary": "#7d1315",
+      "secondary": "#104897",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2569.png"
+    },
+    {
+      "id": "2908",
+      "name": "South Carolina Upstate",
+      "nickname": "Spartans",
+      "primary": "#008545",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2908.png"
+    },
+    {
+      "id": "233",
+      "name": "South Dakota",
+      "nickname": "Coyotes",
+      "primary": "#CD1241",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/233.png"
+    },
+    {
+      "id": "2571",
+      "name": "South Dakota State",
+      "nickname": "Jackrabbits",
+      "primary": "#0033a0",
+      "secondary": "#ffd100",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2571.png"
+    },
+    {
+      "id": "58",
+      "name": "South Florida",
+      "nickname": "Bulls",
+      "primary": "#006747",
+      "secondary": "#cfc493",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/58.png"
+    },
+    {
+      "id": "2546",
+      "name": "Southeast Missouri State",
+      "nickname": "Redhawks",
+      "primary": "#c8102e",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2546.png"
+    },
+    {
+      "id": "2582",
+      "name": "Southern",
+      "nickname": "Jaguars",
+      "primary": "#004B97",
+      "secondary": "#ffc82d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2582.png"
+    },
+    {
+      "id": "79",
+      "name": "Southern Illinois",
+      "nickname": "Salukis",
+      "primary": "#85283D",
+      "secondary": "#c2c3c0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/79.png"
+    },
+    {
+      "id": "2572",
+      "name": "Southern Miss",
+      "nickname": "Golden Eagles",
+      "primary": "#ffc72c",
+      "secondary": "#231f20",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2572.png"
+    },
+    {
+      "id": "253",
+      "name": "Southern Utah",
+      "nickname": "Thunderbirds",
+      "primary": "#c72026",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/253.png"
+    },
+    {
+      "id": "179",
+      "name": "St. Bonaventure",
+      "nickname": "Bonnies",
+      "primary": "#70261D",
+      "secondary": "#70261D",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/179.png"
+    },
+    {
+      "id": "2599",
+      "name": "St. John's",
+      "nickname": "Red Storm",
+      "primary": "#d10000",
+      "secondary": "#101010",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2599.png"
+    },
+    {
+      "id": "2900",
+      "name": "St. Thomas",
+      "nickname": "Tommies",
+      "primary": "#000000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2900.png"
+    },
+    {
+      "id": "24",
+      "name": "Stanford",
+      "nickname": "Cardinal",
+      "primary": "#8c1515",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/24.png"
+    },
+    {
+      "id": "2617",
+      "name": "Stephen F. Austin",
+      "nickname": "Lumberjacks",
+      "primary": "#393996",
+      "secondary": "#bec0c2",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2617.png"
+    },
+    {
+      "id": "56",
+      "name": "Stetson",
+      "nickname": "Hatters",
+      "primary": "#0a5640",
+      "secondary": "#56854e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/56.png"
+    },
+    {
+      "id": "284",
+      "name": "Stonehill",
+      "nickname": "Skyhawks",
+      "primary": "#000000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/284.png"
+    },
+    {
+      "id": "2619",
+      "name": "Stony Brook",
+      "nickname": "Seawolves",
+      "primary": "#990000",
+      "secondary": "#990000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2619.png"
+    },
+    {
+      "id": "183",
+      "name": "Syracuse",
+      "nickname": "Orange",
+      "primary": "#000e54",
+      "secondary": "#ff431b",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/183.png"
+    },
+    {
+      "id": "2628",
+      "name": "TCU",
+      "nickname": "Horned Frogs",
+      "primary": "#4d1979",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2628.png"
+    },
+    {
+      "id": "2627",
+      "name": "Tarleton State",
+      "nickname": "Texans",
+      "primary": "#000000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2627.png"
+    },
+    {
+      "id": "218",
+      "name": "Temple",
+      "nickname": "Owls",
+      "primary": "#a41e35",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/218.png"
+    },
+    {
+      "id": "2633",
+      "name": "Tennessee",
+      "nickname": "Volunteers",
+      "primary": "#ff8200",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2633.png"
+    },
+    {
+      "id": "2634",
+      "name": "Tennessee State",
+      "nickname": "Tigers",
+      "primary": "#171796",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2634.png"
+    },
+    {
+      "id": "2635",
+      "name": "Tennessee Tech",
+      "nickname": "Golden Eagles",
+      "primary": "#5A4099",
+      "secondary": "#ffde00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2635.png"
+    },
+    {
+      "id": "251",
+      "name": "Texas",
+      "nickname": "Longhorns",
+      "primary": "#af5c37",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/251.png"
+    },
+    {
+      "id": "245",
+      "name": "Texas A&M",
+      "nickname": "Aggies",
+      "primary": "#500000",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/245.png"
+    },
+    {
+      "id": "357",
+      "name": "Texas A&M-Corpus Christi",
+      "nickname": "Islanders",
+      "primary": "#0067c5",
+      "secondary": "#007f3e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/357.png"
+    },
+    {
+      "id": "2640",
+      "name": "Texas Southern",
+      "nickname": "Tigers",
+      "primary": "#860038",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2640.png"
+    },
+    {
+      "id": "326",
+      "name": "Texas State",
+      "nickname": "Bobcats",
+      "primary": "#501214",
+      "secondary": "#6a5638",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/326.png"
+    },
+    {
+      "id": "2641",
+      "name": "Texas Tech",
+      "nickname": "Red Raiders",
+      "primary": "#da291c",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2641.png"
+    },
+    {
+      "id": "2643",
+      "name": "The Citadel",
+      "nickname": "Bulldogs",
+      "primary": "#7badd3",
+      "secondary": "#002856",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2643.png"
+    },
+    {
+      "id": "2649",
+      "name": "Toledo",
+      "nickname": "Rockets",
+      "primary": "#0b2240",
+      "secondary": "#ffcd00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2649.png"
+    },
+    {
+      "id": "119",
+      "name": "Towson",
+      "nickname": "Tigers",
+      "primary": "#FFC229",
+      "secondary": "#FFC229",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/119.png"
+    },
+    {
+      "id": "2653",
+      "name": "Troy",
+      "nickname": "Trojans",
+      "primary": "#862633",
+      "secondary": "#b1b1b1",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2653.png"
+    },
+    {
+      "id": "2655",
+      "name": "Tulane",
+      "nickname": "Green Wave",
+      "primary": "#006747",
+      "secondary": "#418fde",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2655.png"
+    },
+    {
+      "id": "202",
+      "name": "Tulsa",
+      "nickname": "Golden Hurricane",
+      "primary": "#003595",
+      "secondary": "#d0b787",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/202.png"
+    },
+    {
+      "id": "5",
+      "name": "UAB",
+      "nickname": "Blazers",
+      "primary": "#1a5632",
+      "secondary": "#fdb913",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/5.png"
+    },
+    {
+      "id": "399",
+      "name": "UAlbany",
+      "nickname": "Great Danes",
+      "primary": "#3D2777",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/399.png"
+    },
+    {
+      "id": "302",
+      "name": "UC Davis",
+      "nickname": "Aggies",
+      "primary": "#002855",
+      "secondary": "#c3c4c6",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/302.png"
+    },
+    {
+      "id": "300",
+      "name": "UC Irvine",
+      "nickname": "Anteaters",
+      "primary": "#002B5C",
+      "secondary": "#fec52e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/300.png"
+    },
+    {
+      "id": "27",
+      "name": "UC Riverside",
+      "nickname": "Highlanders",
+      "primary": "#14234F",
+      "secondary": "#14234F",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/27.png"
+    },
+    {
+      "id": "28",
+      "name": "UC San Diego",
+      "nickname": "Tritons",
+      "primary": "#000000",
+      "secondary": "#ffcd00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/28.png"
+    },
+    {
+      "id": "2540",
+      "name": "UC Santa Barbara",
+      "nickname": "Gauchos",
+      "primary": "#1e1840",
+      "secondary": "#febc11",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2540.png"
+    },
+    {
+      "id": "2116",
+      "name": "UCF",
+      "nickname": "Knights",
+      "primary": "#000000",
+      "secondary": "#b4a169",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2116.png"
+    },
+    {
+      "id": "26",
+      "name": "UCLA",
+      "nickname": "Bruins",
+      "primary": "#2774ae",
+      "secondary": "#f2a900",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/26.png"
+    },
+    {
+      "id": "41",
+      "name": "UConn",
+      "nickname": "Huskies",
+      "primary": "#0c2340",
+      "secondary": "#a2aaad",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/41.png"
+    },
+    {
+      "id": "82",
+      "name": "UIC",
+      "nickname": "Flames",
+      "primary": "#001e62",
+      "secondary": "#d50032",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/82.png"
+    },
+    {
+      "id": "2433",
+      "name": "UL Monroe",
+      "nickname": "Warhawks",
+      "primary": "#840029",
+      "secondary": "#fdb913",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2433.png"
+    },
+    {
+      "id": "2378",
+      "name": "UMBC",
+      "nickname": "Retrievers",
+      "primary": "#000000",
+      "secondary": "#ad860a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2378.png"
+    },
+    {
+      "id": "2349",
+      "name": "UMass Lowell",
+      "nickname": "River Hawks",
+      "primary": "#00529C",
+      "secondary": "#cf1f2f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2349.png"
+    },
+    {
+      "id": "2427",
+      "name": "UNC Asheville",
+      "nickname": "Bulldogs",
+      "primary": "#003da5",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2427.png"
+    },
+    {
+      "id": "2430",
+      "name": "UNC Greensboro",
+      "nickname": "Spartans",
+      "primary": "#003559",
+      "secondary": "#ffd90a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2430.png"
+    },
+    {
+      "id": "350",
+      "name": "UNC Wilmington",
+      "nickname": "Seahawks",
+      "primary": "#00665e",
+      "secondary": "#ffda00",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/350.png"
+    },
+    {
+      "id": "2439",
+      "name": "UNLV",
+      "nickname": "Rebels",
+      "primary": "#cf0a2c",
+      "secondary": "#cac8c8",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2439.png"
+    },
+    {
+      "id": "30",
+      "name": "USC",
+      "nickname": "Trojans",
+      "primary": "#9d2235",
+      "secondary": "#ffc72c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/30.png"
+    },
+    {
+      "id": "250",
+      "name": "UT Arlington",
+      "nickname": "Mavericks",
+      "primary": "#004b7c",
+      "secondary": "#f58024",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/250.png"
+    },
+    {
+      "id": "2630",
+      "name": "UT Martin",
+      "nickname": "Skyhawks",
+      "primary": "#FF6700",
+      "secondary": "#102a5c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2630.png"
+    },
+    {
+      "id": "292",
+      "name": "UT Rio Grande Valley",
+      "nickname": "Vaqueros",
+      "primary": "#dc6000",
+      "secondary": "#e1732d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/292.png"
+    },
+    {
+      "id": "2638",
+      "name": "UTEP",
+      "nickname": "Miners",
+      "primary": "#ff8200",
+      "secondary": "#041e42",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2638.png"
+    },
+    {
+      "id": "2636",
+      "name": "UTSA",
+      "nickname": "Roadrunners",
+      "primary": "#0c2340",
+      "secondary": "#f15a22",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2636.png"
+    },
+    {
+      "id": "254",
+      "name": "Utah",
+      "nickname": "Utes",
+      "primary": "#be0000",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/254.png"
+    },
+    {
+      "id": "328",
+      "name": "Utah State",
+      "nickname": "Aggies",
+      "primary": "#0f2439",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/328.png"
+    },
+    {
+      "id": "3101",
+      "name": "Utah Tech",
+      "nickname": "Trailblazers",
+      "primary": "#000000",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/3101.png"
+    },
+    {
+      "id": "3084",
+      "name": "Utah Valley",
+      "nickname": "Wolverines",
+      "primary": "#004812",
+      "secondary": "#e1c736",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/3084.png"
+    },
+    {
+      "id": "2670",
+      "name": "VCU",
+      "nickname": "Rams",
+      "primary": "#ffaf00",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2670.png"
+    },
+    {
+      "id": "2678",
+      "name": "VMI",
+      "nickname": "Keydets",
+      "primary": "#ae122a",
+      "secondary": "#000000",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2678.png"
+    },
+    {
+      "id": "2674",
+      "name": "Valparaiso",
+      "nickname": "Beacons",
+      "primary": "#794500",
+      "secondary": "#794500",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2674.png"
+    },
+    {
+      "id": "238",
+      "name": "Vanderbilt",
+      "nickname": "Commodores",
+      "primary": "#000000",
+      "secondary": "#cfae70",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/238.png"
+    },
+    {
+      "id": "261",
+      "name": "Vermont",
+      "nickname": "Catamounts",
+      "primary": "#154734",
+      "secondary": "#ffc72c",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/261.png"
+    },
+    {
+      "id": "222",
+      "name": "Villanova",
+      "nickname": "Wildcats",
+      "primary": "#00205b",
+      "secondary": "#13b5ea",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/222.png"
+    },
+    {
+      "id": "258",
+      "name": "Virginia",
+      "nickname": "Cavaliers",
+      "primary": "#232d4b",
+      "secondary": "#f84c1e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/258.png"
+    },
+    {
+      "id": "259",
+      "name": "Virginia Tech",
+      "nickname": "Hokies",
+      "primary": "#6a2c3e",
+      "secondary": "#cf4520",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/259.png"
+    },
+    {
+      "id": "2681",
+      "name": "Wagner",
+      "nickname": "Seahawks",
+      "primary": "#00483A",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2681.png"
+    },
+    {
+      "id": "154",
+      "name": "Wake Forest",
+      "nickname": "Demon Deacons",
+      "primary": "#ceb888",
+      "secondary": "#2c2a29",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/154.png"
+    },
+    {
+      "id": "264",
+      "name": "Washington",
+      "nickname": "Huskies",
+      "primary": "#33006f",
+      "secondary": "#e8d3a2",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/264.png"
+    },
+    {
+      "id": "265",
+      "name": "Washington State",
+      "nickname": "Cougars",
+      "primary": "#a60f2d",
+      "secondary": "#4d4d4d",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/265.png"
+    },
+    {
+      "id": "2692",
+      "name": "Weber State",
+      "nickname": "Wildcats",
+      "primary": "#18005a",
+      "secondary": "#ebebeb",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2692.png"
+    },
+    {
+      "id": "2697",
+      "name": "West Florida",
+      "nickname": "Argonauts",
+      "primary": "#087dc2",
+      "secondary": "#03b186",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2697.png"
+    },
+    {
+      "id": "2698",
+      "name": "West Georgia",
+      "nickname": "Wolves",
+      "primary": "#0033a1",
+      "secondary": "#db1a21",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2698.png"
+    },
+    {
+      "id": "277",
+      "name": "West Virginia",
+      "nickname": "Mountaineers",
+      "primary": "#eaaa00",
+      "secondary": "#002855",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/277.png"
+    },
+    {
+      "id": "2717",
+      "name": "Western Carolina",
+      "nickname": "Catamounts",
+      "primary": "#492F91",
+      "secondary": "#bf9e70",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2717.png"
+    },
+    {
+      "id": "2710",
+      "name": "Western Illinois",
+      "nickname": "Leathernecks",
+      "primary": "#4e1e8a",
+      "secondary": "#ffc90a",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2710.png"
+    },
+    {
+      "id": "98",
+      "name": "Western Kentucky",
+      "nickname": "Hilltoppers",
+      "primary": "#e13a3e",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/98.png"
+    },
+    {
+      "id": "2711",
+      "name": "Western Michigan",
+      "nickname": "Broncos",
+      "primary": "#532e1f",
+      "secondary": "#f1c500",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2711.png"
+    },
+    {
+      "id": "2724",
+      "name": "Wichita State",
+      "nickname": "Shockers",
+      "primary": "#ffcd00",
+      "secondary": "#27251f",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2724.png"
+    },
+    {
+      "id": "2729",
+      "name": "William & Mary",
+      "nickname": "Tribe",
+      "primary": "#115740",
+      "secondary": "#f0b323",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2729.png"
+    },
+    {
+      "id": "2737",
+      "name": "Winthrop",
+      "nickname": "Eagles",
+      "primary": "#9e0b0e",
+      "secondary": "#fdb41e",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2737.png"
+    },
+    {
+      "id": "275",
+      "name": "Wisconsin",
+      "nickname": "Badgers",
+      "primary": "#a00000",
+      "secondary": "#ffffff",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/275.png"
+    },
+    {
+      "id": "2747",
+      "name": "Wofford",
+      "nickname": "Terriers",
+      "primary": "#533B22",
+      "secondary": "#f0f0f0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2747.png"
+    },
+    {
+      "id": "2750",
+      "name": "Wright State",
+      "nickname": "Raiders",
+      "primary": "#cba052",
+      "secondary": "#cba052",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2750.png"
+    },
+    {
+      "id": "2751",
+      "name": "Wyoming",
+      "nickname": "Cowboys",
+      "primary": "#492f24",
+      "secondary": "#ffc425",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2751.png"
+    },
+    {
+      "id": "2752",
+      "name": "Xavier",
+      "nickname": "Musketeers",
+      "primary": "#21304e",
+      "secondary": "#a5a7a8",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2752.png"
+    },
+    {
+      "id": "43",
+      "name": "Yale",
+      "nickname": "Bulldogs",
+      "primary": "#004a81",
+      "secondary": "#286dc0",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/43.png"
+    },
+    {
+      "id": "2754",
+      "name": "Youngstown State",
+      "nickname": "Penguins",
+      "primary": "#E51935",
+      "secondary": "#690717",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2754.png"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ database-backed version of the original NCAAPlatform schedule_builder notebook.
 import argparse
 import time
 import warnings
+import re
 from datetime import date, datetime, timedelta
 
 import requests
@@ -79,6 +80,9 @@ def parse_day_schedule(html: str, target: date) -> list[tuple]:
     for game in summaries.find_all("div", class_="game_summary"):
         if "gender-m" not in game.get("class", []):
             continue
+        notes = ' '.join(node.get_text(' ', strip=True) for node in game.select('.desc, .game_type, .notes'))
+        if re.search(r'\b(exhibition|exh\.?|scrimmage)\b', notes, re.I):
+            continue
         team_rows = game.select("table.teams > tbody > tr")
         team_rows = [row for row in team_rows if row.find("td", class_="right") is not None]
         if len(team_rows) < 2:
@@ -99,6 +103,11 @@ def parse_day_schedule(html: str, target: date) -> list[tuple]:
         if not away_team or not home_team:
             warnings.warn(f"Skipping incomplete schedule on {target}: {away_team!r} vs {home_team!r}")
             continue
+        from utility.schedule_guards import normalize_fixture
+        corrected = normalize_fixture(target, away_team, home_team)
+        if corrected is None:
+            continue
+        away_team, home_team = corrected
         gameid = f"{target.isoformat()}-{away_team}-vs-{home_team}-m"
         season = get_season(target)
         rows.extend([
@@ -140,6 +149,9 @@ def main() -> None:
 
     connection = get_db_connection()
     try:
+        from utility.schedule_guards import install_schedule_guards
+        install_schedule_guards(connection)
+        connection.commit()
         with connection.cursor() as cursor:
             cursor.executemany("""
                 INSERT INTO schedule (

@@ -23,8 +23,8 @@ function GamesContainer({ games }) {
             <div className="mb-3 flex items-center justify-between gap-3 text-xs text-slate-400">
                 <span>{games.length} {games.length === 1 ? "game" : "games"} · Swipe or scroll to browse</span>
                 <div className="flex gap-2">
-                    <button type="button" onClick={() => move(-1)} aria-label="Previous games" aria-controls={trackId} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#141c2a] text-base text-white hover:border-[#e4ba73]/50">←</button>
-                    <button type="button" onClick={() => move(1)} aria-label="Next games" aria-controls={trackId} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#141c2a] text-base text-white hover:border-[#e4ba73]/50">→</button>
+                    <button type="button" onClick={() => move(-1)} aria-label="Previous games" aria-controls={trackId} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-surface text-base text-white hover:border-accent/50">←</button>
+                    <button type="button" onClick={() => move(1)} aria-label="Next games" aria-controls={trackId} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-surface text-base text-white hover:border-accent/50">→</button>
                 </div>
             </div>
             <div ref={track} id={trackId} tabIndex={0} role="region" aria-label="Game cards, scroll horizontally" className="game-carousel grid snap-x snap-proximity grid-flow-col auto-cols-[min(84vw,22rem)] gap-x-4 overflow-x-auto overscroll-x-contain pb-4">

@@ -2,6 +2,46 @@
 
 React, Tailwind, and Flask on top of the existing Postgres data model. The API reads Neon on each request; the scraper workflows write canonical tables and rebuild derived tables.
 
+### Model evaluation and favorite-team themes
+
+While the API is running, a low-priority pregame worker starts after 45 seconds
+and checks the next two days plus today every five minutes. It archives up to
+25 missing forecasts per batch, one at a time, in a separate process with one
+numerical compute thread, a four-minute process limit, short database timeouts,
+and a Postgres advisory lock shared across API instances. Existing archived
+forecasts are immutable and skipped. No HTTP requests or open browser are needed.
+Set `PREGAME_ARCHIVING_ENABLED=0` to disable it. For a manual batch, run
+`venv/bin/python -u -m utility.pregame_worker`.
+
+Known ESPN tipoff times are strict capture deadlines. Without a published time,
+the worker uses midnight Arizona time at the beginning of game day, allowing
+tomorrow's games to be archived conservatively. Already-started games cannot be
+backfilled as verified pregame forecasts. The API must be running before these
+deadlines; downtime and games first discovered after their deadline leave gaps.
+Saved forecasts become part of evaluation once a final score is available.
+
+Open **Model evaluation** in the navigation for season/date-lock-aware accuracy,
+AP-upset precision/recall/F1, per-team MAE/RMSE/bias, seven-quantile pinball loss,
+interval coverage and interval scores. The custom SVG chart switches between
+cumulative and daily results. Only stored forecasts with final scores are scored;
+coverage counts expose missing predictions. Sports Reference finals supersede ESPN.
+Existing cache entries are explicitly retrospective, because their timestamps do
+not prove when the current contents were computed. **Verified pregame** uses the
+immutable `model_prediction_archive` installed by the API on startup. Opening a
+prediction before its known ESPN tipoff captures the first forecast for that
+date/matchup. Live forecasts never replace it. No fitting occurs on the evaluation
+endpoint. Quantile/interval losses and error metrics are lower-is-better; coverage
+should approach its stated nominal percentage. Undefined rates display as dashes.
+
+The Settings gear and navigation entry open `/settings`. Choosing a favorite team
+immediately updates the entire semantic palette, including surfaces, accents,
+controls and charts. The preference is local to the browser and survives reloads;
+Restore Courtside colors resets it. Brand colors are bundled from the
+[ESPN team directory](https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams?limit=500&groups=50)
+in `frontend/src/data/teamThemes.json`. Accents are adjusted for at least 4.5:1
+contrast on card surfaces; semantic outcome/warning colors retain their meaning.
+Classification definitions follow [standard precision and recall](https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall).
+
 ## Run locally
 
 1. Put `DATABASE_URL` in a local `.env` file. The daily scraper also needs `DAY_SCORES_URL` in its GitHub Actions secret; it is not needed to browse existing data.
@@ -242,17 +282,82 @@ Validate with `venv/bin/python -m unittest discover -s tests -p 'test_game_broad
 
 ### Same-day ESPN final scores
 
+Schedule integrity uses a persistent `schedule_exclusions` ledger with reasons,
+source URLs and timestamps. Games/Schedule, overview panels, watchlists,
+prediction routes and evaluation read the `display_games`, `display_schedule`
+and `display_broadcasts` views; raw source rows and archived forecasts remain.
+The API and importers install the additive guard schema automatically. Confirmed
+one-off source corrections live in `scraper/data/schedule_corrections.json`.
+Both November 2 fixtures Wayne State (MI)–Detroit Mercy (exhibition) and
+Paine–Jacksonville (superseded) are excluded; the independently identified
+Trinity College of Jacksonville replacement is a separate fixture.
+
+The ESPN importer respects explicit exhibition/cancellation/postponement flags.
+For an opponent change, it requires a unique slot, agreement between a freshly
+fetched Sports Reference daily schedule and ESPN, no existing canonical final,
+and no ambiguous doubleheader. Empty/clearly truncated pages and fetch failures
+cannot retire a stored slot. Absence from ESPN or a non-D-I opponent alone never
+removes a game. Re-importing stale rows cannot bypass the display-view guards.
+The recent-score poll also discovers unresolved fixtures with no ESPN row yet.
+Derived-data refresh and model-history loading exclude suppressed canonical games.
+
+Pregame early-season behavior: when either team has fewer than three stored D-I
+games in the requested season, use both teams' adjusted KenPom offense, defense,
+and tempo from the latest **earlier-date, same-season** snapshot. Expected
+efficiency is offense + opposing defense − the snapshot's national efficiency;
+tempo combines the teams' deviations from national tempo. Neutral games have
+zero home-court adjustment. This is our KenPom-based approximation, not official
+FanMatch, and its broad intervals use available historical scoring variation.
+If a valid pair is unavailable, an explicitly labeled prior-season estimate is
+tried before the division default. With sufficient current-season history, the
+usual trained/opponent-adjusted path applies. Prediction-cache versioning tracks
+this policy independently of trained feature versions; published pregame archive
+entries are never rewritten. Methods and snapshot dates remain in the payload.
+
+ESPN `state=pre` games may have 0–0 scores; only `state=in` with an active
+game status is live. Canceled/postponed games never become score fallbacks.
+ESPN's explicit `neutralSite` and venue are stored separately from home/away
+designation. The Sports Reference daily summary lists first/second teams without
+the `N` marker found on school schedule pages; designation is not venue evidence.
+Neutral venues remove home advantage in predictions and imported modeling history.
+
+Live forecasts use a Gamma–Poisson Bayesian scoring model, initialized from the
+pregame median and 10–90% spread. Observed points and elapsed minutes update the
+rate; the remaining-score negative-binomial distribution supplies final score
+ranges and deterministic win/upset/blowout probabilities. Ranges narrow toward
+the recorded score as time expires, and active overtime uses five-minute periods.
+This is an approximate count model, not a calibrated possession model: it does
+not yet capture shared pace, late fouling, or overtime before it begins. Invalid
+clocks leave the pregame forecast in place rather than treating live scores as
+finals. Live forecasts are never written into the pregame prediction cache.
+
+Distribution display convention: before tipoff, show the pregame distribution.
+During play, bands/odds update with the live forecast; the signed badge beside
+the live score is the current forecast **median minus the pregame median**, not
+points scored since the previous update. A dashed tick marks the original median.
+At final, show the original pregame bands with the actual final-score needle and
+a persistent **final score minus pregame median** badge. Final-game odds are
+labeled pregame odds. Score/status revisions bypass the previous forecast's
+browser cache so the transition to final does not retain a stale live projection.
+
 The ESPN importer stores confirmed final scores in `game_broadcasts`, using the
 additive `migrations/20261101_espn_final_scores.sql` migration. `--recent-scores`
 refreshes only yesterday and today in Arizona time, without scanning future dates.
-The API starts a background ESPN refresh on initialization and checks every five
+The API starts a background ESPN refresh on initialization and checks every two
 minutes while running. A Postgres transaction advisory lock prevents overlapping
-refreshes across workers, and `espn_poll_state` shares the five-minute cooldown
+refreshes across workers, and `espn_poll_state` shares the two-minute cooldown
 across restarts and instances. A restart checks immediately but skips a refresh
-if another process attempted one within five minutes. Runs have a four-minute
+if another process attempted one within two minutes. Runs have a 105-second
 timeout and log to the API console. Set `ESPN_POLLING_ENABLED=0` to disable it.
 The API host must stay running for polling to continue. The separate ESPN score
 GitHub workflow has been removed; the TV/streaming listings workflow remains.
+
+The global ESPN countdown in the header reads `/api/espn/status`. It uses the
+shared last-attempt time plus 120 seconds, accounts for server clock skew, and
+shows active, paused, unavailable and retry states. The API timer targets start-
+to-start cadence rather than adding another two minutes after each import.
+On successful completion, open panels invalidate their live-data caches and
+refresh in place. The status endpoint and browser never trigger a scrape.
 
 Home, Games & results, and Schedule use ESPN scores for matched scheduled games
 until the Sports Reference result arrives. Cards say **Final · ESPN** and **Box

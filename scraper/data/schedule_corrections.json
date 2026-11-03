@@ -1,0 +1,21 @@
+[
+  {
+    "date": "2026-11-02",
+    "away_team": "Wayne State (MI)",
+    "home_team": "Detroit Mercy",
+    "reason": "exhibition",
+    "source_url": "https://detroittitans.com/news/2026/11/1/mens-basketball-hosts-wayne-state-in-final-preseason-test.aspx",
+    "details": "Both schools identify this game as an exhibition, not a regular-season contest."
+  },
+  {
+    "date": "2026-11-02",
+    "away_team": "Paine",
+    "home_team": "Jacksonville",
+    "reason": "superseded",
+    "source_url": "https://judolphins.com/news/2026/10/27/mens-basketball-mens-basketball-announces-schedule-change-for-opening-night.aspx",
+    "details": "Jacksonville replaced Paine with Trinity College of Jacksonville.",
+    "replacement_away_team": "Trinity College of Jacksonville",
+    "replacement_home_team": "Jacksonville",
+    "replacement_away_aliases": ["Trinity (FL)"]
+  }
+]

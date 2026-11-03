@@ -17,6 +17,8 @@ import PlayerDetail from "./pages/PlayerDetail";
 import GameDetail from "./pages/GameDetail";
 import Conferences from "./pages/Conferences";
 import Matchup from "./pages/Matchup";
+import ModelEvaluation from "./pages/ModelEvaluation";
+import Settings from "./pages/Settings";
 import { TimepointProvider } from "./context/TimepointContext";
 
 function RoutePosition() {
@@ -47,7 +49,9 @@ function App() {
               <Route path="/bracketology" element={<Bracketology />} />
               <Route path="/schedule" element={<Schedule />} />
               <Route path="/watchlists" element={<Watchlists />} />
-              <Route path="*" element={<PageShell><PageHeading eyebrow="Page not found" title="Let’s get you back to the court." description="This page may have moved, or the address is incomplete." /><Link to="/today" className="inline-flex rounded-lg bg-[#e4ba73] px-5 py-3 text-sm font-semibold text-[#0c111b]">Explore today’s games →</Link></PageShell>} />
+              <Route path="/model-evaluation" element={<ModelEvaluation />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="*" element={<PageShell><PageHeading eyebrow="Page not found" title="Let’s get you back to the court." description="This page may have moved, or the address is incomplete." /><Link to="/today" className="inline-flex rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-on-accent">Explore today’s games →</Link></PageShell>} />
           </Routes></TimepointProvider>
       </BrowserRouter>
   );

@@ -1,5 +1,6 @@
 import subprocess
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 from utility import espn_poller
@@ -10,7 +11,8 @@ class EspnPollerTests(unittest.TestCase):
         connection = MagicMock()
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = responses
-        with patch.object(espn_poller, 'get_db_connection', return_value=connection), \
+        with patch.object(espn_poller, '_ensure_schema'), \
+                patch.object(espn_poller, 'get_db_connection', return_value=connection), \
                 patch.object(espn_poller.subprocess, 'run', side_effect=failure) as run:
             espn_poller.refresh_if_due()
         connection.close.assert_called_once()
@@ -21,19 +23,42 @@ class EspnPollerTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_recent_attempt_survives_process_restart(self):
-        _, run = self.refresh([(True,), (True,)])
+        _, run = self.refresh([(True,), (60,)])
         run.assert_not_called()
 
     def test_due_refresh_runs_recent_importer_with_timeout(self):
         _, run = self.refresh([(True,), None])
         self.assertIn('--recent-scores', run.call_args.args[0])
-        self.assertEqual(run.call_args.kwargs['timeout'], 240)
+        self.assertEqual(run.call_args.kwargs['timeout'], 105)
+        self.assertEqual(espn_poller.INTERVAL, 120)
 
     def test_failed_import_does_not_roll_back_cooldown(self):
         connection, run = self.refresh(
-            [(True,), (False,)], subprocess.TimeoutExpired('importer', 240))
+            [(True,), (0,)], subprocess.TimeoutExpired('importer', 105))
         run.assert_called_once()
         self.assertEqual(connection.__exit__.call_args.args, (None, None, None))
+
+    def test_status_uses_shared_schedule_and_reports_active_refresh(self):
+        connection = MagicMock()
+        last = datetime(2026, 11, 2, 19, 0, tzinfo=timezone.utc)
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [(False,), ('espn_poll_state',), (last, last, True)]
+        with patch.object(espn_poller, 'get_db_connection', return_value=connection):
+            status = espn_poller.polling_status()
+        self.assertTrue(status['updating'])
+        self.assertEqual(status['next_update_at'], '2026-11-02T19:02:00+00:00')
+        self.assertEqual(status['interval_seconds'], 120)
+        self.assertTrue(status['succeeded'])
+        connection.close.assert_called_once()
+
+    def test_status_before_first_run_has_no_invented_next_update(self):
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value.fetchone.side_effect = [(True,), (None,)]
+        with patch.object(espn_poller, 'get_db_connection', return_value=connection), \
+                patch.dict('os.environ', {'ESPN_POLLING_ENABLED': '0'}):
+            status = espn_poller.polling_status()
+        self.assertIsNone(status['next_update_at'])
+        self.assertFalse(status['enabled'])
 
 
 if __name__ == '__main__':

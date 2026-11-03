@@ -6,4 +6,6 @@ def get_db_connection():
     if not database_url:
         raise RuntimeError("DATABASE_URL environment variable is not set")
 
-    return psycopg2.connect(database_url)
+    # Never let a transient DNS/database outage leave the API process (and the
+    # browser) waiting forever during startup or a request.
+    return psycopg2.connect(database_url, connect_timeout=15)

@@ -14,10 +14,10 @@ export function TransitionMetrics({ data }) {
 
 export default function TransitionSummary({ team }) {
     const { data, loading, error } = useApi(`/teams/${encodeURIComponent(team)}/transition`);
-    return <section className="mt-8 rounded-xl border border-[#e4ba73]/20 bg-[#141c2a] p-5 sm:p-6">
+    return <section className="mt-8 rounded-xl border border-accent/20 bg-surface p-5 sm:p-6">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <div><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#e4ba73]">Preseason · Season transition</p><h2 className="mt-2 text-xl font-semibold text-white">Roster outlook</h2></div>
-            <Link to={`/teams/${encodeURIComponent(team)}/transition`} className="text-sm font-medium text-[#e4ba73] hover:text-[#f8d49a]">Full roster comparison →</Link>
+            <div><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-accent">Preseason · Season transition</p><h2 className="mt-2 text-xl font-semibold text-white">Roster outlook</h2></div>
+            <Link to={`/teams/${encodeURIComponent(team)}/transition`} className="text-sm font-medium text-accent hover:text-accent-hover">Full roster comparison →</Link>
         </div>
         {loading ? <p className="text-sm text-slate-400">Loading roster comparison…</p> : error ? <p role="alert" className="text-sm text-rose-300">{error}</p> : data && <>
             <TransitionMetrics data={data} />

@@ -6,60 +6,115 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
+from datetime import datetime, timezone, timedelta
 
 from utility.db import get_db_connection
 
 LOGGER = logging.getLogger(__name__)
-INTERVAL = 300
+INTERVAL = 120
+RUN_TIMEOUT = 105
+STARTUP_GRACE = 30
 LOCK_ID = 726430112
 _thread = None
 _stop = threading.Event()
+_schema_ready = False
+
+
+def _ensure_schema(connection):
+    global _schema_ready
+    if _schema_ready:
+        return
+    # Commit DDL before the refresh lock: an ALTER left open during the import
+    # would block the status endpoint from reading the countdown state.
+    with connection:
+        with connection.cursor() as cursor:
+            cursor.execute("""CREATE TABLE IF NOT EXISTS espn_poll_state (
+                id integer PRIMARY KEY CHECK (id = 1), last_attempt_at timestamptz NOT NULL
+            )""")
+            cursor.execute('ALTER TABLE espn_poll_state ADD COLUMN IF NOT EXISTS last_completed_at timestamptz')
+            cursor.execute('ALTER TABLE espn_poll_state ADD COLUMN IF NOT EXISTS succeeded boolean')
+    _schema_ready = True
 
 
 def refresh_if_due():
+    started = time.monotonic()
     # Transaction locks work with transaction-pooling database URLs too.
     connection = get_db_connection()
     try:
+        _ensure_schema(connection)
         with connection:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", (LOCK_ID,))
                 if not cursor.fetchone()[0]:
-                    return
-                cursor.execute("""CREATE TABLE IF NOT EXISTS espn_poll_state (
-                    id integer PRIMARY KEY CHECK (id = 1),
-                    last_attempt_at timestamptz NOT NULL
-                )""")
-                cursor.execute("""SELECT last_attempt_at > clock_timestamp() - interval '5 minutes'
-                    FROM espn_poll_state WHERE id = 1""")
+                    return 5
+                cursor.execute("""SELECT EXTRACT(EPOCH FROM last_attempt_at + %s * interval '1 second' - clock_timestamp())
+                    FROM espn_poll_state WHERE id = 1""", (INTERVAL,))
                 row = cursor.fetchone()
-                if row and row[0]:
-                    return
-                cursor.execute("""INSERT INTO espn_poll_state VALUES (1, clock_timestamp())
+                if row and row[0] is not None and float(row[0]) > 0:
+                    return float(row[0])
+                cursor.execute("""INSERT INTO espn_poll_state (id,last_attempt_at) VALUES (1, clock_timestamp())
                     ON CONFLICT (id) DO UPDATE SET last_attempt_at = EXCLUDED.last_attempt_at""")
                 LOGGER.warning("Starting ESPN score refresh")
+                succeeded = False
                 try:
                     subprocess.run(
                         [sys.executable, '-u', '-m', 'scraper.game_broadcasts_scraper', '--recent-scores'],
                         cwd=Path(__file__).resolve().parents[1],
-                        check=True, timeout=240,
+                        check=True, timeout=RUN_TIMEOUT,
                     )
                 except (subprocess.SubprocessError, OSError):
                     # Commit the attempt even on failure so other workers do not
                     # immediately hammer ESPN with retries.
                     LOGGER.exception("ESPN refresh failed; retrying on the next interval")
                 else:
+                    succeeded = True
                     LOGGER.warning("ESPN score refresh completed")
+                cursor.execute('UPDATE espn_poll_state SET last_completed_at=clock_timestamp(), succeeded=%s WHERE id=1', (succeeded,))
+        return max(0, INTERVAL - (time.monotonic() - started))
     finally:
         connection.close()
 
 
 def _run():
+    # Let Flask finish startup and serve the first page before the initial
+    # network/database refresh begins.  A refresh is still attempted promptly,
+    # but it must never be the reason the site appears to hang on first load.
+    _stop.wait(STARTUP_GRACE)
     while not _stop.is_set():
         try:
-            refresh_if_due()
+            delay = refresh_if_due()
         except Exception:
             LOGGER.exception("ESPN poller database check failed")
-        _stop.wait(INTERVAL)
+            delay = INTERVAL
+        _stop.wait(delay)
+
+
+def polling_status():
+    """Expose database-coordinated timing, never a browser-created schedule."""
+    connection = get_db_connection()
+    try:
+        with connection:
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT pg_try_advisory_xact_lock(%s)', (LOCK_ID,))
+                updating = not cursor.fetchone()[0]
+                cursor.execute("SELECT to_regclass('espn_poll_state')")
+                row = None
+                if cursor.fetchone()[0]:
+                    cursor.execute("""SELECT last_attempt_at,
+                        (to_jsonb(s)->>'last_completed_at')::timestamptz,
+                        (to_jsonb(s)->>'succeeded')::boolean FROM espn_poll_state s WHERE id=1""")
+                    row = cursor.fetchone()
+                now = datetime.now(timezone.utc)
+                enabled = os.getenv('ESPN_POLLING_ENABLED', '1').lower() not in {'0', 'false', 'no'}
+                return dict(enabled=enabled, updating=updating,
+                            interval_seconds=INTERVAL, server_time=now.isoformat(),
+                            last_attempt_at=row[0].isoformat() if row else None,
+                            last_completed_at=row[1].isoformat() if row and row[1] else None,
+                            succeeded=row[2] if row else None,
+                            next_update_at=(row[0] + timedelta(seconds=INTERVAL)).isoformat() if row and enabled else None)
+    finally:
+        connection.close()
 
 
 def start():

@@ -16,8 +16,8 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from utility.db import get_db_connection
-from utility.game_broadcasts import alias_index, names_match, name_key, safe_espn_url
-from utility.util import arizona_today
+from utility.game_broadcasts import alias_index, names_match, name_key, safe_espn_url, pair_matches
+from utility.util import arizona_today, ARIZONA_TIMEZONE
 
 SCOREBOARD_URL = 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard'
 # Explicit source aliases verified against stored schedule pairs. These do not
@@ -35,6 +35,7 @@ ESPN_TEAM_ALIASES = {
 SCORE_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261101_espn_final_scores.sql'
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261101_game_broadcasts.sql'
 LIVE_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261103_espn_live_scores.sql'
+VENUE_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261104_espn_venues.sql'
 
 
 def parse_events(payload, target):
@@ -82,12 +83,21 @@ def parse_events(payload, target):
                      and status.get('name', '').startswith('STATUS_FINAL')
                      and all(value is not None for value in scores.values())
                      and scores['away'] != scores['home'])
+            exhibition = (competition.get('exhibition') is True or
+                          str((event.get('season') or {}).get('type')) == '1' or
+                          (competition.get('type') or {}).get('abbreviation', '').upper() in {'EXH', 'EXHIBITION'})
+            excluded_reason = ('exhibition' if exhibition else
+                               'cancelled' if status_name == 'STATUS_CANCELED' else
+                               'postponed' if status_name == 'STATUS_POSTPONED' else None)
             events.append({'source_event_id': str(event['id']), 'game_date': target,
                            'away_names': candidates(teams['away']), 'home_names': candidates(teams['home']),
                            'scheduled_at': competition.get('date') or event.get('date'),
                            'broadcasts': list(broadcasts.values()), 'source_url': source,
                            'status_state': status_state, 'status_name': status_name,
                            'status_period': status_period, 'status_display_clock': status_display_clock,
+                           'neutral_site': competition.get('neutralSite'),
+                           'venue_name': (competition.get('venue') or {}).get('fullName'),
+                           'excluded_reason': excluded_reason,
                            'is_final': final, 'away_points': scores['away'],
                            'home_points': scores['home']})
     return events
@@ -122,6 +132,70 @@ def session():
     return client
 
 
+def reconcile_day(connection, target, events, games, aliases):
+    """Use explicit status flags or independent schedule corroboration to hide bad slots."""
+    from utility.schedule_guards import record_exclusion, upsert_fixture, corroborated_replacements
+    def source_day(event):
+        try:
+            scheduled = datetime.fromisoformat(event['scheduled_at'].replace('Z', '+00:00'))
+            return scheduled.astimezone(ARIZONA_TIMEZONE).date() if scheduled.tzinfo else None
+        except (ValueError, TypeError, AttributeError):
+            return None
+    eligible, excluded = [], []
+    for event in events:
+        game = match_event(event, games, aliases)
+        reason = event.get('excluded_reason')
+        if game and reason and source_day(event) == target:
+            completed = any(g.get('canonical_score') and pair_matches(g['away_team'], g['home_team'], game['away_team'], game['home_team'], aliases) for g in games)
+            if reason == 'exhibition' or not completed:
+                with connection.cursor() as cursor:
+                    record_exclusion(cursor, dict(game, date=target), reason, event.get('source_url') or SCOREBOARD_URL,
+                                     f'ESPN explicitly reports {reason}.')
+                excluded.append(game)
+        elif not reason:
+            eligible.append(event)
+    games = [g for g in games if not any(pair_matches(g['away_team'], g['home_team'], old['away_team'], old['home_team'], aliases) for old in excluded)]
+    connection.commit()
+    conflicts = []
+    for event in eligible:
+        if source_day(event) == target and not match_event(event, games, aliases) and any(
+                any(names_match(name, team, aliases) for name in event['away_names'] + event['home_names'])
+                for game in games for team in (game['away_team'], game['home_team'])):
+            conflicts.append(event)
+    if not conflicts:
+        return games, []
+    # At most one rate-limited Sports Reference request for a conflicted day.
+    # A failed/empty/partial page never removes existing games.
+    try:
+        from scraper.schedule_scraper import get_day_schedule
+        fresh_rows = get_day_schedule(target)
+    except (requests.RequestException, ValueError) as error:
+        print(f'Schedule reconciliation deferred for {target}: {type(error).__name__}', flush=True)
+        return games, []
+    fresh = [dict(season=row[0], gameid=row[1], date=row[2], away_team=row[3], home_team=row[4])
+             for row in fresh_rows if row[5] == 'away']
+    confirmed = [game for event in conflicts if (game := match_event(event, fresh, aliases)) is not None]
+    unique = {}
+    for game in games:
+        key = tuple(sorted((name_key(game['away_team']), name_key(game['home_team']))))
+        unique.setdefault(key, game)
+    changes = corroborated_replacements(list(unique.values()), fresh, confirmed, aliases,
+                                        completed=[g for g in games if g.get('canonical_score')])
+    added = []
+    source = f'https://www.sports-reference.com/cbb/boxscores/index.cgi?month={target.month}&day={target.day}&year={target.year}'
+    with connection.cursor() as cursor:
+        for old, new in changes:
+            proof = next(event for event in conflicts if match_event(event, [new], aliases))
+            record_exclusion(cursor, dict(old, date=target), 'superseded', source,
+                             'Updated Sports Reference schedule and ESPN confirm a different opponent for this unique slot.',
+                             {'replacement_gameid': new['gameid'], 'corroborated_by': 'ESPN',
+                              'espn_event_id': proof['source_event_id'], 'espn_source_url': proof.get('source_url')})
+            added.append(upsert_fixture(cursor, new))
+            games = [g for g in games if not pair_matches(g['away_team'], g['home_team'], old['away_team'], old['home_team'], aliases)]
+    connection.commit()
+    return games + added, added
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--start-date', type=date.fromisoformat)
@@ -137,9 +211,15 @@ def main():
         parser.error('--end-date must be on or after --start-date')
     load_dotenv()
     with get_db_connection() as connection:
+        if not args.dry_run:
+            from utility.schedule_guards import install_schedule_guards
+            install_schedule_guards(connection)
+            connection.commit()
+        game_table = 'display_games' if not args.dry_run else 'games'
+        schedule_table = 'display_schedule' if not args.dry_run else 'schedule'
         with connection.cursor(cursor_factory=RealDictCursor) as cursor:
-            cursor.execute('''SELECT DISTINCT season, date, away_team, home_team FROM games
-                UNION SELECT DISTINCT season,date,team,opponent FROM schedule WHERE location='away' ''')
+            cursor.execute(f'''SELECT DISTINCT season,date,away_team,home_team,TRUE AS canonical_score FROM {game_table}
+                UNION SELECT DISTINCT season,date,team,opponent,FALSE AS canonical_score FROM {schedule_table} WHERE location='away' ''')
             games = [dict(row) for row in cursor.fetchall() if (not start or row['date'] >= start)
                      and (not end or row['date'] <= end) and (not args.season or row['season'] == args.season)]
             cursor.execute("SELECT source_name,canonical_name FROM name_mappings WHERE mapping_type='team'")
@@ -152,29 +232,33 @@ def main():
                 cursor.execute(MIGRATION.read_text())
                 cursor.execute(SCORE_MIGRATION.read_text())
                 cursor.execute(LIVE_MIGRATION.read_text())
+                cursor.execute(VENUE_MIGRATION.read_text())
             connection.commit()
         candidate_keys = None
         if args.recent_scores and not args.dry_run:
             cutoff = datetime.now(timezone.utc)
             with connection.cursor(cursor_factory=RealDictCursor) as cursor:
-                cursor.execute("""SELECT game_date, away_team, home_team
+                cursor.execute("""SELECT *
                     FROM game_broadcasts
                     WHERE game_date BETWEEN %s AND %s
-                      AND COALESCE(is_final, FALSE) = FALSE
-                      AND scheduled_at IS NOT NULL AND scheduled_at <= %s""",
-                    (start, end, cutoff))
-                overdue = cursor.fetchall()
+                    """, (start, end))
+                listings = cursor.fetchall()
             candidate_keys = {
-                (row['game_date'], tuple(sorted((name_key(row['away_team']), name_key(row['home_team'])))))
-                for row in overdue
+                (g['date'], tuple(sorted((name_key(g['away_team']), name_key(g['home_team'])))))
+                for g in games
+                if not any(final.get('canonical_score') and final['date'] == g['date'] and
+                           pair_matches(g['away_team'],g['home_team'],final['away_team'],final['home_team'],aliases) for final in games)
+                and not any(row['game_date'] == g['date'] and pair_matches(g['away_team'],g['home_team'],row['away_team'],row['home_team'],aliases)
+                            and (row.get('is_final') or (row.get('scheduled_at') and row['scheduled_at'] > cutoff)) for row in listings)
             }
             if not candidate_keys:
                 print('No unresolved ESPN games have reached scheduled start; nothing to refresh.', flush=True)
                 return
-            games = [game for game in games if (game['date'], tuple(sorted((name_key(game['away_team']), name_key(game['home_team']))))) in candidate_keys]
         totals = {'dates': 0, 'source_events': 0, 'matched': 0, 'with_listings': 0, 'unmatched': 0}
         client = session()
         for target in sorted({game['date'] for game in games}):
+            if candidate_keys is not None and not any(key[0] == target for key in candidate_keys):
+                continue
             # ESPN's date partition is UTC-based. Late-evening Arizona games
             # can appear in the previous calendar feed even though the stored
             # schedule date belongs to the current day.
@@ -190,9 +274,15 @@ def main():
                     events_by_id[event['source_event_id']] = event
             events = list(events_by_id.values())
             day_games = [g for g in games if g['date'] == target]
+            if not args.dry_run:
+                day_games, added = reconcile_day(connection, target, events, day_games, aliases)
+                if candidate_keys is not None:
+                    candidate_keys.update((target, tuple(sorted((name_key(g['away_team']), name_key(g['home_team']))))) for g in added)
             rows = []
             unmatched = []
             for event in events:
+                if event.get('excluded_reason'):
+                    continue
                 game = match_event(event, day_games, aliases)
                 if not game:
                     unmatched.append(' / '.join(event['away_names'][:1]+event['home_names'][:1]))
@@ -204,11 +294,12 @@ def main():
                 rows.append(('espn', event['source_event_id'], game['season'], target, game['away_team'],
                     game['home_team'], event['scheduled_at'], Json(event['broadcasts']), event['source_url'],
                     *matched_scores(event, game, aliases), event['status_state'], event['status_name'],
-                    event['status_period'], event['status_display_clock']))
+                    event['status_period'], event['status_display_clock'],
+                    event['neutral_site'], event['venue_name']))
             if rows and not args.dry_run:
                 with connection.cursor() as cursor:
                     execute_values(cursor, '''INSERT INTO game_broadcasts
-                        (source,source_event_id,season,game_date,away_team,home_team,scheduled_at,broadcasts,source_url,is_final,away_points,home_points,status_state,status_name,status_period,status_display_clock)
+                        (source,source_event_id,season,game_date,away_team,home_team,scheduled_at,broadcasts,source_url,is_final,away_points,home_points,status_state,status_name,status_period,status_display_clock,neutral_site,venue_name)
                         VALUES %s
                         ON CONFLICT (source,source_event_id) DO UPDATE SET
                         season=EXCLUDED.season,game_date=EXCLUDED.game_date,away_team=EXCLUDED.away_team,
@@ -217,6 +308,8 @@ def main():
                         away_points=EXCLUDED.away_points,home_points=EXCLUDED.home_points,
                         status_state=EXCLUDED.status_state,status_name=EXCLUDED.status_name,
                         status_period=EXCLUDED.status_period,status_display_clock=EXCLUDED.status_display_clock,
+                        neutral_site=COALESCE(EXCLUDED.neutral_site,game_broadcasts.neutral_site),
+                        venue_name=COALESCE(EXCLUDED.venue_name,game_broadcasts.venue_name),
                         fetched_at=CURRENT_TIMESTAMP''', rows, page_size=500)
                 connection.commit()
             listed = sum(bool(row[7].adapted) for row in rows)

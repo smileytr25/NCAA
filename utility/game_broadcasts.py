@@ -1,7 +1,6 @@
 """Shared exact/alias matching for imported US game broadcast listings."""
 import re
 import unicodedata
-import math
 from urllib.parse import urlparse
 
 
@@ -37,28 +36,6 @@ def safe_espn_url(value):
     return value if parsed.scheme == 'https' and (parsed.hostname or '').lower() in {'www.espn.com', 'espn.com'} else None
 
 
-def projected_live_score(score, period, display_clock):
-    """Project a live score to a 40-minute final using elapsed game time."""
-    if score is None or period is None or not display_clock:
-        return score
-    try:
-        minutes, seconds = (int(part) for part in str(display_clock).split(':', 1))
-        remaining = minutes + seconds / 60
-        period = int(period)
-    except (TypeError, ValueError):
-        return score
-    if period == 1:
-        elapsed = 20 - remaining
-    elif period == 2:
-        elapsed = 40 - remaining
-    elif period > 2:
-        elapsed = 40 + max(0, period - 2) * 5 - remaining
-    else:
-        return score
-    fraction = min(1.0, max(0.25, elapsed / 40))
-    return int(round(float(score) / fraction))
-
-
 def attach_broadcasts(games, listings, mappings, score_cutoff=None):
     aliases = alias_index(mappings)
     for game in games:
@@ -76,17 +53,17 @@ def attach_broadcasts(games, listings, mappings, score_cutoff=None):
             game["espn_status_name"] = listing.get("status_name")
             game["espn_status_period"] = listing.get("status_period")
             game["espn_status_display_clock"] = listing.get("status_display_clock")
-            if listing.get('status_state') == 'in' and listing.get('away_points') is not None:
-                same = names_match(game['away_team'], listing['away_team'], aliases)
-                live_away = listing['away_points'] if same else listing['home_points']
-                live_home = listing['home_points'] if same else listing['away_points']
-                game['projected_away_points'] = projected_live_score(live_away, listing.get('status_period'), listing.get('status_display_clock'))
-                game['projected_home_points'] = projected_live_score(live_home, listing.get('status_period'), listing.get('status_display_clock'))
+            if listing.get('neutral_site') is not None:
+                game['neutral_site'] = listing['neutral_site']
+            game['venue_name'] = listing.get('venue_name')
         canonical = game.get('home_points') is not None and game.get('away_points') is not None
         if canonical:
             game.setdefault('score_source', 'sports_reference')
             game.setdefault('box_score_available', True)
-        if (not canonical and listing and listing.get('is_final') is not True
+        if (not canonical and listing and listing.get('status_state') == 'in'
+                and (listing.get('status_name') in {'STATUS_IN_PROGRESS', 'STATUS_HALFTIME', 'STATUS_END_PERIOD'}
+                     or (listing.get('status_name') == 'STATUS_DELAYED' and (listing.get('status_period') or 0) > 0))
+                and listing.get('is_final') is not True
                 and listing.get('away_points') is not None and listing.get('home_points') is not None
                 and score_cutoff and str(game['date'])[:10] <= str(score_cutoff)[:10]):
             same = names_match(game['away_team'], listing['away_team'], aliases)

@@ -126,6 +126,11 @@ def get_day_games_data(month: int, day: int, year: int, throttle: int = 15, thro
 
     for game in games:
         teams = game.find_all("tr", class_=["winner", "loser"])
+
+        from utility.schedule_guards import normalize_fixture
+        if (len(teams) >= 2 and teams[0].find('a') and teams[1].find('a')
+                and normalize_fixture(date, teams[0].find('a').text, teams[1].find('a').text) is None):
+            continue
         
         if teams[0].find_all("td")[-2].text == "": # If no score for the game yet, skip
             continue 

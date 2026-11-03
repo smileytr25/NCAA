@@ -208,8 +208,11 @@ def main():
     load_dotenv()
     connection = get_db_connection()
     try:
+        from utility.schedule_guards import install_schedule_guards
+        install_schedule_guards(connection)
+        connection.commit()
         with connection.cursor() as cursor:
-            cursor.execute(REFRESH_SQL)
+            cursor.execute(REFRESH_SQL.replace('FROM games', 'FROM display_games').replace('JOIN games', 'JOIN display_games'))
             cursor.execute("""
                 SELECT (SELECT COUNT(*) FROM schedule),
                        (SELECT COUNT(*) FROM players_box_w_conferences),

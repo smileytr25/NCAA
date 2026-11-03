@@ -24,7 +24,7 @@ export default function RosterDiff({ data }) {
     });
     for (const after of data.current_roster) if (!used.has(after.player_id)) pairs.push({ before: null, after });
     return <div className="overflow-hidden rounded-xl border border-white/10">
-        <div className="grid grid-cols-2 border-b border-white/10 bg-[#141c2a] text-xs font-medium text-slate-400"><div className="px-4 py-4">Previous · {data.previous_season}</div><div className="border-l border-white/10 px-4 py-4">Current · {data.season}</div></div>
+        <div className="grid grid-cols-2 border-b border-white/10 bg-surface text-xs font-medium text-slate-400"><div className="px-4 py-4">Previous · {data.previous_season}</div><div className="border-l border-white/10 px-4 py-4">Current · {data.season}</div></div>
         {pairs.map(({ before, after }, index) => <div key={before?.player_id || after?.player_id || `${before?.player}-${index}`} className="grid border-b border-white/5 last:border-0 md:grid-cols-2">
             <DiffPlayer player={before} side="previous" /><div className="md:border-l md:border-white/10"><DiffPlayer player={after} side="current" /></div>
         </div>)}

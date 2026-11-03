@@ -83,6 +83,9 @@ from modeling.adjusted_efficiency import AdjustedEfficiencyModel
 from modeling.data import load_history, load_net_rankings
 
 conn = get_db_connection()
+from utility.schedule_guards import install_schedule_guards
+install_schedule_guards(conn)
+conn.commit()
 
 print("Loading data...")
 
@@ -91,18 +94,23 @@ matchups_df = pd.read_sql("SELECT * FROM matchups_w_conferences", conn)
 conferences_df = pd.read_sql("""
     SELECT * FROM conferences
     WHERE season = COALESCE(
-        (SELECT season FROM games ORDER BY date DESC LIMIT 1),
+        (SELECT season FROM display_games ORDER BY date DESC LIMIT 1),
         (SELECT MAX(season) FROM conferences)
     )
 """, conn)
 ap_poll = pd.read_sql("SELECT * FROM current_ap", conn)
 logo_images_df = pd.read_sql("SELECT * FROM logo_images", conn)
-schedule_df = pd.read_sql("SELECT * FROM schedule", conn)
-games_df = pd.read_sql("SELECT * FROM games", conn)
+schedule_df = pd.read_sql("SELECT * FROM display_schedule", conn)
+games_df = pd.read_sql("SELECT * FROM display_games", conn)
 net_rankings_df = pd.read_sql("SELECT * FROM net_rankings", conn)
 kenpom_rankings_df = pd.read_sql("SELECT * FROM kenpom_rankings", conn)
 team_ratings_df = pd.read_sql("SELECT * FROM team_ratings", conn)
 conference_tournament_winners = pd.read_sql("SELECT * FROM conference_tournament_winners", conn)
+# pandas leaves the psycopg2 connection in the transaction that performed the
+# startup reads.  Commit here so the API does not retain AccessShareLocks while
+# the ESPN worker applies its additive migrations and refreshes the display
+# views in a separate process.
+conn.commit()
 
 print("Data loading complete...")
 
@@ -136,13 +144,15 @@ def _prediction_inputs(cutoff_text):
     with closing(get_db_connection()) as connection:
         history = load_history(connection, cutoff)
         net = load_net_rankings(connection, cutoff)
+        from modeling.data import load_pregame_kenpom
+        kenpom = load_pregame_kenpom(connection, cutoff)
     if history.empty:
-        return history, net, None
+        return history, net, None, kenpom
     try:
         model = AdjustedEfficiencyModel(history)
     except ValueError:
         model = None
-    return history, net, model
+    return history, net, model, kenpom
 
 
 def _default_game_prediction(game, location, target):
@@ -652,16 +662,16 @@ def _season_at_cutoff_sql():
 
 def _as_of_sql():
     value = _as_of_arg()
-    return f"DATE '{value.isoformat()}'" if value else "(SELECT MAX(date) FROM games)"
+    return f"DATE '{value.isoformat()}'" if value else "(SELECT MAX(date) FROM display_games)"
 
 
 @app.get("/api/timepoints")
 def timepoints():
     rows = _query("""
         WITH points AS (
-            SELECT date FROM games WHERE date IS NOT NULL
+            SELECT date FROM display_games WHERE date IS NOT NULL
             UNION
-            SELECT date FROM schedule WHERE date IS NOT NULL
+            SELECT date FROM display_schedule WHERE date IS NOT NULL
             UNION
             SELECT poll_date::date FROM ap_polls WHERE poll_date IS NOT NULL
             UNION
@@ -672,14 +682,14 @@ def timepoints():
         SELECT date FROM points WHERE date IS NOT NULL ORDER BY date DESC
     """)
     dates = [row["date"].isoformat() if hasattr(row["date"], "isoformat") else str(row["date"])[:10] for row in rows]
-    latest_result = _query("SELECT MAX(date) AS latest_result_date FROM games", one=True)
+    latest_result = _query("SELECT MAX(date) AS latest_result_date FROM display_games", one=True)
     latest_result_date = latest_result["latest_result_date"] if latest_result else None
     seasons = _query("""
         WITH scheduled AS (
-            SELECT season FROM schedule WHERE season IS NOT NULL GROUP BY season
+            SELECT season FROM display_schedule WHERE season IS NOT NULL GROUP BY season
         ), results AS (
             SELECT season, MAX(date) AS latest_result_date
-            FROM games GROUP BY season
+            FROM display_games GROUP BY season
         ), observations AS (
             SELECT season, poll_date::date AS observed_date FROM ap_polls
             UNION ALL
@@ -724,12 +734,12 @@ def overview():
     summary = _query(f"""
         WITH cutoff AS (
             SELECT MAX(date) AS date
-            FROM games
+            FROM display_games
             WHERE season = {_conference_season_sql()}
               AND (%s::date IS NULL OR date <= %s::date)
         )
         SELECT cutoff.date AS latest_game_date,
-               (SELECT COUNT(*) FROM games
+               (SELECT COUNT(*) FROM display_games
                 WHERE season = {_conference_season_sql()} AND date = cutoff.date) AS latest_game_count,
                (SELECT COUNT(DISTINCT team) FROM conferences
                 WHERE season = {_conference_season_sql()} AND conference <> 'Not D1') AS team_count,
@@ -743,7 +753,7 @@ def overview():
         FROM ap_polls a
         WHERE a.poll_id = (
             SELECT poll_id FROM ap_polls
-            WHERE poll_date::date <= COALESCE(%s::date, (SELECT MAX(date) FROM games))
+            WHERE poll_date::date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games))
             GROUP BY poll_id, poll_date
             ORDER BY poll_date::date DESC, poll_id DESC LIMIT 1
         )
@@ -756,7 +766,7 @@ def overview():
                    {_logo_sql('n.team')} AS logo_url
             FROM net_rankings n
             WHERE ranking_date = (SELECT MAX(ranking_date) FROM net_rankings
-                                  WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM games)))
+                                  WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games)))
             ORDER BY net_rank LIMIT 8
         """, (as_of,))
         top_25 = _canonicalize_rankings(top_25)
@@ -768,9 +778,9 @@ def overview():
                {_ap_poll_date_sql('g.date')} AS ap_poll_date,
                {_logo_sql('g.home_team')} AS home_logo,
                {_logo_sql('g.away_team')} AS away_logo
-        FROM games g
+        FROM display_games g
         WHERE g.season = {_conference_season_sql()}
-          AND g.date <= COALESCE(%s::date, (SELECT MAX(date) FROM games WHERE season = {_conference_season_sql()}))
+          AND g.date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games WHERE season = {_conference_season_sql()}))
         ORDER BY date DESC, gameid DESC LIMIT 6
     """, (as_of,))
     upcoming = _query(f"""
@@ -779,7 +789,7 @@ def overview():
                s.team_rank AS away_rank, s.opponent_rank AS home_rank,
                {_logo_sql('s.team')} AS away_logo,
                {_logo_sql('s.opponent')} AS home_logo
-        FROM schedule s
+        FROM display_schedule s
         WHERE s.season = {_conference_season_sql()}
           AND s.location = 'away'
           AND s.date > COALESCE(%s::date, CURRENT_DATE)
@@ -790,7 +800,7 @@ def overview():
     pending = _query(f"""SELECT s.gameid,s.date,s.season,s.team AS away_team,s.opponent AS home_team,
             s.team_rank AS away_rank,s.opponent_rank AS home_rank,
             {_logo_sql('s.team')} AS away_logo,{_logo_sql('s.opponent')} AS home_logo
-        FROM schedule s WHERE s.season=%s AND s.location='away' AND s.date BETWEEN %s AND %s
+        FROM display_schedule s WHERE s.season=%s AND s.location='away' AND s.date BETWEEN %s AND %s
         ORDER BY s.date DESC,s.gameid""", (get_season(score_cutoff), score_cutoff-timedelta(days=1), score_cutoff))
     kp = _watch_kenpom(score_cutoff)
     kenpom_ranks = {row["team"]: row["kenpom_rank"] for row in kp}
@@ -814,9 +824,9 @@ def overview():
 @app.get("/api/games/calendar")
 def games_calendar():
     calendar = _query("""
-        SELECT (SELECT MIN(date) FROM games) AS min_date,
-               GREATEST((SELECT MAX(date) FROM games), (SELECT MAX(date) FROM schedule)) AS max_date,
-               (SELECT MAX(date) FROM games) AS latest_result_date
+        SELECT (SELECT MIN(date) FROM display_games) AS min_date,
+               GREATEST((SELECT MAX(date) FROM display_games), (SELECT MAX(date) FROM display_schedule)) AS max_date,
+               (SELECT MAX(date) FROM display_games) AS latest_result_date
     """, one=True)
     for result in _espn_latest_results():
         observed = result["latest_result_date"]
@@ -839,7 +849,7 @@ def games_day():
                {_ap_rank_sql('g.home_team', 'g.date')} AS home_ap_rank,
                {_ap_rank_sql('g.away_team', 'g.date')} AS away_ap_rank,
                {_ap_poll_date_sql('g.date')} AS ap_poll_date
-        FROM games g WHERE g.date = %s ORDER BY gameid
+        FROM display_games g WHERE g.date = %s ORDER BY gameid
     """, (target,))
     players = _query(f"""
         SELECT pb.*,
@@ -852,9 +862,9 @@ def games_day():
                s.team_rank AS away_rank, s.opponent_rank AS home_rank,
                {_logo_sql('s.team')} AS away_logo,
                {_logo_sql('s.opponent')} AS home_logo
-        FROM schedule s WHERE s.date = %s AND s.location = 'away'
+        FROM display_schedule s WHERE s.date = %s AND s.location = 'away'
           AND NOT EXISTS (
-              SELECT 1 FROM games g
+              SELECT 1 FROM display_games g
               WHERE g.gameid = s.gameid
                  OR (g.date = s.date
                      AND ((
@@ -898,7 +908,7 @@ def game_detail(gameid):
                {_ap_rank_sql('g.home_team', 'g.date')} AS home_ap_rank,
                {_ap_rank_sql('g.away_team', 'g.date')} AS away_ap_rank,
                {_ap_poll_date_sql('g.date')} AS ap_poll_date
-        FROM games g WHERE g.gameid = %s ORDER BY date DESC LIMIT 1
+        FROM display_games g WHERE g.gameid = %s ORDER BY date DESC LIMIT 1
     """, (gameid,), one=True)
     if game is None:
         return jsonify({"error": "Game not found"}), 404
@@ -907,7 +917,7 @@ def game_detail(gameid):
                COUNT(g.gameid) FILTER (WHERE g.winner = sides.team) AS wins,
                COUNT(g.gameid) FILTER (WHERE g.winner <> sides.team) AS losses
         FROM (VALUES (%s::text), (%s::text)) AS sides(team)
-        LEFT JOIN games g ON g.season = %s AND g.date < %s
+        LEFT JOIN display_games g ON g.season = %s AND g.date < %s
           AND (g.home_team = sides.team OR g.away_team = sides.team)
         GROUP BY sides.team
     """, (game["away_team"], game["home_team"], game["season"], game["date"]))
@@ -940,26 +950,29 @@ def game_prediction(gameid):
     game = _query("""
         SELECT gameid, date, home_team, away_team, home_points, away_points,
                home_rank, away_rank
-        FROM games WHERE gameid = %s ORDER BY date DESC LIMIT 1
+        FROM display_games WHERE gameid = %s ORDER BY date DESC LIMIT 1
     """, (gameid,), one=True)
     if game is None:
         game = _query("""SELECT gameid, date, season, team AS away_team, opponent AS home_team,
                         team_rank AS away_rank, opponent_rank AS home_rank,
                         NULL::integer AS away_points, NULL::integer AS home_points
-                        FROM schedule WHERE gameid=%s AND location='away' ORDER BY date DESC LIMIT 1""",
+                        FROM display_schedule WHERE gameid=%s AND location='away' ORDER BY date DESC LIMIT 1""",
                       (gameid,), one=True)
         if game is None:
             return jsonify({"error": "Game not found"}), 404
-        _attach_watch_options([game])
+
+    _attach_watch_options([game])
 
     target = date.fromisoformat(str(game["date"])[:10])
-    history, net, adjusted_model = _prediction_inputs(target.isoformat())
+    history, net, adjusted_model, kenpom = _prediction_inputs(target.isoformat())
     with closing(get_db_connection()) as connection:
         location = game_location(connection, gameid, game["away_team"], "away")
+        if game.get('neutral_site') is True:
+            location = 'neutral'
         try:
             prediction = get_or_create_prediction(
                 game["away_team"], game["home_team"], target.isoformat(), location,
-                connection, history, net, adjusted_model,
+                connection, history, net, adjusted_model, kenpom_rankings=kenpom,
             )
         except (FileNotFoundError, ClientError, BotoCoreError, OSError):
             connection.rollback()
@@ -974,42 +987,113 @@ def game_prediction(gameid):
         metrics = get_or_create_metrics(
             game["away_team"], game["home_team"], target.isoformat(), connection,
             n_samples=PREDICTION_SAMPLES, sims=PREDICTION_SIMS,
+            prediction=prediction,
         )
         if metrics is None:
             metrics = matchup_distribution_metrics(prediction, n_samples=PREDICTION_SAMPLES, sims=PREDICTION_SIMS)
             store_metrics(
                 game["away_team"], game["home_team"], target.isoformat(), metrics, connection,
                 n_samples=PREDICTION_SAMPLES, sims=PREDICTION_SIMS,
+                prediction=prediction,
             )
+
+        if globals().get('MODEL_ARCHIVE_READY', False):
+            from utility.model_evaluation import archive_pregame
+            try:
+                archive_pregame(connection, game, prediction)
+            except psycopg2.Error:
+                connection.rollback()
+                app.logger.exception('Could not archive this pregame forecast')
 
     metrics = apply_ranking_perspective(metrics, game["away_team"], game["home_team"], game.get("away_rank"), game.get("home_rank"))
 
+    from modeling.live_projection import live_projection
+    forecast = live_projection(prediction, game, metrics)
+    if forecast:
+        metrics = apply_ranking_perspective(forecast['metrics'], game['away_team'], game['home_team'], game.get('away_rank'), game.get('home_rank'))
     played = game['away_points'] is not None and game['home_points'] is not None
     live = game.get('score_status') == 'in_progress'
-    actual_away = game.get('projected_away_points') if live else game.get('away_points')
-    actual_home = game.get('projected_home_points') if live else game.get('home_points')
-    actual_winner = (game["away_team"] if actual_away > actual_home else game["home_team"]) if actual_away is not None and actual_home is not None else None
+    actual_away = (forecast['away_points'] if forecast else None) if live else game.get('away_points')
+    actual_home = (forecast['home_points'] if forecast else None) if live else game.get('home_points')
+    actual_winner = (game["away_team"] if actual_away > actual_home else game["home_team"]) if actual_away is not None and actual_home is not None and actual_away != actual_home else None
     margin = abs(actual_away - actual_home) if actual_away is not None and actual_home is not None else None
     favorite = metrics["favorite"]
     underdog = metrics["underdog"]
     return jsonify(_normalize({
         "gameid": game["gameid"],
         "prediction": prediction,
+        "live_prediction": forecast['prediction'] if forecast else None,
+        "live_projection": {'method': 'gamma_poisson', 'elapsed_minutes': forecast['elapsed_minutes'],
+                            'remaining_minutes': forecast['remaining_minutes']} if forecast else None,
         "metrics": metrics,
         "actual": {
             "away_points": actual_away,
             "home_points": actual_home,
             "live_away_points": game.get('away_points') if live else None,
             "live_home_points": game.get('home_points') if live else None,
-            "projected": live,
+            "projected": bool(forecast),
             "winner": actual_winner,
             "margin": margin,
             "upset": actual_winner == underdog,
-            "blowout": played and margin >= float(metrics["blowout_probability"]["margin"]),
+            "blowout": played and margin is not None and margin >= float(metrics["blowout_probability"]["margin"]),
             "favorite": favorite,
             "underdog": underdog,
         },
     }))
+
+
+@app.get("/api/model/evaluation")
+def model_evaluation():
+    from utility.model_evaluation import evaluate
+    cutoff = min(_as_of_arg() or arizona_today(), arizona_today())
+    season = request.args.get('season') or get_season(cutoff)
+    try:
+        year = int(season[:4])
+        if season != f'{year}-{str(year + 1)[-2:]}':
+            raise ValueError
+    except (ValueError, TypeError):
+        return jsonify({'error': 'season must use YYYY-YY format'}), 400
+    cohort = request.args.get('cohort', 'all')
+    if cohort not in {'all', 'pregame'}:
+        return jsonify({'error': 'Unknown evaluation cohort'}), 400
+    start = date(year, 10, 1)
+    games = _query('''SELECT gameid,date,away_team,home_team,away_points,home_points,away_rank,home_rank
+        FROM display_games WHERE season=%s AND date<=%s''', (season, cutoff))
+    tables = _query("""SELECT to_regclass('game_broadcasts') AS broadcasts,
+        to_regclass('model_prediction_archive') AS archive,
+        to_regclass('game_point_predictions') AS predictions""", one=True)
+    if tables['broadcasts']:
+        games.extend(_query(f'''SELECT source_event_id AS gameid,game_date AS date,
+            away_team,home_team,away_points,home_points,'espn'::text AS score_source,
+            {_ap_rank_sql('b.away_team', 'b.game_date')} AS away_rank,
+            {_ap_rank_sql('b.home_team', 'b.game_date')} AS home_rank
+            FROM display_broadcasts b WHERE season=%s AND game_date<=%s
+            AND (to_jsonb(b)->>'is_final')::boolean IS TRUE''', (season, cutoff)))
+    forecasts = []
+    if tables['archive']:
+        forecasts.extend(_query('''SELECT game_date,prediction_json,TRUE AS verified_pregame
+            FROM model_prediction_archive WHERE game_date BETWEEN %s AND %s
+            AND captured_at < scheduled_at ORDER BY captured_at''', (start, cutoff)))
+    if tables['predictions'] and cohort == 'all':
+        forecasts.extend(_query('''SELECT gamedate AS game_date,prediction_json,FALSE AS verified_pregame
+            FROM game_point_predictions WHERE gamedate BETWEEN %s AND %s ORDER BY created_at DESC''', (start, cutoff)))
+    mappings = _query("SELECT source_name,canonical_name FROM name_mappings WHERE mapping_type='team'")
+    result = evaluate(games, forecasts, mappings, cohort)
+    result.update(season=season, through_date=cutoff.isoformat(), cohort=cohort,
+                  archive_available=bool(tables['archive']))
+    return jsonify(_normalize(result))
+
+
+@app.get('/api/espn/status')
+def espn_polling_status():
+    from utility.espn_poller import polling_status
+    try:
+        response = jsonify(polling_status())
+    except psycopg2.Error:
+        response = jsonify({'error': 'ESPN polling status unavailable'})
+        response.status_code = 503
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @app.get("/api/teams")
@@ -1072,7 +1156,7 @@ def team_advanced_analytics(team):
         SELECT pb.player, pb.team, COUNT(DISTINCT pb.gameid) AS gp,
                ARRAY_AGG(DISTINCT pb.gameid) AS game_ids, {sums},
                {_player_photo_sql('pb.player', 'pb.team')} AS photo_url
-        FROM players_box pb JOIN games g ON g.gameid = pb.gameid
+        FROM players_box pb JOIN display_games g ON g.gameid = pb.gameid
         CROSS JOIN (SELECT %s::text AS team) requested
         WHERE {_conference_team_match_sql('pb', 'requested.team')} AND g.season = %s
           AND g.date <= %s AND pb.player <> 'School Totals'
@@ -1108,7 +1192,7 @@ def team_season_transition(team):
     prior_stats = _query(f"""
         SELECT pb.player, pb.team, COUNT(DISTINCT pb.gameid) AS gp,
                MAX(pb.date) AS last_game_date, {sums}
-        FROM players_box pb JOIN games g ON g.gameid = pb.gameid
+        FROM players_box pb JOIN display_games g ON g.gameid = pb.gameid
         WHERE g.season = %s AND pb.date <= %s AND pb.player <> 'School Totals'
         GROUP BY pb.player, pb.team
     """, (prior, as_of))
@@ -1195,7 +1279,7 @@ def team_detail(team):
                {_ap_rank_sql('g.away_team', 'g.date')} AS away_rank,
                {_ap_poll_date_sql('g.date')} AS ap_poll_date,
                {_logo_sql('g.home_team')} AS home_logo, {_logo_sql('g.away_team')} AS away_logo
-        FROM games g CROSS JOIN (SELECT %s::text AS team) requested
+        FROM display_games g CROSS JOIN (SELECT %s::text AS team) requested
         WHERE ({_conference_team_match_sql('requested', 'g.home_team')}
             OR {_conference_team_match_sql('requested', 'g.away_team')})
           AND g.date <= {cutoff} AND g.season = {season_at_cutoff}
@@ -1204,7 +1288,7 @@ def team_detail(team):
     upcoming = _query(f"""
         SELECT s.date, s.gameid, s.team, s.opponent, s.location, s.team_rank, s.opponent_rank,
                {_logo_sql('s.opponent')} AS opponent_logo
-        FROM schedule s CROSS JOIN (SELECT %s::text AS team) requested
+        FROM display_schedule s CROSS JOIN (SELECT %s::text AS team) requested
         WHERE {_conference_team_match_sql('s', 'requested.team')} AND s.date > {cutoff}
           AND s.season = {season_at_cutoff}
         ORDER BY s.date LIMIT 8
@@ -1219,7 +1303,7 @@ def team_detail(team):
         FROM players_box pb CROSS JOIN (SELECT %s::text AS team) requested
         WHERE {_conference_team_match_sql('pb', 'requested.team')} AND pb.player <> 'School Totals'
           AND pb.date <= {cutoff}
-          AND pb.gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff})
+          AND pb.gameid IN (SELECT gameid FROM display_games WHERE season = {season_at_cutoff})
         GROUP BY pb.player, pb.team ORDER BY pts DESC NULLS LAST
     """, (team,))
     official_roster = _query(f"""
@@ -1254,12 +1338,12 @@ def players_directory():
                ROUND(AVG(pb.ast)::numeric, 1) AS ast,
                {_player_photo_sql('pb.player', 'pb.team')} AS photo_url
         FROM players_box pb
-        JOIN games g ON g.gameid = pb.gameid
+        JOIN display_games g ON g.gameid = pb.gameid
         LEFT JOIN {_conference_source_sql('c')}
               ON c.season = g.season AND c.source_team = REPLACE(pb.team, '–', '-')
         WHERE pb.player <> 'School Totals' AND (pb.player ILIKE %s OR pb.team ILIKE %s)
           AND c.conference IS NOT NULL AND c.conference <> 'Not D1'
-          AND pb.gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff} AND date <= {cutoff})
+          AND pb.gameid IN (SELECT gameid FROM display_games WHERE season = {season_at_cutoff} AND date <= {cutoff})
         GROUP BY pb.player, pb.team, c.conference
         ORDER BY gp DESC, pb.player LIMIT 80
     """, (f"%{query}%", f"%{query}%"))
@@ -1284,11 +1368,11 @@ def player_detail(player):
                ROUND(SUM(pb.fg3m)::numeric / NULLIF(SUM(pb.fg3a), 0), 3) AS fg3_pct,
                {_player_photo_sql('pb.player', 'pb.team')} AS photo_url
         FROM players_box pb
-        JOIN games g ON g.gameid = pb.gameid
+        JOIN display_games g ON g.gameid = pb.gameid
         LEFT JOIN {_conference_source_sql('c')}
               ON c.season = g.season AND c.source_team = REPLACE(pb.team, '–', '-')
         WHERE pb.player = %s AND (%s = '' OR pb.team = %s)
-          AND pb.gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff} AND date <= {cutoff})
+          AND pb.gameid IN (SELECT gameid FROM display_games WHERE season = {season_at_cutoff} AND date <= {cutoff})
         GROUP BY pb.player, pb.team, c.conference ORDER BY gp DESC LIMIT 1
     """, (player, team, team), one=True)
     if summary is None:
@@ -1308,11 +1392,11 @@ def player_detail(player):
         WITH averages AS (
             SELECT pb.player, pb.team, c.conference, {averages}
             FROM players_box pb
-            JOIN games g ON g.gameid = pb.gameid
+            JOIN display_games g ON g.gameid = pb.gameid
             JOIN {_conference_source_sql('c')}
               ON c.season = g.season AND c.source_team = REPLACE(pb.team, '–', '-')
             WHERE c.conference <> 'Not D1' AND pb.player <> 'School Totals'
-              AND pb.gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff} AND date <= {cutoff})
+              AND pb.gameid IN (SELECT gameid FROM display_games WHERE season = {season_at_cutoff} AND date <= {cutoff})
             GROUP BY pb.player, pb.team, c.conference HAVING COUNT(*) >= 3
         ), ranked AS (SELECT player, team, fg_pct, fg3_pct, {rank_columns} FROM averages)
         SELECT * FROM ranked WHERE player = %s AND team = %s
@@ -1322,7 +1406,7 @@ def player_detail(player):
     games = _query(f"""
         SELECT gameid, date, team, opponent, result, role, mp, pts, trb, ast, stl, blk, fgm, fga, fg3m, fg3a, ftm, fta
         FROM players_box WHERE player = %s AND team = %s
-          AND gameid IN (SELECT gameid FROM games WHERE season = {season_at_cutoff} AND date <= {cutoff})
+          AND gameid IN (SELECT gameid FROM display_games WHERE season = {season_at_cutoff} AND date <= {cutoff})
         ORDER BY date DESC LIMIT 20
     """, (summary["player"], summary["team"]))
     return jsonify({"player": summary, "ranks": ranks, "games": games})
@@ -1348,7 +1432,7 @@ def rankings():
             selected_poll = _query("""
                 SELECT poll_id, poll_date, season
                 FROM ap_polls
-                WHERE poll_date::date <= COALESCE(%s::date, (SELECT MAX(date) FROM games))
+                WHERE poll_date::date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games))
                 GROUP BY poll_id, poll_date, season ORDER BY poll_date::date DESC, poll_id DESC LIMIT 1
             """, (as_of,), one=True)
         if selected_poll is None:
@@ -1377,7 +1461,7 @@ def rankings():
                    {_logo_sql('k.team')} AS logo_url
             FROM kenpom_rankings k
             WHERE ranking_date = (SELECT MAX(ranking_date) FROM kenpom_rankings
-                                  WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM games)))
+                                  WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games)))
             ORDER BY kenpom_rank
         """, (as_of,))
     elif source == "net":
@@ -1388,7 +1472,7 @@ def rankings():
                    {_logo_sql('n.team')} AS logo_url
             FROM net_rankings n
             WHERE ranking_date = (SELECT MAX(ranking_date) FROM net_rankings
-                                  WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM games)))
+                                  WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games)))
             ORDER BY net_rank
         """, (as_of,))
         rows = _canonicalize_rankings(rows)
@@ -1418,7 +1502,7 @@ def leaders():
                    ROUND(AVG(pb.{stat})::numeric, 1) AS value,
                    {_player_photo_sql('pb.player', 'pb.team')} AS image_url
             FROM players_box pb
-            JOIN games g ON g.gameid = pb.gameid
+            JOIN display_games g ON g.gameid = pb.gameid
             LEFT JOIN {_conference_source_sql('c')}
               ON c.season = g.season AND c.source_team = REPLACE(pb.team, '–', '-')
             WHERE pb.player <> 'School Totals' AND (%s = '' OR c.conference = %s)
@@ -1483,6 +1567,9 @@ def watchlists():
                     COALESCE(jsonb_agg(jsonb_build_object('gameid', i.gameid, 'date', i.game_date,
                         'away_team', i.away_team, 'home_team', i.home_team)) FILTER (WHERE i.id IS NOT NULL), '[]'::jsonb) AS games
                     FROM watch_lists l LEFT JOIN watch_list_items i ON i.watch_list_id=l.id
+                    AND NOT EXISTS (SELECT 1 FROM schedule_exclusions x WHERE x.active
+                        AND x.game_date=i.game_date AND (x.gameid=i.gameid OR
+                        schedule_pair_key(x.away_team,x.home_team)=schedule_pair_key(i.away_team,i.home_team)))
                     GROUP BY l.id ORDER BY l.created_at, l.id""")
     return jsonify({"lists": rows})
 
@@ -1519,12 +1606,15 @@ def watchlist_detail(list_id):
                      {_ap_rank_sql('i.away_team', 'i.game_date')} AS away_rank,
                      {_ap_rank_sql('i.home_team', 'i.game_date')} AS home_rank
                      FROM watch_list_items i LEFT JOIN LATERAL (
-                         SELECT gameid, away_points, home_points FROM games
+                         SELECT gameid, away_points, home_points FROM display_games
                          WHERE date=i.game_date AND (gameid=i.gameid OR
                              ({_canonical_team_sql('away_team')}={_canonical_team_sql('i.away_team')}
                               AND {_canonical_team_sql('home_team')}={_canonical_team_sql('i.home_team')}))
                          ORDER BY (gameid=i.gameid) DESC LIMIT 1
                      ) g ON TRUE WHERE i.watch_list_id=%s
+                     AND NOT EXISTS (SELECT 1 FROM schedule_exclusions x WHERE x.active
+                        AND x.game_date=i.game_date AND (x.gameid=i.gameid OR
+                        schedule_pair_key(x.away_team,x.home_team)=schedule_pair_key(i.away_team,i.home_team)))
                      ORDER BY i.game_date, i.added_at, i.id""", (list_id,))
     _attach_watch_options(items)
     ranks_by_date = {}
@@ -1548,6 +1638,11 @@ def add_watchlist_item(list_id):
     required = ("season", "date", "gameid", "away_team", "home_team")
     if any(not str(payload.get(key, "")).strip() for key in required):
         return jsonify({"error": "season, date, gameid, away_team, and home_team are required"}), 400
+    excluded = _query('''SELECT 1 FROM schedule_exclusions WHERE active AND game_date::text=%s
+        AND (gameid=%s OR schedule_pair_key(away_team,home_team)=schedule_pair_key(%s,%s)) LIMIT 1''',
+        (str(payload['date'])[:10], str(payload['gameid']), str(payload['away_team']), str(payload['home_team'])), one=True)
+    if excluded:
+        return jsonify({'error': 'This game is no longer on the regular-season schedule'}), 409
     duplicate = _query("""SELECT id FROM watch_list_items WHERE watch_list_id=%s
                           AND game_date::text=%s AND (gameid=%s OR (away_team=%s AND home_team=%s)) LIMIT 1""",
                        (list_id, str(payload['date'])[:10], str(payload['gameid']).strip(),
@@ -1598,7 +1693,7 @@ def _attach_watch_options(games):
     listings, aliases = [], []
     if table and table["broadcasts"]:
         dates = sorted({str(game["date"])[:10] for game in games})
-        listings = _query("SELECT * FROM game_broadcasts WHERE game_date=ANY(%s::date[])", (dates,))
+        listings = _query("SELECT * FROM display_broadcasts WHERE game_date=ANY(%s::date[])", (dates,))
         if listings:
             aliases = _query("SELECT source_name,canonical_name FROM name_mappings WHERE mapping_type='team'")
     return attach_broadcasts(games, listings, aliases,
@@ -1610,7 +1705,7 @@ def _espn_latest_results():
     if not table or not table["broadcasts"]:
         return []
     # JSON lookup also works before the score columns have been migrated.
-    return _query("""SELECT season,MAX(game_date) AS latest_result_date FROM game_broadcasts b
+    return _query("""SELECT season,MAX(game_date) AS latest_result_date FROM display_broadcasts b
         WHERE (to_jsonb(b)->>'is_final')::boolean IS TRUE AND game_date<=%s GROUP BY season""",
         (arizona_today(),))
 
@@ -1776,13 +1871,26 @@ def matchup_predict():
 
 from utility.espn_poller import start as start_espn_poller
 
+try:
+    from utility.model_evaluation import install_archive
+    with closing(get_db_connection()) as archive_connection:
+        install_archive(archive_connection)
+    MODEL_ARCHIVE_READY = True
+except Exception:
+    MODEL_ARCHIVE_READY = False
+    app.logger.exception('Model evaluation archive is unavailable')
+
 start_espn_poller()
+if MODEL_ARCHIVE_READY:
+    from utility.pregame_worker import start as start_pregame_worker
+    start_pregame_worker()
 
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=int(os.getenv("PORT", 4000)),
         debug=os.getenv("FLASK_DEBUG", "0") == "1",
+        threaded=True,
     )
 
 

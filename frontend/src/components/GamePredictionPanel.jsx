@@ -17,6 +17,9 @@ export default function GamePredictionPanel({ game, className = "", enabled = tr
         observer.observe(container.current);
         return () => observer.disconnect();
     }, [enabled]);
-    const { data, loading, error } = useApi(active && enabled && game.gameid ? `/games/${encodeURIComponent(game.gameid)}/prediction` : null, {}, { refreshInterval: live && enabled ? 120000 : 0 });
+    // A score/status change must fetch a matching forecast, including the
+    // live-to-final transition, even while the prior response is cached.
+    const scoreRevision = [game.score_source, game.score_status, game.away_points, game.home_points, game.espn_status_period, game.espn_status_display_clock].join(":");
+    const { data, loading, error } = useApi(active && enabled && game.gameid ? `/games/${encodeURIComponent(game.gameid)}/prediction` : null, { score_revision: scoreRevision }, { refreshInterval: live && enabled ? 120000 : 0 });
     return <div ref={container} className={className}>{loading && <p role="status" className="mt-4 text-xs text-slate-500">Loading prediction…</p>}{error && <p className="mt-4 text-xs text-slate-500">{error}</p>}{data && <GamePredictionDistribution data={{ ...data, game }} compact={compact} />}</div>;
 }

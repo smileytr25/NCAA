@@ -10,4 +10,7 @@ test("live cards identify halves, halftime, and overtime with time remaining", (
     assert.equal(liveGameStatus({ ...game, espn_status_period: 3 }), "Overtime · 12:34 left");
     assert.equal(liveGameStatus({ ...game, espn_status_period: 4 }), "2OT · 12:34 left");
     assert.equal(liveGameStatus({ ...game, score_status: "final" }), null);
+    assert.equal(liveGameStatus({ espn_status_state: "pre", espn_status_name: "STATUS_SCHEDULED" }), null);
+    assert.equal(liveGameStatus({ espn_status_state: "in", espn_status_name: "STATUS_DELAYED" }), null);
+    assert.equal(liveGameStatus({ ...game, espn_status_name: "STATUS_DELAYED" }), "Delayed");
 });

@@ -94,6 +94,40 @@ class BroadcastTests(unittest.TestCase):
             self.assertIsNone(safe_espn_url(url))
         self.assertEqual(safe_espn_url('https://www.espn.com/game'), 'https://www.espn.com/game')
 
+    def test_scheduled_zero_scores_and_canceled_games_never_become_live(self):
+        for state, name in [('pre', 'STATUS_SCHEDULED'), ('pre', 'STATUS_POSTPONED'),
+                            ('post', 'STATUS_CANCELED'), ('in', 'STATUS_DELAYED')]:
+            game = dict(date='2026-11-02', away_team='Purdue', home_team='Gonzaga')
+            listing = dict(source='espn', game_date=game['date'], away_team='Purdue',
+                           home_team='Gonzaga', is_final=False, away_points=0, home_points=0,
+                           status_state=state, status_name=name, status_period=0, broadcasts=[])
+            attach_broadcasts([game], [listing], [], score_cutoff=game['date'])
+            self.assertNotIn('score_status', game)
+            self.assertNotIn('away_points', game)
+
+    def test_active_zero_zero_and_halftime_are_live(self):
+        for name in ['STATUS_IN_PROGRESS', 'STATUS_HALFTIME', 'STATUS_END_PERIOD']:
+            game = dict(date='2026-11-02', away_team='A', home_team='B')
+            listing = dict(source='espn', game_date=game['date'], away_team='B', home_team='A',
+                           is_final=False, away_points=0, home_points=0, broadcasts=[],
+                           status_state='in', status_name=name, status_period=1)
+            attach_broadcasts([game], [listing], [], score_cutoff=game['date'])
+            self.assertEqual(game['score_status'], 'in_progress')
+            self.assertFalse(game['box_score_available'])
+
+    def test_espn_neutral_site_survives_reversed_designation(self):
+        payload = self.event()
+        comp = payload['events'][0]['competitions'][0]
+        comp.update(neutralSite=True, venue={'fullName': 'Benchmark International Arena'})
+        event = parse_events(payload, date(2026, 11, 2))[0]
+        self.assertTrue(event['neutral_site'])
+        game = dict(date='2026-11-02', away_team='Florida', home_team='Miami')
+        listing = dict(event, source='espn', away_team='Miami', home_team='Florida')
+        attach_broadcasts([game], [listing], [])
+        self.assertTrue(game['neutral_site'])
+        self.assertEqual(game['venue_name'], 'Benchmark International Arena')
+        self.assertEqual(game['away_team'], 'Florida')
+
     def test_api_batches_dates_and_missing_migration_is_safe(self):
         tree = ast.parse(Path('api.py').read_text())
         nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_attach_watch_options']

@@ -1,9 +1,12 @@
 import json
+import hashlib
 import numpy as np
 import pandas as pd
 from scipy.interpolate import interp1d
 from modeling.model_prediction import predict_team_points, load_models, MODEL_DIR
 from modeling.adjusted_efficiency import AdjustedEfficiencyModel, MODEL_VERSION
+
+PREDICTION_CACHE_VERSION = 'pregame-v4-early-season'
 
 def build_pregame_features(history_df, team, opponent, game_date, location, net_rankings_df, adjusted_model=None):
     game_date = pd.to_datetime(game_date) # Ensure datetime type for game_date 
@@ -87,9 +90,36 @@ def get_team_pts_prediction(team, opponent, gamedate, location, history_df, net_
     opponent_prediction = predict_team_points(opponent_features, opponent, team)
     return team_prediction, opponent_prediction
 
-def get_or_create_prediction(team, opponent, gamedate, location, conn, history_df, net_rankings_df, adjusted_model=None):
+def get_or_create_prediction(team, opponent, gamedate, location, conn, history_df, net_rankings_df, adjusted_model=None, kenpom_rankings=None):
     gamedate = pd.to_datetime(gamedate).date()
     data_through = pd.to_datetime(history_df.date).max().date().isoformat() if not history_df.empty else None
+    from utility.util import get_season
+    from scraper.roster_scraper import team_resolver
+    from modeling.kenpom_prior import eligible_snapshot, estimate_kenpom
+    target_season = get_season(gamedate)
+    resolve = team_resolver(conn, target_season)
+    canonical_team, canonical_opponent = resolve(team), resolve(opponent)
+    history_df = history_df.copy()
+    if not history_df.empty:
+        history_df['team'] = history_df.team.map(resolve)
+        history_df['opponent'] = history_df.opponent.map(resolve)
+    current = history_df[history_df.season.eq(target_season) & (pd.to_datetime(history_df.date) < pd.Timestamp(gamedate))] if not history_df.empty else history_df
+    if {'team_is_d1', 'opponent_is_d1'}.issubset(current.columns):
+        current = current[current.team_is_d1 & current.opponent_is_d1]
+    if 'gameid' in current:
+        current = current.drop_duplicates(['gameid', 'team'])
+    counts = current.groupby('team').size().to_dict() if not current.empty else {}
+    sparse = min(counts.get(canonical_team, 0), counts.get(canonical_opponent, 0)) < 3
+    snapshot = pd.DataFrame()
+    if sparse:
+        if kenpom_rankings is None:
+            from modeling.data import load_pregame_kenpom
+            kenpom_rankings = load_pregame_kenpom(conn, gamedate)
+        snapshot = eligible_snapshot(kenpom_rankings, gamedate)
+        if not snapshot.empty:
+            snapshot['team'] = snapshot.team.map(resolve)
+    kenpom_date = pd.to_datetime(snapshot.ranking_date).max().date().isoformat() if not snapshot.empty else None
+    kenpom_signature = hashlib.sha256(json.dumps(snapshot.to_dict('records'), sort_keys=True, default=str).encode()).hexdigest() if not snapshot.empty else None
     with conn.cursor() as cursor:
         cursor.execute(
             "SELECT prediction_json FROM game_point_predictions "
@@ -101,25 +131,44 @@ def get_or_create_prediction(team, opponent, gamedate, location, conn, history_d
         
         if row:
             cached = json.loads(row[0]) if isinstance(row[0], str) else row[0]
-            if cached.get("model_version") == MODEL_VERSION and cached.get("data_through") == data_through:
+            if (cached.get("model_version") == MODEL_VERSION
+                    and cached.get('prediction_version') == PREDICTION_CACHE_VERSION
+                    and cached.get('input_history_through') == data_through
+                    and cached.get('input_kenpom_date') == kenpom_date
+                    and cached.get('input_kenpom_signature') == kenpom_signature):
                 return cached
         
         from botocore.exceptions import BotoCoreError, ClientError
-        from scraper.roster_scraper import team_resolver
-        resolve = team_resolver(conn, history_df.season.max())
-        canonical_team, canonical_opponent = resolve(team), resolve(opponent)
         net_rankings_df = net_rankings_df.copy()
         if "team" in net_rankings_df:
             net_rankings_df["team"] = net_rankings_df.team.map(resolve)
-        try:
-            team_prediction, opponent_prediction = get_team_pts_prediction(canonical_team, canonical_opponent, gamedate, location, history_df, net_rankings_df, adjusted_model)
-            result = {team: team_prediction, opponent: opponent_prediction, "method": "trained_model", "model_version": MODEL_VERSION,
-                      "data_through": data_through, "location": location}
-        except (FileNotFoundError, ClientError, BotoCoreError, OSError):
-            result = AdjustedEfficiencyModel(history_df).estimate(canonical_team, canonical_opponent, location)
-            for canonical, requested in ((canonical_team, team), (canonical_opponent, opponent)):
-                if canonical != requested:
-                    result[requested] = result.pop(canonical)
+        result = None
+        if sparse:
+            try:
+                result = estimate_kenpom(canonical_team, canonical_opponent, gamedate, location, snapshot, history_df)
+            except ValueError:
+                # If a current KenPom pair is unavailable, retain an explicitly
+                # labeled previous-season estimate instead of discarding all
+                # history as soon as the first new-season game is scraped.
+                past = history_df[history_df.season < target_season] if not history_df.empty else history_df
+                model = AdjustedEfficiencyModel(past)
+                result = model.estimate(canonical_team, canonical_opponent, location)
+                result.update(method='prior_season', source_season=model.season, season=target_season)
+        else:
+            try:
+                team_prediction, opponent_prediction = get_team_pts_prediction(canonical_team, canonical_opponent, gamedate, location, current, net_rankings_df, adjusted_model)
+                result = {canonical_team: team_prediction, canonical_opponent: opponent_prediction, "method": "trained_model",
+                          "data_through": data_through, "location": location}
+            except (FileNotFoundError, ClientError, BotoCoreError, OSError):
+                model = adjusted_model if adjusted_model is not None and adjusted_model.season == target_season else AdjustedEfficiencyModel(current)
+                result = model.estimate(canonical_team, canonical_opponent, location)
+        for canonical, requested in ((canonical_team, team), (canonical_opponent, opponent)):
+            if canonical != requested:
+                result[requested] = result.pop(canonical)
+        result.update(model_version=MODEL_VERSION, prediction_version=PREDICTION_CACHE_VERSION,
+                      input_history_through=data_through, input_kenpom_date=kenpom_date,
+                      input_kenpom_signature=kenpom_signature,
+                      current_season_games={team: counts.get(canonical_team, 0), opponent: counts.get(canonical_opponent, 0)})
         result[team].update(team=team, opponent=opponent)
         result[opponent].update(team=opponent, opponent=team)
         
@@ -138,11 +187,11 @@ def default_prediction(team, opponent, location="neutral", team_is_d1=True, oppo
     """Broad, transparent fallback for teams without usable D-I history."""
     site = {"home": 3.0, "away": -3.0, "neutral": 0.0}.get(location, 0.0)
     if team_is_d1 and not opponent_is_d1:
-        expected = {team: max(0.0, 78.0 - site / 2), opponent: max(0.0, 56.0 + site / 2)}
+        expected = {team: max(0.0, 78.0 + site / 2), opponent: max(0.0, 56.0 - site / 2)}
     elif opponent_is_d1 and not team_is_d1:
-        expected = {team: max(0.0, 56.0 - site / 2), opponent: max(0.0, 78.0 + site / 2)}
+        expected = {team: max(0.0, 56.0 + site / 2), opponent: max(0.0, 78.0 - site / 2)}
     else:
-        expected = {team: max(0.0, 68.0 - site / 2), opponent: max(0.0, 68.0 + site / 2)}
+        expected = {team: max(0.0, 68.0 + site / 2), opponent: max(0.0, 68.0 - site / 2)}
     result = {}
     for name, other in ((team, opponent), (opponent, team)):
         median = round(expected[name], 1)
@@ -153,10 +202,14 @@ def default_prediction(team, opponent, location="neutral", team_is_d1=True, oppo
                         "q25": round(max(0.0, median - 8.0), 1),
                         "q75": round(median + 8.0, 1), "q90": round(median + 15.0, 1),
                         "q95": round(median + 20.0, 1), "method": "division_default"}
-    result.update(method="division_default", model_version=MODEL_VERSION, location=location)
+    result.update(method="division_default", model_version=MODEL_VERSION, prediction_version=PREDICTION_CACHE_VERSION, location=location)
     return result
 
-def get_or_create_metrics(team, opponent, gamedate, conn, n_samples=20000, sims=200, blowout_margin=15.0):
+def prediction_signature(prediction):
+    return hashlib.sha256(json.dumps(prediction, sort_keys=True).encode()).hexdigest()
+
+
+def get_or_create_metrics(team, opponent, gamedate, conn, n_samples=20000, sims=200, blowout_margin=15.0, prediction=None):
     gamedate = pd.to_datetime(gamedate).date()
     with conn.cursor() as cursor:
         cursor.execute(
@@ -170,10 +223,16 @@ def get_or_create_metrics(team, opponent, gamedate, conn, n_samples=20000, sims=
     if not row:
         return None
     result = json.loads(row[0]) if isinstance(row[0], str) else row[0]
-    return result if result.get("model_version") == MODEL_VERSION else None
+    if result.get("model_version") != MODEL_VERSION:
+        return None
+    if prediction is not None and result.get('prediction_signature') != prediction_signature(prediction):
+        return None
+    return result
 
-def store_metrics(team, opponent, gamedate, metrics, conn, n_samples=20000, sims=200, blowout_margin=15.0):
+def store_metrics(team, opponent, gamedate, metrics, conn, n_samples=20000, sims=200, blowout_margin=15.0, prediction=None):
     metrics["model_version"] = MODEL_VERSION
+    if prediction is not None:
+        metrics['prediction_signature'] = prediction_signature(prediction)
     gamedate = pd.to_datetime(gamedate).date()
     with conn.cursor() as cursor:
         cursor.execute(

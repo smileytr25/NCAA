@@ -6,18 +6,18 @@ function TeamLine({ name, logo, rank, score }) {
             {logo ? <img src={logo} alt={`${name} logo`} className="h-7 w-7 object-contain" /> : <div className="h-7 w-7 rounded-full bg-slate-700" />}
             <span className="truncate text-sm font-medium text-slate-200">{name}</span>
             {hasRank(rank) && (
-                <span className="rounded-full border border-white/10 bg-[#0c111b] px-1.5 py-0.5 text-[9px] font-bold text-[#e4ba73]">#{rank}</span>
+                <span className="rounded-full border border-white/10 bg-canvas px-1.5 py-0.5 text-[9px] font-bold text-accent">#{rank}</span>
             )}
             <span className="ml-auto text-sm font-semibold text-white">{score}</span>
         </div>
     );
 }
 
-function GameHighlight({ title, game, accent = "text-[#9fe2bf]" }) {
+function GameHighlight({ title, game, accent = "text-chart-3" }) {
     if (!game) return null;
 
     return (
-        <article className="rounded-xl border border-white/10 bg-[#141c2a] p-5">
+        <article className="rounded-xl border border-white/10 bg-surface p-5">
             <p className={`text-xs font-semibold uppercase tracking-[0.16em] ${accent}`}>{title}</p>
             <div className="mt-4 flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1 space-y-2">
@@ -33,7 +33,7 @@ function PlayerStatCard({ label, stat, player }) {
     if (!player) return null;
 
     return (
-        <article className="flex items-center gap-4 rounded-xl border border-white/10 bg-[#141c2a] p-4">
+        <article className="flex items-center gap-4 rounded-xl border border-white/10 bg-surface p-4">
             {player.playerLogo ? (
                 <img src={player.playerLogo} alt={`${player.player} photo`} className="h-12 w-12 rounded-full object-cover" />
             ) : (
@@ -46,7 +46,7 @@ function PlayerStatCard({ label, stat, player }) {
                 <p className="truncate font-medium text-slate-100">{player.player}</p>
                 <p className="truncate text-xs text-slate-500">{player.team}</p>
             </div>
-            <p className="text-2xl font-semibold text-[#e4ba73]">{player[stat]}</p>
+            <p className="text-2xl font-semibold text-accent">{player[stat]}</p>
         </article>
     );
 }
@@ -91,7 +91,7 @@ function AnalyticStandouts({ games, boxScores }) {
     return (
         <div className="mt-12 border-t border-white/10 pt-10">
             <div className="mb-8">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#e4ba73]">Selected slate</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Selected slate</p>
                 <h2 className="mt-2 text-3xl font-semibold text-white">Game notes</h2>
             </div>
 

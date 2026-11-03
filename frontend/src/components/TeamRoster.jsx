@@ -19,7 +19,7 @@ export default function TeamRoster({ roster, team }) {
                     const identity = <><PlayerPortrait name={row.player} src={row.photo_url} size="h-8 w-8" /><span><span className="block">{row.player}</span>{row.scoring_rank != null && <span className="text-[11px] font-normal text-slate-500">#{row.scoring_rank} team scoring</span>}</span></>;
                     return <tr key={row.player_id || row.player} className="border-t border-white/5">
                         <td className="px-4 py-3">{row.gp > 0
-                            ? <Link to={`/players/${encodeURIComponent(row.player)}?team=${encodeURIComponent(team)}`} className="flex items-center gap-3 font-medium text-white hover:text-[#e4ba73]">{identity}</Link>
+                            ? <Link to={`/players/${encodeURIComponent(row.player)}?team=${encodeURIComponent(team)}`} className="flex items-center gap-3 font-medium text-white hover:text-accent">{identity}</Link>
                             : <div className="flex items-center gap-3 font-medium text-white">{identity}</div>}</td>
                         {hasMetadata && <><td className="px-4 py-3 text-slate-400">{row.jersey_number ?? "—"}</td><td className="px-4 py-3 text-slate-400">{row.class_year || "—"}</td><td className="px-4 py-3 text-slate-400">{row.height || "—"}</td><td className="px-4 py-3 text-slate-400">{row.weight != null ? `${row.weight} lb` : "—"}</td></>}
                         {hasProduction && <><td className="px-4 py-3 text-right text-slate-400">{row.gp}</td>{["pts", "trb", "ast"].map((stat) => <td key={stat} className="px-4 py-3 text-right tabular-nums">{formatNumber(row[stat])}</td>)}</>}
