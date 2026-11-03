@@ -857,28 +857,13 @@ def games_day():
               SELECT 1 FROM games g
               WHERE g.gameid = s.gameid
                  OR (g.date = s.date
-                     AND (
+                     AND ((
                          {_canonical_team_sql('g.away_team')} = {_canonical_team_sql('s.team')}
-                         OR EXISTS (
-                             SELECT 1 FROM name_mappings nm
-                             WHERE nm.mapping_type = 'team' AND nm.source = 'logo'
-                               AND ((nm.source_name = REPLACE(g.away_team, '–', '-')
-                                     AND nm.canonical_name = REPLACE(s.team, '–', '-'))
-                                 OR (nm.source_name = REPLACE(s.team, '–', '-')
-                                     AND nm.canonical_name = REPLACE(g.away_team, '–', '-')))
-                         )
-                     )
-                     AND (
-                         {_canonical_team_sql('g.home_team')} = {_canonical_team_sql('s.opponent')}
-                         OR EXISTS (
-                             SELECT 1 FROM name_mappings nm
-                             WHERE nm.mapping_type = 'team' AND nm.source = 'logo'
-                               AND ((nm.source_name = REPLACE(g.home_team, '–', '-')
-                                     AND nm.canonical_name = REPLACE(s.opponent, '–', '-'))
-                                 OR (nm.source_name = REPLACE(s.opponent, '–', '-')
-                                     AND nm.canonical_name = REPLACE(g.home_team, '–', '-')))
-                         )
-                     ))
+                         AND {_canonical_team_sql('g.home_team')} = {_canonical_team_sql('s.opponent')}
+                     ) OR (
+                         {_canonical_team_sql('g.away_team')} = {_canonical_team_sql('s.opponent')}
+                         AND {_canonical_team_sql('g.home_team')} = {_canonical_team_sql('s.team')}
+                     )))
           )
         ORDER BY s.gameid
     """, (target,))
@@ -1788,6 +1773,10 @@ def matchup_predict():
     return jsonify(_normalize(result))
 
 
+
+from utility.espn_poller import start as start_espn_poller
+
+start_espn_poller()
 
 if __name__ == "__main__":
     app.run(

@@ -245,8 +245,14 @@ Validate with `venv/bin/python -m unittest discover -s tests -p 'test_game_broad
 The ESPN importer stores confirmed final scores in `game_broadcasts`, using the
 additive `migrations/20261101_espn_final_scores.sql` migration. `--recent-scores`
 refreshes only yesterday and today in Arizona time, without scanning future dates.
-The **ESPN interim final scores** workflow runs this small refresh every five minutes
-(GitHub scheduling can lag), using only three lightweight importer dependencies.
+The API starts a background ESPN refresh on initialization and checks every five
+minutes while running. A Postgres transaction advisory lock prevents overlapping
+refreshes across workers, and `espn_poll_state` shares the five-minute cooldown
+across restarts and instances. A restart checks immediately but skips a refresh
+if another process attempted one within five minutes. Runs have a four-minute
+timeout and log to the API console. Set `ESPN_POLLING_ENABLED=0` to disable it.
+The API host must stay running for polling to continue. The separate ESPN score
+GitHub workflow has been removed; the TV/streaming listings workflow remains.
 
 Home, Games & results, and Schedule use ESPN scores for matched scheduled games
 until the Sports Reference result arrives. Cards say **Final · ESPN** and **Box
