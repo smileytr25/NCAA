@@ -617,18 +617,25 @@ def _canonicalize_rankings(rows, source="net"):
           AND c.conference <> 'Not D1'
     """)
     canonical = {row["team"]: row["logo_url"] for row in directory}
+    from utility.standings import team_resolver
     aliases = _query("""
         SELECT source_name, canonical_name FROM name_mappings
-        WHERE mapping_type = 'team' AND source = %s
-    """, (source,))
-    mapping = {row["source_name"]: row["canonical_name"] for row in aliases}
+        WHERE mapping_type = 'team'
+    """)
+    resolve = team_resolver(directory, aliases)
     for row in rows:
-        raw = row["team"]
-        candidates = (raw, mapping.get(raw), raw.removesuffix(" St.") + " State" if raw.endswith(" St.") else None)
-        team = next((candidate for candidate in candidates if candidate in canonical), raw)
+        team = resolve(row["team"])
         row["team"] = team
         if not row.get("logo_url"):
             row["logo_url"] = canonical.get(team)
+    missing = [row for row in rows if not row.get('logo_url')]
+    if missing:
+        logos = _query("""SELECT DISTINCT ON (name) name AS team, logo_url
+            FROM logo_images WHERE logo_url IS NOT NULL ORDER BY name, season DESC""")
+        resolve_logo = team_resolver(logos, aliases)
+        logo_by_team = {row['team']: row['logo_url'] for row in logos}
+        for row in missing:
+            row['logo_url'] = logo_by_team.get(resolve_logo(row['team']))
     return rows
 
 
@@ -753,12 +760,14 @@ def overview():
         FROM ap_polls a
         WHERE a.poll_id = (
             SELECT poll_id FROM ap_polls
-            WHERE poll_date::date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games))
+            WHERE season = {_conference_season_sql()} AND poll_date::date <= COALESCE(%s::date, CURRENT_DATE)
             GROUP BY poll_id, poll_date
             ORDER BY poll_date::date DESC, poll_id DESC LIMIT 1
         )
         ORDER BY a.rank LIMIT 8
     """, (as_of,))
+    if top_25:
+        top_25 = _attach_standings_records(top_25)
     ranking_label = "AP Top 25"
     if not top_25:
         top_25 = _query(f"""
@@ -1432,13 +1441,13 @@ def rankings():
             selected_poll = _query("""
                 SELECT poll_id, poll_date, season
                 FROM ap_polls
-                WHERE poll_date::date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games))
+                WHERE season = %s AND poll_date::date <= %s
                 GROUP BY poll_id, poll_date, season ORDER BY poll_date::date DESC, poll_id DESC LIMIT 1
-            """, (as_of,), one=True)
+            """, (get_season(as_of or arizona_today()), as_of or arizona_today()), one=True)
         if selected_poll is None:
             return jsonify({"source": source, "through_date": None, "selected_poll": None, "polls": [], "rows": []})
         rows = _query(f"""
-            SELECT a.rank, a.team, c.conference, a.wins, a.losses, a.points,
+            SELECT a.rank, a.team, c.conference, a.points,
                    a.poll_date AS through_date,
                    {_logo_sql('a.team')} AS logo_url
             FROM ap_polls a
@@ -1446,6 +1455,7 @@ def rankings():
               ON c.season = a.season AND c.source_team = REPLACE(a.team, '–', '-')
             WHERE a.poll_id = %s ORDER BY a.rank
         """, (selected_poll["poll_id"],))
+        rows = _attach_standings_records(rows, selected_poll['season'])
         polls = _query("""
             SELECT poll_id, poll_date, season
             FROM ap_polls
@@ -1453,7 +1463,8 @@ def rankings():
             ORDER BY poll_date::date DESC, poll_id DESC
         """)
         return jsonify({"source": source, "through_date": selected_poll["poll_date"],
-                        "selected_poll": selected_poll, "polls": polls, "rows": rows})
+                        "selected_poll": selected_poll, "polls": polls, "rows": rows,
+                        "records_through_date": min(as_of or arizona_today(), arizona_today()).isoformat()})
     elif source == "kenpom":
         rows = _query(f"""
             SELECT kenpom_rank AS rank, team, conference, record, net_rating, off_rating, def_rating, tempo,
@@ -1464,6 +1475,7 @@ def rankings():
                                   WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games)))
             ORDER BY kenpom_rank
         """, (as_of,))
+        rows = _canonicalize_rankings(rows, source="kenpom")
     elif source == "net":
         rows = _query(f"""
             SELECT net_rank AS rank, team, conference, wins, losses,
@@ -1532,24 +1544,51 @@ def platform_conferences():
     return jsonify(_query(f"SELECT DISTINCT conference FROM conferences WHERE season = {_conference_season_sql()} AND conference IS NOT NULL AND conference <> 'Not D1' ORDER BY conference"))
 
 
+def _season_standings(season=None, cutoff=None):
+    """Use canonical scores plus deduplicated ESPN finals until boxes arrive."""
+    from utility.standings import build_standings
+    cutoff = cutoff or min(_as_of_arg() or arizona_today(), arizona_today())
+    season = season or get_season(cutoff)
+    directory = _query(f"""
+        SELECT c.team, c.conference, {_logo_sql('c.team')} AS logo_url,
+               {_ap_rank_sql('c.team', "DATE '" + cutoff.isoformat() + "'")} AS ap_rank
+        FROM conferences c WHERE c.season = %s AND c.conference <> 'Not D1'
+    """, (season,))
+    games = _query("""SELECT gameid, date, season, away_team, home_team, away_points, home_points
+        FROM display_games WHERE season = %s AND date <= %s""", (season, cutoff))
+    table = _query("SELECT to_regclass('game_broadcasts') AS broadcasts", one=True)
+    finals = []
+    if table and table['broadcasts']:
+        finals = _query("""SELECT source_event_id AS gameid, game_date AS date, season,
+            away_team, home_team, (to_jsonb(b)->>'away_points')::integer AS away_points,
+            (to_jsonb(b)->>'home_points')::integer AS home_points,
+            'espn' AS score_source, 'final' AS score_status
+            FROM display_broadcasts b WHERE season = %s AND game_date <= %s
+              AND (to_jsonb(b)->>'is_final')::boolean IS TRUE""", (season, cutoff))
+    aliases = _query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type='team'")
+    return build_standings(directory, games, finals, aliases, season, cutoff)
+
+
+def _attach_standings_records(rows, season=None, cutoff=None):
+    from utility.standings import team_resolver
+    standings = _season_standings(season, cutoff)
+    aliases = _query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type='team'")
+    resolve = team_resolver(standings, aliases)
+    records = {row['team']: row for row in standings}
+    for row in rows:
+        row['team'] = resolve(row['team'])
+        record = records.get(row['team'])
+        row['wins'] = record['wins'] if record else 0
+        row['losses'] = record['losses'] if record else 0
+        if record:
+            row['conference'] = record['conference']
+            row['logo_url'] = record['logo_url'] or row.get('logo_url')
+    return rows
+
+
 @app.get("/api/conferences/<path:name>/standings")
 def platform_conference_standings(name):
-    cutoff = _as_of_sql()
-    rows = _query(f"""
-        SELECT m.team,
-               SUM(m.team_win) AS wins, SUM(m.team_loss) AS losses,
-               SUM(m.team_win) FILTER (WHERE oc.conference = %s) AS conference_wins,
-               SUM(m.team_loss) FILTER (WHERE oc.conference = %s) AS conference_losses,
-               {_ap_rank_sql('m.team', cutoff)} AS ap_rank,
-               {_logo_sql('m.team')} AS logo_url
-        FROM matchups m
-        JOIN {_conference_source_sql('c')}
-              ON c.season = m.season AND c.source_team = REPLACE(m.team, '–', '-')
-        LEFT JOIN {_conference_source_sql('oc')}
-              ON oc.season = m.season AND oc.source_team = REPLACE(m.opponent, '–', '-')
-        WHERE c.conference = %s AND m.date <= {cutoff}
-        GROUP BY m.team ORDER BY conference_wins DESC NULLS LAST, conference_losses, wins DESC
-    """, (name, name, name))
+    rows = [row for row in _season_standings() if row['conference'] == name]
     return jsonify({"conference": name, "rows": rows})
 
 

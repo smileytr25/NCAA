@@ -39,6 +39,7 @@ NET_TEAM_MAPPINGS = {
 }
 
 LOGO_TEAM_MAPPINGS = {
+    "Sacremento State": "Sacramento State",
     **NET_TEAM_MAPPINGS,
     "Iowa St.": "Iowa State",
     "IU Indy": "IU Indianapolis",
@@ -90,6 +91,7 @@ AP_TEAM_MAPPINGS = {
 }
 
 KENPOM_TEAM_MAPPINGS = {
+    "Southeast Missouri": "Southeast Missouri State",
     "Connecticut": "UConn", "St. John's": "St. John's (NY)", "North Carolina": "UNC",
     "Miami FL": "Miami (FL)", "Miami OH": "Miami (OH)", "N.C. State": "NC State",
     "Mississippi": "Ole Miss", "Pittsburgh": "Pitt", "Sam Houston State": "Sam Houston",

@@ -16,9 +16,31 @@ Set `PREGAME_ARCHIVING_ENABLED=0` to disable it. For a manual batch, run
 Known ESPN tipoff times are strict capture deadlines. Without a published time,
 the worker uses midnight Arizona time at the beginning of game day, allowing
 tomorrow's games to be archived conservatively. Already-started games cannot be
-backfilled as verified pregame forecasts. The API must be running before these
-deadlines; downtime and games first discovered after their deadline leave gaps.
+backfilled as verified pregame forecasts. The API worker must run before these
+deadlines, or the independent daily GitHub Actions job below must capture the
+forecasts. Games first
+discovered after their deadline leave gaps.
 Saved forecasts become part of evaluation once a final score is available.
+
+The **Daily verified pregame distributions** workflow (`.github/workflows/pregame-archive.yml`)
+runs at 3:17 AM Arizona time (10:17 UTC) without the API or a browser. It refreshes
+the current Arizona day's schedule and ESPN tipoff times/venues, then archives
+**all** games for that date, without the background worker's 25-game limit.
+The command installs the archive table itself and never overwrites an existing
+snapshot. It retries incomplete runs twice and fails visibly if a scheduled game
+is still missing a verified forecast. Coverage counts appear in the Actions logs.
+No-game days succeed with zero scheduled games. Missing tipoff times retain the
+conservative midnight deadline, so a same-day morning run reports those games
+as missed instead of labeling them verified. GitHub may delay scheduled jobs.
+
+The workflow needs the existing `DATABASE_URL` repository secret. The existing
+`R2_BUCKET`, `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`
+secrets supply trained model artifacts when available; otherwise the prediction
+code uses its existing adjusted/KenPom/form/default fallback distributions.
+Commit the workflow to the default branch to enable its schedule. Use **Run
+workflow** with an optional Arizona `game_date` for a manual retry; past deadlines
+cannot be backfilled as verified. Locally, the equivalent command is
+`venv/bin/python -u -m utility.pregame_worker --date YYYY-MM-DD --all-games --strict`.
 
 Open **Model evaluation** in the navigation for season/date-lock-aware accuracy,
 AP-upset precision/recall/F1, per-team MAE/RMSE/bias, seven-quantile pinball loss,
