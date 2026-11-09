@@ -1,17 +1,16 @@
 const base = (import.meta.env?.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
-// Bump when response semantics change; this invalidates stale ranking payloads
-// cached before AP polls became date-aware.
-const CACHE_PREFIX = "courtside-api-cache:v31:";
+// Bump when response semantics change; discard cached games with missing logos.
+const CACHE_PREFIX = "courtside-api-cache:v40:";
 const memoryCache = new Map();
 const inFlight = new Map();
 
 export function isLiveDataPath(path) {
-    return path?.startsWith("/games/") || path === "/overview" || path === "/model/evaluation" || path?.startsWith("/watchlists");
+    return path?.startsWith("/games/") || path === "/overview" || path === "/march-lab" || path === "/model/evaluation" || path?.startsWith("/watchlists");
 }
 
 export function invalidateLiveData() {
-    const matches = (key) => key.includes("/games/") || key.includes("/overview") || key.includes("/model/evaluation") || key.includes("/watchlists");
+    const matches = (key) => key.includes("/games/") || key.includes("/overview") || key.includes("/march-lab") || key.includes("/model/evaluation") || key.includes("/watchlists");
     for (const key of memoryCache.keys()) if (matches(key)) memoryCache.delete(key);
     try {
         for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -24,7 +23,7 @@ export function invalidateLiveData() {
 function cacheTtl(path) {
     if (path === "/espn/status") return 0;
     if (path === "/model/evaluation") return 2 * 60 * 1000;
-    if (path === "/games/day" || path === "/overview") return 2 * 60 * 1000;
+    if (path === "/games/day" || path === "/overview" || path === "/march-lab") return 2 * 60 * 1000;
     if (path.endsWith("/prediction")) return 2 * 60 * 1000;
     if (path === "/games/calendar") return 10 * 60 * 1000;
     if (path === "/matchup/predict") return 5 * 60 * 1000;

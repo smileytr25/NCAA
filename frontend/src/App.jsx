@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Link, useLocation } from "react-router-dom";
-import { PageShell, PageHeading } from "./components/ui";
+import { DataState, PageShell, PageHeading } from "./components/ui";
 import Home from "./pages/Home";
 import Today from "./pages/Today";
 import Teams from "./pages/Teams";
@@ -8,7 +8,6 @@ import Players from "./pages/Players";
 import Stats from "./pages/Stats";
 import Rankings from "./pages/Rankings";
 import Bracketology from "./pages/Bracketology";
-import Schedule from "./pages/Schedule";
 import Watchlists from "./pages/Watchlists";
 import TeamDetail from "./pages/TeamDetail";
 import TeamTransition from "./pages/TeamTransition";
@@ -20,6 +19,8 @@ import Matchup from "./pages/Matchup";
 import ModelEvaluation from "./pages/ModelEvaluation";
 import Settings from "./pages/Settings";
 import { TimepointProvider } from "./context/TimepointContext";
+
+const MarchLab = lazy(() => import("./pages/MarchLab"));
 
 function RoutePosition() {
   const { pathname } = useLocation();
@@ -47,7 +48,7 @@ function App() {
               <Route path="/stats" element={<Stats />} />
               <Route path="/rankings" element={<Rankings />} />
               <Route path="/bracketology" element={<Bracketology />} />
-              <Route path="/schedule" element={<Schedule />} />
+              <Route path="/march-lab" element={<Suspense fallback={<PageShell><DataState loading /></PageShell>}><MarchLab /></Suspense>} />
               <Route path="/watchlists" element={<Watchlists />} />
               <Route path="/model-evaluation" element={<ModelEvaluation />} />
               <Route path="/settings" element={<Settings />} />

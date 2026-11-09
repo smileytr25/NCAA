@@ -6,6 +6,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 import math
+import gzip
 from functools import lru_cache
 
 from flask import Flask, request, jsonify, Response
@@ -34,6 +35,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from utility.db import get_db_connection
+from utility.march_lab_cache import SnapshotCache
 from utility.api_db import query_connection, close_query_connection, commit_query_connection
 from utility.util import get_season, arizona_today
 from utility.rosters import PHOTO_BASE_URL
@@ -148,7 +150,7 @@ _local_file_revision = _local_file_stamp()
 
 @app.before_request
 def _refresh_pulled_sqlite_data():
-    global _local_file_revision
+    global _local_file_revision, _march_lab_snapshots
     revision = _local_file_stamp()
     if revision == _local_file_revision:
         return
@@ -158,6 +160,9 @@ def _refresh_pulled_sqlite_data():
         if revision[0] != _local_file_revision[0]:
             _load_local_frames()
             _prediction_inputs.cache_clear()
+            if '_march_lab_snapshots' in globals():
+                from utility.march_lab_cache import SnapshotCache
+                _march_lab_snapshots = SnapshotCache()
         if revision[1] != _local_file_revision[1]:
             load_models.cache_clear()
         _local_file_revision = revision
@@ -1791,6 +1796,79 @@ def _watch_kenpom(cutoff):
         ORDER BY kenpom_rank
     """, (season, season, cutoff))
     return _canonicalize_rankings(rows, source="kenpom")
+
+
+_march_lab_snapshots = SnapshotCache()
+
+
+@app.get("/api/march-lab")
+def march_lab():
+    cutoff = min(_as_of_arg() or arizona_today(), arizona_today())
+    try:
+        film_exclude = json.loads(request.args.get("film_exclude", "[]"))
+    except (ValueError, TypeError):
+        return jsonify(error="film_exclude must be a JSON array of notebook game IDs"), 400
+    if not isinstance(film_exclude, list) or any(not isinstance(item, str) for item in film_exclude):
+        return jsonify(error="film_exclude must be a JSON array of notebook game IDs"), 400
+    film_search = request.args.get("film_search", "")[:200]
+    film_team = request.args.get("film_team", "")[:200]
+    key = (str(cutoff), request.args.get("espn_revision", ""), request.args.get("refresh", ""), film_search, film_team, tuple(sorted(set(film_exclude))))
+    def build():
+        payload = _march_lab_payload(cutoff, film_search, film_team, film_exclude)
+        return gzip.compress(app.json.dumps(payload).encode("utf-8"), compresslevel=3)
+    packed = _march_lab_snapshots.get_or_build(key, build)
+    compressed = request.accept_encodings["gzip"] > 0
+    response = Response(packed if compressed else gzip.decompress(packed), mimetype="application/json")
+    response.vary.add("Accept-Encoding")
+    if compressed:
+        response.headers["Content-Encoding"] = "gzip"
+    return response
+
+
+def _march_lab_payload(cutoff, film_search="", film_team="", film_exclude=()):
+    from utility.march_lab import build_march_lab
+    season = get_season(cutoff)
+    standings = _season_standings(season, cutoff)
+    games = _query("""SELECT gameid, date, season, away_team, home_team, away_points, home_points
+        FROM display_games WHERE season=%s AND date<=%s ORDER BY date, gameid""", (season, cutoff))
+    tables = _query("SELECT to_regclass('game_broadcasts') AS broadcasts", one=True)
+    finals = []
+    if tables and tables['broadcasts']:
+        finals = _query("""SELECT source_event_id AS gameid, game_date AS date, season,
+            away_team, home_team, (to_jsonb(b)->>'away_points')::integer AS away_points,
+            (to_jsonb(b)->>'home_points')::integer AS home_points,
+            (to_jsonb(b)->>'is_final')::boolean AS is_final,
+            (to_jsonb(b)->>'neutral_site')::boolean AS neutral_site
+            FROM display_broadcasts b WHERE season=%s AND game_date<=%s
+              AND (to_jsonb(b)->>'is_final')::boolean IS TRUE""", (season, cutoff))
+        # Carry venue evidence onto the canonical final without replacing its score.
+        from utility.game_broadcasts import alias_index, pair_matches
+        aliases = _query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type='team'")
+        index = alias_index(aliases)
+        by_date = {}
+        for row in finals:
+            by_date.setdefault(str(row['date'])[:10], []).append(row)
+        for game in games:
+            matches = [r for r in by_date.get(str(game['date'])[:10], [])
+                       if pair_matches(game['away_team'], game['home_team'], r['away_team'], r['home_team'], index)]
+            if len(matches) == 1:
+                game['neutral_site'] = matches[0].get('neutral_site')
+    else:
+        aliases = _query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type='team'")
+    stats = ', '.join(f'm.{side}_{stat}' for side in ('team', 'opponent')
+                      for stat in ('fgm', 'fg3m', 'fga', 'fta', 'ftm', 'tov', 'orb', 'drb', 'fg3a', 'ast', 'stl', 'blk', 'poss', 'pts'))
+    boxes = _query(f"""SELECT m.gameid, m.season, m.date, m.team, m.opponent, {stats}
+        FROM matchups m WHERE m.season=%s AND m.date<=%s
+          AND EXISTS (SELECT 1 FROM display_games g WHERE g.gameid=m.gameid)""", (season, cutoff))
+    kp = _watch_kenpom(cutoff)
+    ap = _query("""SELECT team, rank, season, poll_date FROM ap_polls
+        WHERE poll_id=(SELECT poll_id FROM ap_polls WHERE season=%s AND poll_date::date<=%s
+            ORDER BY poll_date::date DESC, poll_id DESC LIMIT 1)""", (season, cutoff))
+    upcoming = _query("""SELECT gameid, date, season, team AS away_team, opponent AS home_team
+        FROM display_schedule WHERE season=%s AND date>%s AND location='away' ORDER BY date, gameid""", (season, cutoff))
+    _attach_watch_options(games + finals)
+    return build_march_lab(standings, games, finals, boxes, kp, ap, upcoming, aliases, season, cutoff,
+        film_search=film_search, film_team=film_team, film_exclude=film_exclude)
 
 
 @app.get("/api/bracket/watchlist")

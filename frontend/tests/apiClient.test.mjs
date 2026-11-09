@@ -34,3 +34,26 @@ test("cache keys deduplicate parameters and retain date isolation", async () => 
     assert.match(requests[2], /as_of=2025-12-21/);
     assert.match(requests[3], /as_of=2026-10-20/);
 });
+
+test('new finals invalidate March Lab and game caches together', async () => {
+    const { invalidateLiveData, isLiveDataPath } = await import('../src/services/apiClient.js');
+    globalThis.window = { location: { origin: 'http://localhost' } };
+    const storage = new Map();
+    globalThis.sessionStorage = {
+        get length() { return storage.size; },
+        key: (i) => [...storage.keys()][i],
+        getItem: (key) => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: (key) => storage.delete(key),
+    };
+    let requests = 0;
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ revision: ++requests }) });
+    assert.equal(isLiveDataPath('/march-lab'), true);
+    await getData('/march-lab', { as_of: '2026-11-07' });
+    assert.equal(getCachedData('/march-lab', { as_of: '2026-11-07' }).hit, true);
+    invalidateLiveData();
+    assert.equal(getCachedData('/march-lab', { as_of: '2026-11-07' }).hit, false);
+    assert.equal(storage.size, 0);
+    const refreshed = await getData('/march-lab', { as_of: '2026-11-07' });
+    assert.equal(refreshed.revision, 2);
+});

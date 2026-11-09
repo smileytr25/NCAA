@@ -96,3 +96,20 @@ button { cursor: pointer; }
     .navigation-overlay, .navigation-backdrop, .navigation-drawer { transition: none; }
     .score-delta { animation: none; }
 }
+
+.march-hero {
+    background-image: radial-gradient(ellipse at 5% 0%, color-mix(in srgb, var(--color-accent) 9%, transparent), transparent 60%), linear-gradient(115deg, var(--color-surface), var(--color-canvas));
+}
+.march-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.25;
+    background-size: 44px 44px;
+    background-image: linear-gradient(to right, rgb(255 255 255 / 4%) 1px, transparent 1px), linear-gradient(to bottom, rgb(255 255 255 / 4%) 1px, transparent 1px);
+    mask-image: linear-gradient(to right, transparent, black);
+}
+.march-film {
+    background-image: radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--color-accent) 5%, transparent), transparent 65%);
+}

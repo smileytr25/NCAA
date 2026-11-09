@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getCachedData, getData, isLiveDataPath } from "../services/apiClient";
 import { useTimepoint } from "./useTimepoint";
 
 export function useApi(path, params = {}, { refreshInterval = 0 } = {}) {
     const { asOf, loading: timepointLoading } = useTimepoint();
+    const [manualRevision, setManualRevision] = useState(0);
+    const refresh = useCallback(() => setManualRevision((value) => Math.max(Date.now(), value + 1)), []);
     const [espnRevision, setEspnRevision] = useState(null);
     useEffect(() => {
         if (!isLiveDataPath(path)) return undefined;
@@ -11,7 +13,7 @@ export function useApi(path, params = {}, { refreshInterval = 0 } = {}) {
         window.addEventListener("espn-scores-updated", changed);
         return () => window.removeEventListener("espn-scores-updated", changed);
     }, [path]);
-    const requestParams = { ...params, ...(asOf ? { as_of: asOf } : {}), ...(espnRevision && isLiveDataPath(path) ? { espn_revision: espnRevision } : {}) };
+    const requestParams = { ...params, ...(manualRevision ? { refresh: manualRevision } : {}), ...(asOf ? { as_of: asOf } : {}), ...(espnRevision && isLiveDataPath(path) ? { espn_revision: espnRevision } : {}) };
     const paramsKey = JSON.stringify(requestParams);
     const requestKey = `${path}:${paramsKey}`;
     const identityParams = { ...params, ...(asOf ? { as_of: asOf } : {}) };
@@ -26,7 +28,10 @@ export function useApi(path, params = {}, { refreshInterval = 0 } = {}) {
         let active = true;
         const fetchData = () => getData(path, JSON.parse(paramsKey))
             .then((data) => { if (active) setState({ key: requestKey, dataKey, data, loading: false, error: null }); })
-            .catch((error) => { if (active && error.name !== "AbortError") setState({ key: requestKey, dataKey, data: null, loading: false, error: error.message }); });
+            .catch((error) => { if (active && error.name !== "AbortError") setState((previous) => ({
+                key: requestKey, dataKey, data: previous.dataKey === dataKey ? previous.data : null,
+                loading: false, error: error.message,
+            })); });
         fetchData();
         const changed = () => { if (path.startsWith("/watchlists")) fetchData(); };
         window.addEventListener("watchlists-changed", changed);
@@ -34,10 +39,10 @@ export function useApi(path, params = {}, { refreshInterval = 0 } = {}) {
         return () => { active = false; window.removeEventListener("watchlists-changed", changed); if (timer) clearInterval(timer); };
     }, [path, paramsKey, requestKey, dataKey, timepointLoading, refreshInterval]);
 
-    if (!path) return { data: null, loading: false, error: null };
-    if (timepointLoading) return { data: null, loading: true, error: null };
+    if (!path) return { data: null, loading: false, error: null, refresh };
+    if (timepointLoading) return { data: null, loading: true, error: null, refresh };
     // Live-score revisions refresh quietly; changing the date/team/filter still
     // gets a fresh loading state and never displays a different selection.
-    if (state.dataKey === dataKey && state.data != null) return state;
-    return state.key === requestKey ? state : { data: cached.hit ? cached.data : null, loading: !cached.hit, error: null };
+    if (state.dataKey === dataKey && state.data != null) return { ...state, refresh, refreshing: state.key !== requestKey || state.loading };
+    return { ...(state.key === requestKey ? state : { data: cached.hit ? cached.data : null, loading: !cached.hit, error: null }), refresh };
 }

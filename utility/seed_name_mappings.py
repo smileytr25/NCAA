@@ -39,6 +39,7 @@ NET_TEAM_MAPPINGS = {
 }
 
 LOGO_TEAM_MAPPINGS = {
+    "SIU Edwardsville": "SIU-Edwardsville",
     "Sacremento State": "Sacramento State",
     **NET_TEAM_MAPPINGS,
     "Iowa St.": "Iowa State",

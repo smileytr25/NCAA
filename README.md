@@ -55,7 +55,6 @@ count, and checks indexes, views, integrity, and foreign keys. Do not rerun it f
 normal updates. Historical Neon references below describe the old deployment.
 
 
-
 React, Tailwind, and Flask on top of the existing Postgres data model. The API reads a local SQLite database; the scraper workflows write canonical tables and rebuild derived tables.
 
 ### Model evaluation and favorite-team themes
@@ -120,6 +119,54 @@ in `frontend/src/data/teamThemes.json`. Accents are adjusted for at least 4.5:1
 contrast on card surfaces; semantic outcome/warning colors retain their meaning.
 Classification definitions follow [standard precision and recall](https://developers.google.com/machine-learning/crash-course/classification/accuracy-precision-recall).
 
+## March Lab
+
+`/march-lab` replaces the separate Schedule page. Games (`/today`) is the single
+calendar/results view. March Lab combines an overlooked-team radar, a film room,
+and a personal season notebook for tournament preparation.
+
+`/api/march-lab` uses the selected season/date lock, canonical finals plus
+confirmed ESPN finals, current same-season KenPom/AP snapshots, and stored box
+scores. Radar candidates are KenPom 16–100 outside the AP Top 25; when no poll
+exists, poll visibility stays unknown. Up to 18 leads include nine reserved
+places outside the five major conferences, when available, and at most three
+per league. Box-score traits need three games before percentile comparisons.
+Every card explains its evidence, sample limits, a film question, and a next test.
+
+The film room prioritizes up to 36 completed matchups using radar relevance,
+opposition strength, ranking-gap wins, close finishes, contrasting tempos, and
+known neutral venues. Each team appears at most four times. Current-at-cutoff
+rankings are explicitly retrospective for earlier games. Scores are hidden by
+default. Replay buttons search YouTube for the exact matchup/date; they are not
+verified replay links. ESPN-only finals have no premature box-score link.
+
+Evidence briefs use the free deterministic engine in `utility/scouting.py`.
+Team cards show plain observations drawn from 19 box-score rates, ratings, and
+results. Both high and low extremes can stand out; sample size reduces their
+priority, and published percentiles require three team games and eight peers.
+Film cards show each team's playing style and KenPom profile alongside matchup
+numbers. Final scores and game-specific rates stay hidden until revealed.
+Extra numbers, sources, and strictly earlier game baselines expand in place.
+There are no LLM calls or inference costs. Selection scoring, stat discovery,
+source boundaries, and limitations are in `docs/scouting-explanations.md`.
+
+The **Trapezoid** tab plots all same-season KenPom teams by adjusted tempo and
+AdjO minus AdjD. It credits Ryan Hammer and links the published 2025 reference
+chart and creator interview. Default coordinates are an explicitly approximate
+Courtside reconstruction: floor +25, bottom tempo 62–70, widening 2.5 possessions
+per 16 extra margin points. The sides extend upward; “near” is within two margin
+points below the boundary at the same pace. Filters leave the reference fixed.
+An adjustable floor and tempo corners update chart classifications, radar
+badges, and the Film room's **Trapezoid test** filter together. This study lens
+never changes forecast odds, radar eligibility, or film ordering. Research and
+boundary derivation are in `docs/trapezoid-research.md`.
+
+Tracking teams or saving games creates notebook entries, with observations,
+scouting reads, and watched status stored locally by season. Existing game
+watchlists remain available in the film room. No new database tables are needed.
+Shared logo lookup now handles punctuation-equivalent school names, including
+`SIU Edwardsville` / `SIU-Edwardsville`, without confusing Southern Illinois.
+
 ## Run locally
 
 1. Restore the SQLite snapshot with `python -m utility.sqlite_sync restore`. The daily scraper also needs `DAY_SCORES_URL` in its GitHub Actions secret; it is not needed to browse existing data.
@@ -131,7 +178,7 @@ Do not run `db_init.sql` against an existing Neon database: it drops tables and 
 
 ## Product routes
 
-The React app includes the home overview, day game carousel and standouts, schedule, game box scores with pregame records, team and player directories and detail pages with statistic ranks, leaderboards, NET/KenPom/AP rankings, conference standings, searchable matchup comparison, and a projected 68-team bracket. The bracket uses the latest NET snapshot: recorded conference tournament winners claim automatic places when available; otherwise the highest NET team in each conference is a placeholder. The remaining places and seeds follow NET order. It is an estimate, and the page identifies the source date and placeholder count.
+The React app includes the home overview, day game carousel and standouts, Games calendar, game box scores with pregame records, team and player directories and detail pages with statistic ranks, leaderboards, NET/KenPom/AP rankings, conference standings, searchable matchup comparison, March Lab, and a projected tournament bracket. The bracket uses the latest NET snapshot: recorded conference tournament winners claim automatic places when available; otherwise the highest NET team in each conference is a placeholder. The remaining places and seeds follow NET order. It is an estimate, and the page identifies the source date and placeholder count.
 
 Matchup predictions use versioned quantile models when compatible artifacts are
 available. Otherwise they use the opponent-adjusted scoring model. Both require

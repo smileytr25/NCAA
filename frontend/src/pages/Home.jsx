@@ -25,7 +25,7 @@ function Home() {
             <DataState loading={loading} error={error}>
                 <div className="mt-12 grid gap-10 lg:grid-cols-[1.45fr_0.75fr]">
                     <section>
-                        <SectionHeading title={preseason ? "Preseason schedule" : "Around the court"} caption={preseason ? `Upcoming ${data.season} games` : "Latest final scores"} link={preseason ? "/schedule" : "/today"} linkText={preseason ? "View schedule" : "Browse by date"} />
+                        <SectionHeading title={preseason ? "Preseason schedule" : "Around the court"} caption={preseason ? `Upcoming ${data.season} games` : "Latest final scores"} link="/today" linkText="Browse games" />
                         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{games.map((game) => <GameSummary key={game.gameid} game={game} />)}</div>
                         {!games.length && <DataState empty="No games available at this date. Explore the daily slate to choose another day." />}
                     </section>
