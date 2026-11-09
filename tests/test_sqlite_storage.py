@@ -106,6 +106,19 @@ class SQLiteStorageTests(unittest.TestCase):
             self.assertEqual(connection.execute('SELECT amount FROM sample WHERE id=2').fetchone()[0],9)
         self.assertEqual(len(list((self.root / 'backups').glob('*.sqlite'))),1)
 
+    def test_snapshot_gzip_header_is_identical_on_linux_and_macos(self):
+        import gzip
+        original = gzip.compress
+        def linux_gzip(*args, **kwargs):
+            packed = bytearray(original(*args, **kwargs))
+            packed[9] = 3
+            return bytes(packed)
+        with patch('utility.sqlite_sync.gzip.compress', side_effect=linux_gzip):
+            manifest = publish(self.path, self.root / 'portable', seed_personal=False)
+        packed = (self.root / 'portable' / manifest['parts'][0]['name']).read_bytes()
+        self.assertEqual(packed[9], 255)
+        restore(self.root / 'portable-clone.sqlite', self.root / 'portable')
+
 
 class SQLiteWorkflowTests(unittest.TestCase):
     def test_every_data_job_uses_sqlite_publisher_and_no_neon_secret(self):

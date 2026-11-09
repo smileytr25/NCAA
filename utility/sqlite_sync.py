@@ -90,7 +90,11 @@ def publish(source, directory=SNAPSHOTS, seed_personal=True):
             number = 0
             while block := stream.read(4 * 1024 * 1024):
                 name = f'database.part{number:03}.gz'
-                packed = gzip.compress(block, compresslevel=6, mtime=0)
+                packed = bytearray(gzip.compress(block, compresslevel=6, mtime=0))
+                # Python 3.12's mtime=0 fast path includes the platform OS byte;
+                # normalize it so Linux Actions and local macOS produce identical files.
+                packed[9] = 255
+                packed = bytes(packed)
                 path = directory / name
                 checksum = hashlib.sha256(packed).hexdigest()
                 if not path.exists() or digest(path) != checksum:
