@@ -7,7 +7,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup, Comment
 from dotenv import load_dotenv
-from psycopg2.extras import execute_values
+from utility.sqlite_compat import execute_values
 
 from utility.db import get_db_connection
 from utility.rate_limiter import RateLimiter

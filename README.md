@@ -1,6 +1,62 @@
 # Courtside college basketball platform
 
-React, Tailwind, and Flask on top of the existing Postgres data model. The API reads Neon on each request; the scraper workflows write canonical tables and rebuild derived tables.
+## Local SQLite data and Git updates
+
+The application and all data jobs now use SQLite. Browsing does not connect to
+Neon. The verified migration contains 32 tables and 526,486 original rows.
+
+- `data/sqlite/`: committed snapshot, manifest, and checksums. Each independently
+  compressed page chunk is small enough for ordinary Git; unchanged chunks stay
+  unchanged between updates.
+- `.local/ncaa.sqlite`: ignored working database, restored automatically.
+- `.local/personal.sqlite`: private watchlists, never included in published data.
+- `.local/neon-full.sqlite` and `.local/neon-full-typed.sqlite`: private full
+  migration backups. Browser March Lab notes stay in the browser.
+- `models/`: trained model artifacts, available locally after a pull.
+
+After the migration is published, updating the app's dataset is simply:
+
+```sh
+git pull --ff-only
+```
+
+The next API request imports the new checked snapshot and refreshes cached
+frames/models. No database merge, Neon credentials, manual SQL import, or server
+restart is needed. Your personal database is separate and is preserved. The last
+five working-database versions before updates are backed up in `.local/backups/`.
+A corrupt or incomplete snapshot is rejected before modifying the working copy.
+
+For a fresh checkout:
+
+```sh
+python -m pip install -r requirements.txt
+python -m utility.sqlite_sync restore
+python api.py
+```
+
+`NCAA_SQLITE_PATH` optionally selects a working database explicitly (and disables
+automatic snapshot replacement for that path). `NCAA_PERSONAL_SQLITE_PATH`
+optionally selects the separate personal store. `DATABASE_URL` is never used at
+runtime. Polling and automatic model downloads default to off; the scheduled
+GitHub jobs own shared dataset updates.
+
+Every scraper workflow restores the current snapshot, runs its existing scraper
+against local SQLite, verifies it, and pushes a data commit. Jobs need Contents:
+write permission. A publication race reloads the newer snapshot and reruns the
+idempotent task; it never force-pushes or merges binary databases. A failed scrape
+publishes nothing. Model training commits the resulting local artifacts instead
+of uploading to R2. `DAY_SCORES_URL` remains necessary for the daily scraper;
+Neon and R2 secrets are no longer needed for these workflows.
+
+The one-time export command is `python -m utility.migrate_neon_to_sqlite` with
+`NEON_DATABASE_URL` configured privately. It refuses to overwrite an existing
+backup, uses a read-only repeatable-read transaction, verifies each table's row
+count, and checks indexes, views, integrity, and foreign keys. Do not rerun it for
+normal updates. Historical Neon references below describe the old deployment.
+
+
+
+React, Tailwind, and Flask on top of the existing Postgres data model. The API reads a local SQLite database; the scraper workflows write canonical tables and rebuild derived tables.
 
 ### Model evaluation and favorite-team themes
 
@@ -33,7 +89,7 @@ No-game days succeed with zero scheduled games. Missing tipoff times retain the
 conservative midnight deadline, so a same-day morning run reports those games
 as missed instead of labeling them verified. GitHub may delay scheduled jobs.
 
-The workflow needs the existing `DATABASE_URL` repository secret. The existing
+The workflow uses the committed SQLite snapshot. The existing
 `R2_BUCKET`, `CLOUDFLARE_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`
 secrets supply trained model artifacts when available; otherwise the prediction
 code uses its existing adjusted/KenPom/form/default fallback distributions.
@@ -66,10 +122,10 @@ Classification definitions follow [standard precision and recall](https://develo
 
 ## Run locally
 
-1. Put `DATABASE_URL` in a local `.env` file. The daily scraper also needs `DAY_SCORES_URL` in its GitHub Actions secret; it is not needed to browse existing data.
+1. Restore the SQLite snapshot with `python -m utility.sqlite_sync restore`. The daily scraper also needs `DAY_SCORES_URL` in its GitHub Actions secret; it is not needed to browse existing data.
 2. Install Python dependencies from `requirements.txt` and run `python api.py` from the repository root. Flask listens on port 4000 by default.
 3. In `frontend`, run `npm ci` and `npm run dev`. Open `http://localhost:5173`. Vite proxies `/api` to Flask; set `VITE_API_PROXY_TARGET` before starting Vite if Flask runs on a different local port.
-4. For a separate frontend host, set `VITE_API_BASE_URL` to the public API URL ending in `/api` before `npm run build`. The static build is in `frontend/dist`. Serve Flask as the `api:app` WSGI application with `DATABASE_URL` configured on the API host.
+4. For a separate frontend host, set `VITE_API_BASE_URL` to the public API URL ending in `/api` before `npm run build`. The static build is in `frontend/dist`. Serve Flask as the `api:app` WSGI application with a writable `.local/` directory on the API host.
 
 Do not run `db_init.sql` against an existing Neon database: it drops tables and their contents.
 
@@ -121,7 +177,7 @@ These are one season's validation results, not an estimate of future accuracy.
 
 The original `NCAAPlatform.zip` also contains 2,469 completed games through December 21, 2025, player boxes, and 5,832 scheduled games through March 8, 2026. Run `python -m scraper.import_legacy_archive --check` to validate and count its rows offline, or `--dry-run` to test inserts in a rolled-back Neon transaction. `--apply` inserts missing canonical rows without replacing existing scraper or manual data, then `python -m scraper.refresh_derived` rebuilds the dependent tables. The ZIP is currently local and untracked; archive import is a one-time operation, not a scheduled workflow. It was applied on October 23, 2026, and repeated runs are safe.
 
-GitHub Actions needs `DATABASE_URL` for all database jobs and `DAY_SCORES_URL` for the daily scraper. The AP workflow scrapes the latest poll on its weekly schedule. Run it manually with `historical_backfill=true` once to populate every available men's AP poll since 1949; it is safe to rerun because archive poll IDs are stable. The committed `.env` examples contain no secrets. The frontend code never receives the Neon connection string.
+GitHub Actions uses the committed SQLite snapshot and needs `DAY_SCORES_URL` for the daily scraper. The AP workflow scrapes the latest poll on its weekly schedule. Run it manually with `historical_backfill=true` once to populate every available men's AP poll since 1949; it is safe to rerun because archive poll IDs are stable. The committed `.env` examples contain no secrets. The frontend code never receives the Neon connection string.
 
 ### Season rosters and player photos
 
@@ -291,7 +347,7 @@ venv/bin/python -m scraper.game_broadcasts_scraper --all-stored --season 2026-27
 
 The **Game TV and streaming listings** Actions workflow refreshes twice daily at
 6 AM and 4 PM Arizona time. Manual runs accept dates, season, or an all-stored
-backfill. It uses the existing `DATABASE_URL` secret; no ESPN API key is needed.
+backfill. It uses the committed SQLite snapshot; no ESPN API key is needed.
 Games must already exist in `games` or `schedule`. Matching requires both teams
 on the same scoreboard day and uses recorded plus explicit ESPN school aliases;
 neutral-site orientation may be reversed. There is no fuzzy-name matching.

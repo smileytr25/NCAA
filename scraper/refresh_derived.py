@@ -75,13 +75,18 @@ WITH conference_aliases AS (
     ) aliases
     GROUP BY season, team
 ), player_rows AS (
-    SELECT DISTINCT ON (pb.gameid, pb.player) pb.*, c.conference
+    SELECT gameid,player,date,team,opponent,result,role,mp,fgm,fga,fg_pct,
+           fg3m,fg3a,fg3_pct,fg2m,fg2a,fg2_pct,ftm,fta,ft_pct,orb,drb,trb,
+           ast,stl,blk,tov,pf,pts,gmsc,conference FROM (
+    SELECT pb.*, c.conference, ROW_NUMBER() OVER (
+        PARTITION BY pb.gameid,pb.player ORDER BY (c.conference IS NOT NULL) DESC,c.conference
+    ) AS conference_choice
     FROM players_box pb
     JOIN games g ON g.gameid = pb.gameid
     LEFT JOIN conference_aliases c
       ON c.season = g.season
      AND REPLACE(c.team, '–', '-') = REPLACE(pb.team, '–', '-')
-    ORDER BY pb.gameid, pb.player, (c.conference IS NOT NULL) DESC, c.conference
+    ) ranked_players WHERE conference_choice=1
 )
 INSERT INTO players_box_w_conferences
 SELECT * FROM player_rows

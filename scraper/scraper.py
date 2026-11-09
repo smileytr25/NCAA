@@ -1,7 +1,7 @@
 import pandas as pd 
 import numpy as np 
 import requests 
-from psycopg2.extras import execute_values
+from utility.sqlite_compat import execute_values
 from bs4 import BeautifulSoup, Comment 
 import time 
 from io import StringIO 

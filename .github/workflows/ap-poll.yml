@@ -1,41 +1,33 @@
 name: AP poll scraper
-
-on:
+'on':
   schedule:
-    - cron: "0 21 * * 1"
+  - cron: 0 21 * * 1
   workflow_dispatch:
     inputs:
       historical_backfill:
-        description: "Backfill every AP poll available since 1949"
+        description: Backfill every AP poll available since 1949
         required: false
         default: false
         type: boolean
-
 jobs:
   scrape-ap-poll:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Scrape AP poll
-        run: |
-          echo "Historical backfill: ${{ inputs.historical_backfill }}"
-          if [ "${{ inputs.historical_backfill }}" = "true" ]; then
-            python -u -m scraper.ap_poll_scraper --all
-          else
-            python -u -m scraper.ap_poll_scraper
-          fi
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          PYTHONUNBUFFERED: "1"
+    - name: Check out repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+    - name: Install dependencies
+      run: pip install -r requirements.txt
+    - name: Update and publish the local SQLite snapshot
+      run: python -u -m utility.sqlite_ci --task ap-poll
+    env:
+      PYTHONUNBUFFERED: '1'
+      INPUT_HISTORICAL_BACKFILL: ${{ inputs.historical_backfill }}
+permissions:
+  contents: write

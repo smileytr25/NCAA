@@ -28,6 +28,8 @@ _download_retry_after = 0.0
 
 def download_models():
     global _download_retry_after
+    if os.environ.get("MODEL_DOWNLOAD_ENABLED", "0") != "1":
+        return
     required = os.environ.get("R2_BUCKET")
     if not required:
         return

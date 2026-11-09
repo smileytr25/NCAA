@@ -1,11 +1,16 @@
-import os 
-import psycopg2 
+"""Local-only application database. Neon is never a runtime fallback."""
+import os
+from pathlib import Path
+
+from utility.sqlite_compat import Connection
+from utility.sqlite_sync import PERSONAL, RUNTIME, extract_personal, restore
+
 
 def get_db_connection():
-    database_url = os.getenv("DATABASE_URL")
-    if not database_url:
-        raise RuntimeError("DATABASE_URL environment variable is not set")
-
-    # Never let a transient DNS/database outage leave the API process (and the
-    # browser) waiting forever during startup or a request.
-    return psycopg2.connect(database_url, connect_timeout=15)
+    configured = os.getenv('NCAA_SQLITE_PATH')
+    path = Path(configured).expanduser().resolve() if configured else restore(RUNTIME)
+    if not path.exists():
+        raise FileNotFoundError(f'SQLite database missing: {path}. Run python -m utility.sqlite_sync restore.')
+    personal = Path(os.getenv('NCAA_PERSONAL_SQLITE_PATH', str(PERSONAL))).expanduser().resolve()
+    extract_personal(path, personal)
+    return Connection(path, personal_path=personal)

@@ -1,0 +1,7 @@
+{
+  "feature_version": "opponent-adjusted-v3-venues",
+  "training_through": "2026-04-06",
+  "holdout_starts": "2026-03-05",
+  "holdout_score_mae": 8.258946283849852,
+  "rows": 10106
+}

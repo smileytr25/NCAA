@@ -11,7 +11,8 @@ from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
-from psycopg2.extras import RealDictCursor, Json, execute_values
+from psycopg2.extras import RealDictCursor, Json
+from utility.sqlite_compat import execute_values
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 

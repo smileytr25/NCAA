@@ -1,50 +1,40 @@
 name: Game TV and streaming listings
-
-on:
+'on':
   schedule:
-    # Morning and afternoon Arizona time; refresh yesterday + next 14 days.
-    - cron: "0 13,23 * * *"
+  - cron: 0 13,23 * * *
   workflow_dispatch:
     inputs:
       start_date:
-        description: "First date (YYYY-MM-DD); blank uses yesterday"
+        description: First date (YYYY-MM-DD); blank uses yesterday
         type: string
       end_date:
-        description: "Last date (YYYY-MM-DD); blank uses today + 14 days"
+        description: Last date (YYYY-MM-DD); blank uses today + 14 days
         type: string
       season:
-        description: "Optional season filter (YYYY-YY)"
+        description: Optional season filter (YYYY-YY)
         type: string
       all_stored:
-        description: "Backfill all stored dates (optionally within season)"
+        description: Backfill all stored dates (optionally within season)
         type: boolean
         default: false
-
-concurrency:
-  group: game-broadcasts
-  cancel-in-progress: false
-
 jobs:
   import:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -r requirements.txt
-      - name: Refresh broadcast listings
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          START_DATE: ${{ inputs.start_date }}
-          END_DATE: ${{ inputs.end_date }}
-          SEASON: ${{ inputs.season }}
-          ALL_STORED: ${{ inputs.all_stored }}
-        run: |
-          args=()
-          [[ -z "$START_DATE" ]] || args+=(--start-date "$START_DATE")
-          [[ -z "$END_DATE" ]] || args+=(--end-date "$END_DATE")
-          [[ -z "$SEASON" ]] || args+=(--season "$SEASON")
-          [[ "$ALL_STORED" != "true" ]] || args+=(--all-stored)
-          python -u -m scraper.game_broadcasts_scraper "${args[@]}"
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install -r requirements.txt
+    - name: Update and publish the local SQLite snapshot
+      run: python -u -m utility.sqlite_ci --task game-broadcasts
+    env:
+      START_DATE: ${{ inputs.start_date }}
+      END_DATE: ${{ inputs.end_date }}
+      SEASON: ${{ inputs.season }}
+      ALL_STORED: ${{ inputs.all_stored }}
+permissions:
+  contents: write

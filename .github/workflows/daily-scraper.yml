@@ -1,61 +1,37 @@
 name: Daily NCAA scraper
-
-on:
+'on':
   schedule:
-    # 12:00 PM America/Phoenix (Arizona is UTC-7 year-round).
-    - cron: "0 19 * * *"
+  - cron: 0 19 * * *
   workflow_dispatch:
     inputs:
       start_date:
-        description: "First date to scrape (YYYY-MM-DD)"
+        description: First date to scrape (YYYY-MM-DD)
         required: false
         type: string
       end_date:
-        description: "Last date to scrape (YYYY-MM-DD, inclusive)"
+        description: Last date to scrape (YYYY-MM-DD, inclusive)
         required: false
         type: string
-
 jobs:
   scrape:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Run daily scraper
-        run: |
-          if [[ -n "${{ inputs.start_date }}" || -n "${{ inputs.end_date }}" ]]; then
-            python -u -m scraper.scraper \
-              --start-date "${{ inputs.start_date }}" \
-              --end-date "${{ inputs.end_date }}"
-          else
-            python -u -m scraper.scraper
-          fi
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DAY_SCORES_URL: ${{ secrets.DAY_SCORES_URL }}
-          PYTHONUNBUFFERED: "1"
-
-      - name: Refresh schedule and derived team data
-        run: python -u -m scraper.refresh_derived
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-
-      - name: Compute adjusted team ratings
-        run: python -u -m scraper.team_ratings_scraper
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-
-      - name: Refresh NCAA tournament brackets and archived inputs
-        run: python -u -m scraper.tournament_scraper --auto
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    - name: Check out repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install dependencies
+      run: pip install -r requirements.txt
+    - name: Update and publish the local SQLite snapshot
+      run: python -u -m utility.sqlite_ci --task daily-scraper
+    env:
+      DAY_SCORES_URL: ${{ secrets.DAY_SCORES_URL }}
+      PYTHONUNBUFFERED: '1'
+      INPUT_START_DATE: ${{ inputs.start_date }}
+      INPUT_END_DATE: ${{ inputs.end_date }}
+permissions:
+  contents: write

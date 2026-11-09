@@ -106,7 +106,7 @@ def polling_status():
                         (to_jsonb(s)->>'succeeded')::boolean FROM espn_poll_state s WHERE id=1""")
                     row = cursor.fetchone()
                 now = datetime.now(timezone.utc)
-                enabled = os.getenv('ESPN_POLLING_ENABLED', '1').lower() not in {'0', 'false', 'no'}
+                enabled = os.getenv('ESPN_POLLING_ENABLED', '0').lower() not in {'0', 'false', 'no'}
                 return dict(enabled=enabled, updating=updating,
                             interval_seconds=INTERVAL, server_time=now.isoformat(),
                             last_attempt_at=row[0].isoformat() if row else None,
@@ -119,7 +119,7 @@ def polling_status():
 
 def start():
     global _thread
-    if os.getenv('ESPN_POLLING_ENABLED', '1').lower() in {'0', 'false', 'no'}:
+    if os.getenv('ESPN_POLLING_ENABLED', '0').lower() in {'0', 'false', 'no'}:
         return
     if _thread is not None and _thread.is_alive():
         return

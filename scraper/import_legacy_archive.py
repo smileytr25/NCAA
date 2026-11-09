@@ -15,7 +15,7 @@ import unicodedata
 from zipfile import ZipFile
 
 from dotenv import load_dotenv
-from psycopg2.extras import execute_values
+from utility.sqlite_compat import execute_values
 
 from utility.db import get_db_connection
 from utility.util import get_season

@@ -1,41 +1,41 @@
 name: Schedule scraper
-
-on:
+'on':
   workflow_dispatch:
     inputs:
       season:
-        description: "Season to import, such as 2026-27"
+        description: Season to import, such as 2026-27
         required: true
-        default: "2026-27"
+        default: 2026-27
         type: string
       start_date:
-        description: "Optional start override (YYYY-MM-DD)"
+        description: Optional start override (YYYY-MM-DD)
         required: false
         type: string
       end_date:
-        description: "Optional end override (YYYY-MM-DD)"
+        description: Optional end override (YYYY-MM-DD)
         required: false
         type: string
-
 jobs:
   scrape-schedule:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-      - name: Import season schedule
-        run: |
-          args=(--season "${{ inputs.season }}")
-          if [ -n "${{ inputs.start_date }}" ]; then args+=(--start-date "${{ inputs.start_date }}"); fi
-          if [ -n "${{ inputs.end_date }}" ]; then args+=(--end-date "${{ inputs.end_date }}"); fi
-          python -u -m scraper.schedule_scraper "${args[@]}"
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          PYTHONUNBUFFERED: "1"
+    - name: Check out repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+    - name: Install dependencies
+      run: pip install -r requirements.txt
+    - name: Update and publish the local SQLite snapshot
+      run: python -u -m utility.sqlite_ci --task schedule-scraper
+    env:
+      PYTHONUNBUFFERED: '1'
+      INPUT_SEASON: ${{ inputs.season }}
+      INPUT_START_DATE: ${{ inputs.start_date }}
+      INPUT_END_DATE: ${{ inputs.end_date }}
+permissions:
+  contents: write

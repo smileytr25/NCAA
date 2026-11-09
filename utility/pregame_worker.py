@@ -181,7 +181,7 @@ def _run():
 
 def start():
     global _thread
-    if os.getenv('PREGAME_ARCHIVING_ENABLED', '1').lower() in {'0', 'false', 'no'}:
+    if os.getenv('PREGAME_ARCHIVING_ENABLED', '0').lower() in {'0', 'false', 'no'}:
         return
     if _thread is None or not _thread.is_alive():
         _thread = threading.Thread(target=_run, name='pregame-archive', daemon=True)

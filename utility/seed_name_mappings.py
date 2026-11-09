@@ -127,9 +127,6 @@ def mapping_rows():
 
 def main():
     load_dotenv()
-    if not os.getenv("DATABASE_URL"):
-        raise RuntimeError("DATABASE_URL environment variable is not set")
-
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:

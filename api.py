@@ -1,6 +1,7 @@
 from enum import CONFORM
 from operator import is_
 import psycopg2
+import sqlite3
 from contextlib import closing
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -22,6 +23,7 @@ import pickle
 import json 
 from datetime import datetime 
 import time 
+import threading
 from pathlib import Path 
 import joblib 
 from scipy.interpolate import interp1d 
@@ -82,57 +84,84 @@ from modeling.game_prediction import (
 from modeling.adjusted_efficiency import AdjustedEfficiencyModel
 from modeling.data import load_history, load_net_rankings
 
-conn = get_db_connection()
-from utility.schedule_guards import install_schedule_guards
-install_schedule_guards(conn)
-conn.commit()
+def _load_local_frames():
+    global players_box_df, matchups_df, conferences_df, ap_poll, logo_images_df, schedule_df, games_df, net_rankings_df, kenpom_rankings_df, team_ratings_df, conference_tournament_winners, conferences, team_ratings
+    conn = get_db_connection()
+    from utility.schedule_guards import install_schedule_guards
+    install_schedule_guards(conn)
+    conn.commit()
 
-print("Loading data...")
 
-players_box_df = pd.read_sql("SELECT * FROM players_box_w_conferences", conn)
-matchups_df = pd.read_sql("SELECT * FROM matchups_w_conferences", conn)
-conferences_df = pd.read_sql("""
-    SELECT * FROM conferences
-    WHERE season = COALESCE(
-        (SELECT season FROM display_games ORDER BY date DESC LIMIT 1),
-        (SELECT MAX(season) FROM conferences)
-    )
-""", conn)
-ap_poll = pd.read_sql("SELECT * FROM current_ap", conn)
-logo_images_df = pd.read_sql("SELECT * FROM logo_images", conn)
-schedule_df = pd.read_sql("SELECT * FROM display_schedule", conn)
-games_df = pd.read_sql("SELECT * FROM display_games", conn)
-net_rankings_df = pd.read_sql("SELECT * FROM net_rankings", conn)
-kenpom_rankings_df = pd.read_sql("SELECT * FROM kenpom_rankings", conn)
-team_ratings_df = pd.read_sql("SELECT * FROM team_ratings", conn)
-conference_tournament_winners = pd.read_sql("SELECT * FROM conference_tournament_winners", conn)
-# pandas leaves the psycopg2 connection in the transaction that performed the
-# startup reads.  Commit here so the API does not retain AccessShareLocks while
-# the ESPN worker applies its additive migrations and refreshes the display
-# views in a separate process.
-conn.commit()
+    players_box_df = pd.read_sql("SELECT * FROM players_box_w_conferences", conn)
+    matchups_df = pd.read_sql("SELECT * FROM matchups_w_conferences", conn)
+    conferences_df = pd.read_sql("""
+        SELECT * FROM conferences
+        WHERE season = COALESCE(
+            (SELECT season FROM display_games ORDER BY date DESC LIMIT 1),
+            (SELECT MAX(season) FROM conferences)
+        )
+    """, conn)
+    ap_poll = pd.read_sql("SELECT * FROM current_ap", conn)
+    logo_images_df = pd.read_sql("SELECT * FROM logo_images", conn)
+    schedule_df = pd.read_sql("SELECT * FROM display_schedule", conn)
+    games_df = pd.read_sql("SELECT * FROM display_games", conn)
+    net_rankings_df = pd.read_sql("SELECT * FROM net_rankings", conn)
+    kenpom_rankings_df = pd.read_sql("SELECT * FROM kenpom_rankings", conn)
+    team_ratings_df = pd.read_sql("SELECT * FROM team_ratings", conn)
+    conference_tournament_winners = pd.read_sql("SELECT * FROM conference_tournament_winners", conn)
+    conn.commit()
 
-print("Data loading complete...")
 
-conferences = conferences_df.conference.unique().tolist()
-players_box_df = players_box_df[players_box_df.player != 'School Totals']
+    conferences = conferences_df.conference.unique().tolist()
+    players_box_df = players_box_df[players_box_df.player != 'School Totals']
 
-if team_ratings_df.empty:
-    team_ratings = {}
-else:
-    latest_ratings = team_ratings_df.sort_values("ranking_date").drop_duplicates("team", keep="last")
-    team_ratings = {
-        row.team: {
-            "AdjO": row.adjoff,
-            "AdjD": row.adjdef,
-            "Pyth": row.adjpythagorean,
+    if team_ratings_df.empty:
+        team_ratings = {}
+    else:
+        latest_ratings = team_ratings_df.sort_values("ranking_date").drop_duplicates("team", keep="last")
+        team_ratings = {
+            row.team: {
+                "AdjO": row.adjoff,
+                "AdjD": row.adjdef,
+                "Pyth": row.adjpythagorean,
+            }
+            for row in latest_ratings.itertuples()
         }
-        for row in latest_ratings.itertuples()
-    }
+    conn.close()
+
+
+_load_local_frames()
 
 app = Flask(__name__)
 CORS(app)
 app.teardown_appcontext(close_query_connection)
+
+from utility.sqlite_sync import SNAPSHOTS
+from modeling.model_prediction import MODEL_DIR, load_models
+_snapshot_refresh_lock = threading.Lock()
+
+def _local_file_stamp():
+    files = [SNAPSHOTS / 'manifest.json', MODEL_DIR / 'model_manifest.json']
+    return tuple(path.stat().st_mtime_ns if path.exists() else None for path in files)
+
+_local_file_revision = _local_file_stamp()
+
+@app.before_request
+def _refresh_pulled_sqlite_data():
+    global _local_file_revision
+    revision = _local_file_stamp()
+    if revision == _local_file_revision:
+        return
+    with _snapshot_refresh_lock:
+        if revision == _local_file_revision:
+            return
+        if revision[0] != _local_file_revision[0]:
+            _load_local_frames()
+            _prediction_inputs.cache_clear()
+        if revision[1] != _local_file_revision[1]:
+            load_models.cache_clear()
+        _local_file_revision = revision
+
 
 PREDICTION_SAMPLES = 6000
 PREDICTION_SIMS = 60
@@ -470,18 +499,22 @@ def game_metrics():
 # they live here now so the Flask application has one route module.
 
 def _logo_sql(team_column):
-    """Look up a team logo through the canonical aliases stored in Neon."""
+    """Look up a team logo through the local canonical aliases."""
     return f"""(
-        SELECT li.logo_url FROM logo_images li
+        SELECT logo_url FROM (
+        SELECT li.logo_url, (li.name = {team_column}) AS exact_match,
+               (REPLACE(li.name, '–', '-') = REPLACE({team_column}, '–', '-')) AS punctuation_match,
+               li.season AS logo_season FROM logo_images li
         LEFT JOIN name_mappings nm ON nm.mapping_type = 'team' AND nm.source = 'logo'
           AND ((nm.source_name = li.name AND nm.canonical_name = REPLACE({team_column}, '–', '-'))
             OR (nm.canonical_name = li.name AND nm.source_name = REPLACE({team_column}, '–', '-')))
         WHERE li.name = {team_column}
            OR REPLACE(li.name, '–', '-') = REPLACE({team_column}, '–', '-')
+           OR LOWER(REGEXP_REPLACE(li.name, '[^[:alnum:]]', '', 'g')) =
+              LOWER(REGEXP_REPLACE({team_column}, '[^[:alnum:]]', '', 'g'))
            OR nm.source_name IS NOT NULL
-        ORDER BY (li.name = {team_column}) DESC,
-                 (REPLACE(li.name, '–', '-') = REPLACE({team_column}, '–', '-')) DESC,
-                 li.season DESC LIMIT 1
+        ) logo_choices
+        ORDER BY exact_match DESC, punctuation_match DESC, logo_season DESC LIMIT 1
     )"""
 
 
@@ -925,7 +958,7 @@ def game_detail(gameid):
         SELECT sides.team,
                COUNT(g.gameid) FILTER (WHERE g.winner = sides.team) AS wins,
                COUNT(g.gameid) FILTER (WHERE g.winner <> sides.team) AS losses
-        FROM (VALUES (%s::text), (%s::text)) AS sides(team)
+        FROM (SELECT %s AS team UNION ALL SELECT %s AS team) sides
         LEFT JOIN display_games g ON g.season = %s AND g.date < %s
           AND (g.home_team = sides.team OR g.away_team = sides.team)
         GROUP BY sides.team
@@ -1010,7 +1043,7 @@ def game_prediction(gameid):
             from utility.model_evaluation import archive_pregame
             try:
                 archive_pregame(connection, game, prediction)
-            except psycopg2.Error:
+            except (psycopg2.Error, sqlite3.Error):
                 connection.rollback()
                 app.logger.exception('Could not archive this pregame forecast')
 
@@ -1098,7 +1131,7 @@ def espn_polling_status():
     from utility.espn_poller import polling_status
     try:
         response = jsonify(polling_status())
-    except psycopg2.Error:
+    except (psycopg2.Error, sqlite3.Error):
         response = jsonify({'error': 'ESPN polling status unavailable'})
         response.status_code = 503
     response.headers['Cache-Control'] = 'no-store'
@@ -1644,13 +1677,13 @@ def watchlist_detail(list_id):
                      {_logo_sql('i.home_team')} AS home_logo,
                      {_ap_rank_sql('i.away_team', 'i.game_date')} AS away_rank,
                      {_ap_rank_sql('i.home_team', 'i.game_date')} AS home_rank
-                     FROM watch_list_items i LEFT JOIN LATERAL (
-                         SELECT gameid, away_points, home_points FROM display_games
-                         WHERE date=i.game_date AND (gameid=i.gameid OR
-                             ({_canonical_team_sql('away_team')}={_canonical_team_sql('i.away_team')}
-                              AND {_canonical_team_sql('home_team')}={_canonical_team_sql('i.home_team')}))
-                         ORDER BY (gameid=i.gameid) DESC LIMIT 1
-                     ) g ON TRUE WHERE i.watch_list_id=%s
+                     FROM watch_list_items i LEFT JOIN display_games g ON g.gameid=(
+                         SELECT candidate.gameid FROM display_games candidate
+                         WHERE candidate.date=i.game_date AND (candidate.gameid=i.gameid OR
+                             ({_canonical_team_sql('candidate.away_team')}={_canonical_team_sql('i.away_team')}
+                              AND {_canonical_team_sql('candidate.home_team')}={_canonical_team_sql('i.home_team')}))
+                         ORDER BY candidate.gameid LIMIT 1
+                     ) AND g.date=i.game_date WHERE i.watch_list_id=%s
                      AND NOT EXISTS (SELECT 1 FROM schedule_exclusions x WHERE x.active
                         AND x.game_date=i.game_date AND (x.gameid=i.gameid OR
                         schedule_pair_key(x.away_team,x.home_team)=schedule_pair_key(i.away_team,i.home_team)))
@@ -1698,7 +1731,7 @@ def add_watchlist_item(list_id):
             (list_id, str(payload["season"]).strip(), str(payload["date"])[:10],
              str(payload["gameid"]).strip(), str(payload["away_team"]).strip(),
              str(payload["home_team"]).strip(), list_id), one=True)
-    except (psycopg2.errors.InvalidDatetimeFormat, psycopg2.errors.CheckViolation):
+    except (psycopg2.errors.InvalidDatetimeFormat, psycopg2.errors.CheckViolation, sqlite3.IntegrityError):
         return jsonify({"error": "Invalid game date or team data"}), 400
     if not row:
         if not _query("SELECT 1 FROM watch_lists WHERE id=%s", (list_id,), one=True):
@@ -1926,7 +1959,7 @@ if MODEL_ARCHIVE_READY:
 
 if __name__ == "__main__":
     app.run(
-        host="0.0.0.0",
+        host=os.getenv("HOST", "127.0.0.1"),
         port=int(os.getenv("PORT", 4000)),
         debug=os.getenv("FLASK_DEBUG", "0") == "1",
         threaded=True,

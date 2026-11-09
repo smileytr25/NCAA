@@ -43,7 +43,8 @@ class EspnPollerTests(unittest.TestCase):
         last = datetime(2026, 11, 2, 19, 0, tzinfo=timezone.utc)
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = [(False,), ('espn_poll_state',), (last, last, True)]
-        with patch.object(espn_poller, 'get_db_connection', return_value=connection):
+        with patch.object(espn_poller, 'get_db_connection', return_value=connection), \
+                patch.dict('os.environ', {'ESPN_POLLING_ENABLED': '1'}):
             status = espn_poller.polling_status()
         self.assertTrue(status['updating'])
         self.assertEqual(status['next_update_at'], '2026-11-02T19:02:00+00:00')
