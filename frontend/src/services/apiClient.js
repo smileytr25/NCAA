@@ -1,7 +1,7 @@
 const base = (import.meta.env?.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
 // Bump when response semantics change; discard cached games with missing logos.
-const CACHE_PREFIX = "courtside-api-cache:v40:";
+const CACHE_PREFIX = "courtside-api-cache:v41:";
 const memoryCache = new Map();
 const inFlight = new Map();
 

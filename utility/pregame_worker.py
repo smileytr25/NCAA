@@ -44,7 +44,7 @@ def collect(**options):
             return _collect(**options)
 
 
-def _collect(start_date=None, end_date=None, batch_size=BATCH_SIZE, strict=False):
+def _collect(start_date=None, end_date=None, batch_size=BATCH_SIZE, strict=False, allow_missed_deadlines=False):
     from psycopg2.extras import RealDictCursor
     from utility.game_broadcasts import attach_broadcasts, name_key
     from utility.model_evaluation import archive_pregame
@@ -141,7 +141,9 @@ def _collect(start_date=None, end_date=None, batch_size=BATCH_SIZE, strict=False
                 summary['failed'] += 1
                 LOGGER.exception('Pregame archive failed for %s; next batch will retry', game['gameid'])
     LOGGER.warning('Pregame archive coverage: %s', json.dumps(summary, sort_keys=True))
-    if strict and (summary['failed'] or summary['missed_deadline'] or summary['deferred']):
+    if summary['missed_deadline'] and allow_missed_deadlines:
+        LOGGER.warning('Past-deadline games cannot be recovered as verified pregame forecasts; publishing available coverage.')
+    if strict and (summary['failed'] or summary['deferred'] or (summary['missed_deadline'] and not allow_missed_deadlines)):
         raise RuntimeError('Incomplete verified pregame coverage: ' + json.dumps(summary, sort_keys=True))
     return summary
 
@@ -151,6 +153,7 @@ def main(argv=None):
     parser.add_argument('--date', type=date.fromisoformat, help='Only this Arizona game date (YYYY-MM-DD)')
     parser.add_argument('--all-games', action='store_true', help='Process the entire date range without the background batch limit')
     parser.add_argument('--strict', action='store_true', help='Fail if any scheduled game lacks a verified archive')
+    parser.add_argument('--allow-missed-deadlines', action='store_true', help='Report permanent deadline misses without failing; strict mode still fails on errors and deferred games')
     args = parser.parse_args(argv)
     from dotenv import load_dotenv
     from utility.model_evaluation import install_archive
@@ -158,6 +161,8 @@ def main(argv=None):
     with closing(get_db_connection()) as connection:
         install_archive(connection)
     options = dict(strict=args.strict)
+    if args.allow_missed_deadlines:
+        options['allow_missed_deadlines'] = True
     if args.date:
         options.update(start_date=args.date, end_date=args.date)
     if args.all_games:

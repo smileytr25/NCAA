@@ -8,6 +8,12 @@ export default function TournamentBracket({ data, region, projected }) {
     const firstFour = data.games.filter((game) => game.round === 0);
     const semis = data.games.filter((game) => game.round === 5);
     const championship = data.games.find((game) => game.round === 6);
+    // Twelve games means the 76-team field; four is the traditional First Four.
+    const expanded = firstFour.length > 4;
+    const openingName = expanded ? "Opening Round" : "First Four";
+    const openingCaption = expanded
+        ? `${projected ? "Projected" : "Actual"}: ${firstFour.length * 2} teams play ${firstFour.length} games for the last spots in the 64-team bracket`
+        : `${projected ? "Projected" : "Actual"} opening games feeding the regional brackets`;
     return <>
         <section>
             <SectionHeading title={`${region} region`} caption="Each path to the Final Four. Scroll sideways to see every round." />
@@ -18,7 +24,7 @@ export default function TournamentBracket({ data, region, projected }) {
                 </div>)}</div>
             </div>
         </section>
-        {!!firstFour.length && <section className="mt-14"><SectionHeading title="First Four" caption={`${projected ? "Projected" : "Actual"} opening games feeding the regional brackets`} /><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{firstFour.map((game) => <div key={game.id}><p className="mb-2 text-[13px] text-slate-500">{game.region}</p><BracketMatchup game={game} projected={projected} /></div>)}</div></section>}
+        {!!firstFour.length && <section className="mt-14"><SectionHeading title={openingName} caption={openingCaption} /><div className="stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{firstFour.map((game) => <div key={game.id}><p className="mb-2 text-[13px] text-slate-500">{game.region}{game.teams[0]?.seed ? ` · ${game.teams[0].seed} seed` : ""}</p><BracketMatchup game={game} projected={projected} /></div>)}</div></section>}
         <section className="mt-14">
             <SectionHeading title="The championship path" caption={projected ? "Every winner advances from a model prediction using the same frozen inputs." : "Final Four and championship results through the selected date."} />
             <div className="grid items-center gap-6 lg:grid-cols-[1fr_1fr_0.9fr]">

@@ -25,7 +25,7 @@ if [[ -f "${GITHUB_ENV:-}" ]]; then set -a; source "$GITHUB_ENV"; set +a; fi
 
 # Archive every scheduled game and verify coverage
 for attempt in 1 2 3; do
-  if python -u -m utility.pregame_worker --date "$GAME_DATE" --all-games --strict; then
+  if python -u -m utility.pregame_worker --date "$GAME_DATE" --all-games --strict --allow-missed-deadlines; then
     exit 0
   fi
   if [[ "$attempt" -lt 3 ]]; then

@@ -188,7 +188,16 @@ Do not run `db_init.sql` against an existing Neon database: it drops tables and 
 
 ## Product routes
 
-The React app includes the home overview, day game carousel and standouts, Games calendar, game box scores with pregame records, team and player directories and detail pages with statistic ranks, leaderboards, NET/KenPom/AP rankings, conference standings, searchable matchup comparison, March Lab, and a projected tournament bracket. The bracket uses the latest NET snapshot: recorded conference tournament winners claim automatic places when available; otherwise the highest NET team in each conference is a placeholder. The remaining places and seeds follow NET order. It is an estimate, and the page identifies the source date and placeholder count.
+The React app includes the home overview, day game carousel and standouts, Games calendar, game box scores with pregame records, team and player directories and detail pages with statistic ranks, leaderboards, NET/KenPom/AP rankings, conference standings, searchable matchup comparison, March Lab, and a projected tournament bracket. The bracket follows the NCAA's select, seed, and place process: KenPom and the AP poll order the teams (the NET and Quadrant results join once published), seasons from 2026-27 use the 76-team format (32 automatic bids, 44 at-large, a 24-team Opening Round paired by neighbors on the seed list), and placement applies conference separation, regional balance, and rematch avoidance (`utility/bracket_projection.py`). Recorded conference tournament winners claim automatic places when available; otherwise the best-ranked team in each conference is a placeholder.
+
+Game outcomes use a win probability from a blend of the site's opponent-adjusted model and KenPom, calibrated to every NCAA tournament game since 2008. Which upsets appear is decided per seed pairing: the underdog is picked when its win probability reaches that pairing's threshold, tuned so replayed historical tournaments show the same upsets per round, and a round never has fewer or more upsets than real tournaments have had. The thresholds live in `modeling/tournament_calibration.json`. To regenerate them (and see the history, model comparison, and backtest):
+
+```bash
+pip install kagglehub
+python -m modeling.tournament_history --write
+```
+
+The projected bracket is a realistic one, not the most accurate one: backtested picks get about 35 of 63 games right against about 40 for always picking the favorite. It is an estimate, and the page identifies the source date and placeholder count.
 
 Matchup predictions use versioned quantile models when compatible artifacts are
 available. Otherwise they use the opponent-adjusted scoring model. Both require
@@ -323,6 +332,8 @@ tables: `tournament_brackets`, `bracket_net_snapshots`, and `bracket_simulations
 
 The historical projection is a reconstruction from the latest available NET
 archive before the tournament, with game history frozen before the First Four.
+For current-season dates without NET, the same projection path uses a composite
+of available KenPom, schedule strength, standings record, and AP rank instead.
 The dated NET archive comes from Bracketologists; fetch dates are not treated as
 ranking effective dates. All 67 games are simulated with the existing neutral-site
 opponent-adjusted model and cached by season, cutoff date and model version. Latest trained
@@ -348,8 +359,9 @@ the global lock independently of the frozen historical tournament simulation.
 The watchlist uses 76 places (32 automatic, 44 at-large) from 2026–27 and the
 68-place, 31-conference format for the recent historical seasons. It includes
 conference-bid contenders, projected at-large teams, the last four in, first
-eight out, and additional KenPom Top 100 candidates. Without NET, KenPom supplies
-watch candidates only. Incomplete conference data does not create extra at-large
+eight out, and additional KenPom Top 100 candidates. Before NET is published,
+the watchlist uses the same
+composite of KenPom, schedule strength, standings record, and AP rank. Incomplete conference data does not create extra at-large
 places. The existing historical bracket simulation remains a 68-team reconstruction.
 
 This is an editorial estimate informed by the NCAA's selection criteria, not an
@@ -483,13 +495,14 @@ minutes while running. A Postgres transaction advisory lock prevents overlapping
 refreshes across workers, and `espn_poll_state` shares the two-minute cooldown
 across restarts and instances. A restart checks immediately but skips a refresh
 if another process attempted one within two minutes. Runs have a 105-second
-timeout and log to the API console. Set `ESPN_POLLING_ENABLED=0` to disable it.
+timeout and log to the API console. ESPN polling is always enabled while the API
+host is running.
 The API host must stay running for polling to continue. The separate ESPN score
 GitHub workflow has been removed; the TV/streaming listings workflow remains.
 
 The global ESPN countdown in the header reads `/api/espn/status`. It uses the
 shared last-attempt time plus 120 seconds, accounts for server clock skew, and
-shows active, paused, unavailable and retry states. The API timer targets start-
+shows active, unavailable and retry states. The API timer targets start-
 to-start cadence rather than adding another two minutes after each import.
 On successful completion, open panels invalidate their live-data caches and
 refresh in place. The status endpoint and browser never trigger a scrape.

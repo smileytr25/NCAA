@@ -5,7 +5,8 @@ def build_watchlist(net, kenpom, winners, season):
     size, auto_slots = (76, 32) if int(season[:4]) >= 2026 else (68, 31)
     kp = {r['team']: r for r in kenpom}
     teams = {}
-    for row in sorted(net, key=lambda r: r['net_rank']):
+    order = lambda r: r.get('selection_rank') or r.get('net_rank') or 9999
+    for row in sorted(net, key=order):
         if row.get('conference') != 'Not D1':
             teams.setdefault(row['team'], dict(row))
     for name, row in kp.items():
@@ -16,13 +17,18 @@ def build_watchlist(net, kenpom, winners, season):
         n = lambda key: row.get(key) or 0
         # NET anchors the resume; quality wins, bad losses and road results
         # complement it. KenPom contributes predictive evidence, when available.
-        if row.get('net_rank'):
+        if row.get('ranking_source') == 'composite':
+            # Already blended: KenPom and the AP poll lead, with the NET and
+            # Quadrant results folded in once published. Share the bracket's
+            # lower-is-better selection rank so both views agree.
+            row['selection_score'] = row.get('selection_rank', row.get('net_rank'))
+        elif row.get('net_rank'):
             base = 0.8 * row['net_rank'] + 0.2 * (row['kenpom_rank'] or row['net_rank'])
             row['selection_score'] = round(base - 3*n('quad1_wins') - n('quad2_wins')
                 + 3*n('quad3_losses') + 6*n('quad4_losses') - 0.5*n('road_wins'), 2)
         else:
             row['selection_score'] = None
-    ranked = sorted((r for r in teams.values() if r['selection_score'] is not None), key=lambda r: (r['selection_score'], r['net_rank'], r['team']))
+    ranked = sorted((r for r in teams.values() if r['selection_score'] is not None), key=lambda r: (r['selection_score'], order(r), r['team']))
     automatic = {}
     for row in ranked:
         if row.get('conference'):

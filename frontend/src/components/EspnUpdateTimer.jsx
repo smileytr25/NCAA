@@ -32,12 +32,11 @@ export default function EspnUpdateTimer({ className = "" }) {
     const countdown = remaining == null ? null : `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
     let label = "Connecting…";
     if (unavailable) label = "Unavailable";
-    else if (status?.enabled === false) label = "Paused";
     else if (status?.updating) label = "Updating…";
     else if (countdown && remaining > 0) label = `${status.succeeded === false ? "Retry in" : "Next in"} ${countdown}`;
     else if (status) label = "Update due";
     const updating = status?.updating && !unavailable;
-    const healthy = status && !unavailable && status.enabled !== false && status.succeeded !== false;
+    const healthy = status && !unavailable && status.succeeded !== false;
     const dot = updating ? "bg-accent animate-pulse" : healthy ? "bg-positive" : "bg-slate-600";
     return <div className={`flex items-center gap-2 text-[13px] text-slate-500 ${className}`} title="Live scores sync with ESPN on a schedule">
         <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${dot}`} />

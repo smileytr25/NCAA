@@ -21,7 +21,7 @@ def run(task, attempts=4):
     if branch.startswith('-') or '..' in branch: raise ValueError('Invalid publication branch')
     path = ROOT / '.local/ci.sqlite'
     env = dict(os.environ, NCAA_SQLITE_PATH=str(path), NCAA_PERSONAL_SQLITE_PATH=str(ROOT / '.local/ci-personal.sqlite'),
-               ESPN_POLLING_ENABLED='0', PREGAME_ARCHIVING_ENABLED='0', MODEL_DOWNLOAD_ENABLED='0')
+               PREGAME_ARCHIVING_ENABLED='0', MODEL_DOWNLOAD_ENABLED='0')
     env.pop('DATABASE_URL', None)
     env.pop('NEON_DATABASE_URL', None)
     git('config', 'user.name', 'github-actions[bot]')

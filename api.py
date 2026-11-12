@@ -1876,13 +1876,19 @@ def bracket_watchlist():
     from utility.field_watchlist import build_watchlist
     cutoff = _as_of_arg() or date.today()
     season = get_season(cutoff)
-    rows = _query(f"""
+    net_rows = _query(f"""
         SELECT n.*, {_logo_sql('n.team')} AS logo_url FROM net_rankings n
         WHERE n.season=%s AND source_through_date=(SELECT MAX(source_through_date)
             FROM net_rankings WHERE season=%s AND source_through_date<=%s)
         ORDER BY net_rank
     """, (season, season, cutoff))
-    rows = _canonicalize_rankings(rows)
+    net_rows = _canonicalize_rankings(net_rows)
+    ranking_source = "NET"
+    rows = net_rows
+    fallback_builder = globals().get("_fallback_bracket_rankings")
+    if fallback_builder:
+        rows = fallback_builder(season, cutoff, net_rows) or net_rows
+        ranking_source = "composite" if rows is not net_rows else "NET"
     kp = _watch_kenpom(cutoff)
     winners = _canonicalize_rankings(_query("""SELECT conference, team FROM conference_tournament_winners
         WHERE season=%s AND tournament_date<=%s""", (int(season[:4])+1, cutoff)))
@@ -1891,8 +1897,11 @@ def bracket_watchlist():
         GROUP BY season ORDER BY season DESC LIMIT 1""", (arizona_today(),), one=True)
     result = build_watchlist(rows, kp, {r['conference']: r['team'] for r in winners}, season)
     return jsonify({**result, "as_of": cutoff.isoformat(), "season": season,
-                    "net_date": rows[0]['source_through_date'] if rows else None,
+                    "ranking_source": ranking_source,
+                    "net_date": net_rows[0]['source_through_date'] if net_rows else None,
+                    "ranking_date": rows[0].get('through_date') if rows else None,
                     "kenpom_date": kp[0]['ranking_date'] if kp else None,
+                    "has_net": bool(net_rows),
                     "available_kenpom": available_kp})
 
 
@@ -1907,8 +1916,77 @@ def bracket_tournament():
     return jsonify(_tournament_payload())
 
 
+def _fallback_bracket_rankings(season, cutoff, net_rows=()):
+    """Rank every team for selection: KenPom and AP lead; the NET joins once published."""
+    from utility.bracket_rankings import build_composite_rankings
+
+    teams = _query(f"""
+        SELECT c.team, c.conference, {_logo_sql('c.team')} AS logo_url
+        FROM conferences c
+        WHERE c.season=%s AND c.conference <> 'Not D1'
+    """, (season,))
+    teams = _canonicalize_rankings(teams)
+    kenpom = _watch_kenpom(cutoff)
+    ap = _query("""
+        SELECT team, rank, poll_date AS through_date
+        FROM ap_polls
+        WHERE poll_id=(SELECT poll_id FROM ap_polls
+                       WHERE season=%s AND poll_date::date<=%s
+                       ORDER BY poll_date::date DESC, poll_id DESC LIMIT 1)
+        ORDER BY rank
+    """, (season, cutoff))
+    ap = _canonicalize_rankings(ap, source="ap")
+    standings = _query("""
+        SELECT team, SUM(wins) AS wins, SUM(losses) AS losses
+        FROM (
+            SELECT away_team AS team,
+                   CASE WHEN away_points > home_points THEN 1 ELSE 0 END AS wins,
+                   CASE WHEN away_points < home_points THEN 1 ELSE 0 END AS losses
+            FROM display_games
+            WHERE season=%s AND date<=%s AND away_points IS NOT NULL AND home_points IS NOT NULL
+            UNION ALL
+            SELECT home_team AS team,
+                   CASE WHEN home_points > away_points THEN 1 ELSE 0 END AS wins,
+                   CASE WHEN home_points < away_points THEN 1 ELSE 0 END AS losses
+            FROM display_games
+            WHERE season=%s AND date<=%s AND away_points IS NOT NULL AND home_points IS NOT NULL
+        ) records
+        GROUP BY team
+    """, (season, cutoff, season, cutoff))
+    sos = _query("""
+        SELECT m.team, AVG(r.adjpythagorean) AS sos
+        FROM matchups_w_conferences m
+        JOIN team_ratings r ON r.season=m.season AND r.team=m.opponent
+        WHERE m.season=%s AND m.date<=%s
+          AND r.ranking_date=(SELECT MAX(ranking_date) FROM team_ratings
+                              WHERE season=%s AND ranking_date<=%s)
+        GROUP BY m.team
+    """, (season, cutoff, season, cutoff))
+    return build_composite_rankings(teams, kenpom, ap, standings, sos, cutoff.isoformat(), net=net_rows or ())
+
+
+def _bracketing_context(season, cutoff):
+    """Schedule and results the bracketing rules need: how often teams meet,
+    who has already played whom, and head-to-head results."""
+    meetings, games_seen = {}, set()
+    for row in _query("SELECT gameid, team, opponent FROM display_schedule WHERE season=%s", (season,)):
+        pair = frozenset((row["team"], row["opponent"]))
+        if (row["gameid"], pair) not in games_seen:
+            games_seen.add((row["gameid"], pair))
+            meetings[pair] = meetings.get(pair, 0) + 1
+    results, played = {}, set()
+    for row in _query("""SELECT away_team, home_team, away_points, home_points FROM display_games
+                         WHERE season=%s AND date<=%s AND away_points IS NOT NULL AND home_points IS NOT NULL""", (season, cutoff)):
+        pair = frozenset((row["away_team"], row["home_team"]))
+        played.add(pair)
+        winner = row["away_team"] if row["away_points"] > row["home_points"] else row["home_team"]
+        results.setdefault(pair, {})
+        results[pair][winner] = results[pair].get(winner, 0) + 1
+    return {"meetings": meetings, "played": played, "results": results}
+
+
 def _tournament_payload():
-    from utility.bracket_projection import build_projection
+    from utility.bracket_projection import build_projection, field_format
     from utility.tournament import MODEL_VERSION, actual_as_of, simulate_projection
     from modeling.form_projection import estimate_matchup
     from modeling.adjusted_efficiency import AdjustedEfficiencyModel
@@ -1924,7 +2002,7 @@ def _tournament_payload():
     cutoff = min(as_of, date.fromisoformat(tournament["starts_on"]) - timedelta(days=1)) if tournament else as_of
     payload = {"season": season, "as_of": as_of.isoformat(), "actual": actual, "projection": None,
                "actual_message": "The tournament field is not available at this point in the selected season.",
-               "projection_message": "No NET snapshot is available on or before this date in the selected season."}
+               "projection_message": "No ranking data is available on or before this date in the selected season."}
     cached = _query("SELECT projection_json FROM bracket_simulations WHERE season=%s AND cutoff_date=%s AND model_version=%s",
                     (season, cutoff, MODEL_VERSION), one=True) if tables["simulations"] else None
     if cached:
@@ -1947,31 +2025,66 @@ def _tournament_payload():
             ORDER BY n.team,n.ranking_date DESC
         """, (season, season, cutoff))
         rows = _canonicalize_rankings(rows)
+    has_net = bool(rows)
+    # KenPom and the AP poll order the field; a published NET refines it.
+    blended = _fallback_bracket_rankings(season, cutoff, rows or ())
+    ranking_source = "composite" if blended else "NET"
+    rows = blended or rows
     if not rows:
         return payload
     # Canonical aliases can have duplicate stored NET rows after a rename.
     ranked = {}
-    for row in sorted(rows, key=lambda row: row["net_rank"]):
+    for row in sorted(rows, key=lambda row: row.get("selection_rank") or row.get("net_rank") or 9999):
         if row.get("conference") and row["conference"] != "Not D1":
             ranked.setdefault(row["team"], row)
     winners = _query("SELECT conference,team FROM conference_tournament_winners WHERE season=%s AND tournament_date<=%s",
                      (int(season[:4]) + 1, cutoff))
     try:
-        field = build_projection(list(ranked.values()), {row["conference"]: row["team"] for row in winners})
+        field = build_projection(list(ranked.values()), {row["conference"]: row["team"] for row in winners},
+                                 size=field_format(season)["size"], context=_bracketing_context(season, cutoff))
         with closing(get_db_connection()) as connection:
             history = load_history(connection, cutoff, season, inclusive=True)
         adjusted_model = AdjustedEfficiencyModel(history, season)
+        rank_points = {row["team"]: 68.0 + max(0, len(ranked) + 1 - (row.get("selection_rank") or row.get("net_rank") or len(ranked))) * 0.08
+                       for row in ranked.values()}
+        used_rank_fallback = [False]
+        kenpom_by_team = {row["team"]: row for row in _watch_kenpom(cutoff)}
+
+        def kenpom_margin(team, opponent):
+            """KenPom's projected neutral-court margin (adjusted efficiency gap x pace), when both teams are rated."""
+            a, b = kenpom_by_team.get(team), kenpom_by_team.get(opponent)
+            if not a or not b or a.get("net_rating") is None or b.get("net_rating") is None:
+                return None
+            tempos = [row["tempo"] for row in (a, b) if row.get("tempo")]
+            pace = sum(tempos) / len(tempos) if len(tempos) == 2 else 68.0
+            return (a["net_rating"] - b["net_rating"]) * pace / 100
+
         def predict(team, opponent):
-            estimate = estimate_matchup(team, opponent, "neutral", history, model=adjusted_model)
-            return estimate[team]["median_pts"], estimate[opponent]["median_pts"]
-        result = simulate_projection(field, predict)
+            kenpom = kenpom_margin(team, opponent)
+            try:
+                estimate = estimate_matchup(team, opponent, "neutral", history, model=adjusted_model)
+                spread = math.hypot(adjusted_model._deviation(team), adjusted_model._deviation(opponent))
+                return (estimate[team]["median_pts"], estimate[opponent]["median_pts"], spread,
+                        min(estimate[team]["games_used"], estimate[opponent]["games_used"]), kenpom)
+            except ValueError:
+                # Early-season teams can lack the three games the adjusted model needs. KenPom carries the
+                # estimate when it can; otherwise a transparent ranking-based estimate keeps the bracket usable.
+                if kenpom is not None:
+                    return 70 + kenpom / 2, 70 - kenpom / 2, None, 0, kenpom
+                used_rank_fallback[0] = True
+                return rank_points.get(team, 70.0), rank_points.get(opponent, 70.0), None, 0, None
+        result = simulate_projection(field, predict, uncertainty={})
     except ValueError as error:
         payload["projection_message"] = str(error)
         return payload
     result.update(available=True, cutoff_date=cutoff.isoformat(), season=season, source_url=source_url,
+                  ranking_source=ranking_source, has_net=has_net,
                   model_method="Pre-tournament opponent-adjusted model" if tournament else "Opponent-adjusted model",
                   model_version=MODEL_VERSION,
-                  model_note="Uses only completed games through the cutoff. Offensive and defensive ratings are fitted jointly across the opponent network, with schedule strength, venue adjustment, and shrinkage for small samples. NCAA tournament matchups are correctly neutral. Latest trained artifacts lack a verified historical training cutoff; this reconstruction uses the opponent-adjusted model.")
+                  model_note=("Teams are ordered by KenPom and the AP poll, which lead the blend; record and schedule strength only break ties. " +
+                  ("The published NET and Quadrant results refine that order. " if has_net else "NET is not yet published, so it is not used. ")) +
+                  ("Rank-based estimates fill sparse early-season teams until the adjusted model has enough games. " if used_rank_fallback[0] else "") +
+                  "Each game's margin blends this site's opponent-adjusted model (ratings fitted jointly across the opponent network, with schedule strength and shrinkage for small samples) with KenPom's, trusting KenPom more until teams have played more games; both use only data through the cutoff, on neutral courts. Win probabilities and upset thresholds are calibrated to every NCAA tournament game since 2008.")
     payload["projection"] = result
     payload["projection_message"] = None
     if tables["simulations"]:

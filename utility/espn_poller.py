@@ -48,8 +48,16 @@ def refresh_if_due():
                 cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", (LOCK_ID,))
                 if not cursor.fetchone()[0]:
                     return 5
-                cursor.execute("""SELECT EXTRACT(EPOCH FROM last_attempt_at + %s * interval '1 second' - clock_timestamp())
-                    FROM espn_poll_state WHERE id = 1""", (INTERVAL,))
+                # The runtime database is SQLite, while production imports may
+                # still use PostgreSQL. Keep the cooldown calculation portable;
+                # SQLite does not support PostgreSQL's interval expressions.
+                if connection.__class__.__module__ == 'utility.sqlite_compat':
+                    cursor.execute("""SELECT (julianday(last_attempt_at) + %s / 86400.0
+                        - julianday(clock_timestamp())) * 86400.0
+                        FROM espn_poll_state WHERE id = 1""", (INTERVAL,))
+                else:
+                    cursor.execute("""SELECT EXTRACT(EPOCH FROM last_attempt_at + %s * interval '1 second' - clock_timestamp())
+                        FROM espn_poll_state WHERE id = 1""", (INTERVAL,))
                 row = cursor.fetchone()
                 if row and row[0] is not None and float(row[0]) > 0:
                     return float(row[0])
@@ -106,21 +114,18 @@ def polling_status():
                         (to_jsonb(s)->>'succeeded')::boolean FROM espn_poll_state s WHERE id=1""")
                     row = cursor.fetchone()
                 now = datetime.now(timezone.utc)
-                enabled = os.getenv('ESPN_POLLING_ENABLED', '0').lower() not in {'0', 'false', 'no'}
-                return dict(enabled=enabled, updating=updating,
+                return dict(enabled=True, updating=updating,
                             interval_seconds=INTERVAL, server_time=now.isoformat(),
                             last_attempt_at=row[0].isoformat() if row else None,
                             last_completed_at=row[1].isoformat() if row and row[1] else None,
                             succeeded=row[2] if row else None,
-                            next_update_at=(row[0] + timedelta(seconds=INTERVAL)).isoformat() if row and enabled else None)
+                            next_update_at=(row[0] + timedelta(seconds=INTERVAL)).isoformat() if row else None)
     finally:
         connection.close()
 
 
 def start():
     global _thread
-    if os.getenv('ESPN_POLLING_ENABLED', '0').lower() in {'0', 'false', 'no'}:
-        return
     if _thread is not None and _thread.is_alive():
         return
     _thread = threading.Thread(target=_run, name='espn-poller', daemon=True)

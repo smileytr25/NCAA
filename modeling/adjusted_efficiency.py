@@ -125,6 +125,18 @@ class AdjustedEfficiencyModel:
                 "adjusted_margin": round(float(self.offense[index] - self.defense[index]), 2),
                 "schedule_strength": round(self.sos.get(team, 0), 2), "games": self.games[team]}
 
+    def _deviation(self, team):
+        """Single-game scoring spread for a team, shrunk toward the national spread. Cached."""
+        cache = self.__dict__.setdefault("_deviations", {})
+        if team not in cache:
+            if "_national_variance" not in self.__dict__:
+                self._national_variance = float(np.var(self.residuals))
+                self._team_column = self.history.team.to_numpy()
+            residuals = self.residuals[self._team_column == team]
+            variance = (len(residuals) * float(np.var(residuals)) + 8 * self._national_variance) / (len(residuals) + 8)
+            cache[team] = max(8.0, math.sqrt(variance))
+        return cache[team]
+
     def estimate(self, team, opponent, location="neutral"):
         if location not in {"home", "away", "neutral"}:
             raise ValueError("Location must be home, away, or neutral")
@@ -137,10 +149,7 @@ class AdjustedEfficiencyModel:
         result = {}
         quantiles = {5: -1.644854, 10: -1.281552, 25: -.67449, 75: .67449, 90: 1.281552, 95: 1.644854}
         for name, other, expected_score, rating in zip((team, opponent), (opponent, team), expected, (first, second)):
-            residuals = self.residuals[self.history.team.to_numpy() == name]
-            national_variance = float(np.var(self.residuals))
-            variance = (len(residuals) * float(np.var(residuals)) + 8 * national_variance) / (len(residuals) + 8)
-            deviation = max(8.0, math.sqrt(variance))
+            deviation = self._deviation(name)
             median = round(max(0.0, float(expected_score)), 1)
             prediction = {"team": name, "opponent": other, "median_pts": median,
                           "games_used": rating["games"], **rating}

@@ -110,7 +110,7 @@ def evaluate(games, forecasts, mappings, cohort='all'):
             if through and str(through)[:10] >= key[0]:
                 excluded['lookahead'] += 1
                 continue
-            verified = forecast.get('verified_pregame') is True
+            verified = forecast.get('verified_pregame') in (True, 1)
             if cohort == 'pregame' and not verified:
                 continue
             for team in teams:
@@ -146,7 +146,7 @@ def evaluate(games, forecasts, mappings, cohort='all'):
                    away_points=actual_a, home_points=actual_b, away_median=med_a, home_median=med_b,
                    errors=[med_a - actual_a, med_b - actual_b], winner_correct=winner_correct,
                    predicted_upset=predicted_upset, actual_upset=actual_upset,
-                   verified_pregame=forecast.get('verified_pregame') is True,
+                   verified_pregame=forecast.get('verified_pregame') in (True, 1),
                    method=prediction.get('method', 'unknown'), model_version=prediction.get('model_version', 'unknown'),
                    covered50=0, covered80=0, covered90=0, width80=0, interval_score80=0, pinball_loss=0)
         for dist, actual in [(a, actual_a), (b, actual_b)]:

@@ -206,6 +206,10 @@ class Connection:
         self.raw = sqlite3.connect(self.path, timeout=30, detect_types=sqlite3.PARSE_DECLTYPES)
         if personal_path is not None:
             self.raw.execute('ATTACH DATABASE ? AS personal', (str(personal_path),))
+        # The API serves reads while background importers write live scores and
+        # refresh idempotent views. WAL lets those readers continue without
+        # holding a lock that blocks the importer.
+        self.raw.execute('PRAGMA journal_mode=WAL')
         self.raw.execute('PRAGMA foreign_keys=ON')
         self.raw.execute('PRAGMA busy_timeout=30000')
         self.locks = []

@@ -43,8 +43,7 @@ class EspnPollerTests(unittest.TestCase):
         last = datetime(2026, 11, 2, 19, 0, tzinfo=timezone.utc)
         cursor = connection.cursor.return_value.__enter__.return_value
         cursor.fetchone.side_effect = [(False,), ('espn_poll_state',), (last, last, True)]
-        with patch.object(espn_poller, 'get_db_connection', return_value=connection), \
-                patch.dict('os.environ', {'ESPN_POLLING_ENABLED': '1'}):
+        with patch.object(espn_poller, 'get_db_connection', return_value=connection):
             status = espn_poller.polling_status()
         self.assertTrue(status['updating'])
         self.assertEqual(status['next_update_at'], '2026-11-02T19:02:00+00:00')
@@ -52,14 +51,13 @@ class EspnPollerTests(unittest.TestCase):
         self.assertTrue(status['succeeded'])
         connection.close.assert_called_once()
 
-    def test_status_before_first_run_has_no_invented_next_update(self):
+    def test_status_before_first_run_is_active(self):
         connection = MagicMock()
         connection.cursor.return_value.__enter__.return_value.fetchone.side_effect = [(True,), (None,)]
-        with patch.object(espn_poller, 'get_db_connection', return_value=connection), \
-                patch.dict('os.environ', {'ESPN_POLLING_ENABLED': '0'}):
+        with patch.object(espn_poller, 'get_db_connection', return_value=connection):
             status = espn_poller.polling_status()
         self.assertIsNone(status['next_update_at'])
-        self.assertFalse(status['enabled'])
+        self.assertTrue(status['enabled'])
 
 
 if __name__ == '__main__':
