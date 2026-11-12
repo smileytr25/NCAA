@@ -1,19 +1,32 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { formatNumber } from "../lib/api";
-import { DataState, PageHeading, PageShell, PlayerPortrait } from "../components/ui";
+import { DataState, PageHeading, PageShell, PlayerPortrait, SearchField, SkeletonRows } from "../components/ui";
 
 function Players() {
     const [input, setInput] = useState("");
     const [query, setQuery] = useState("");
+    useEffect(() => {
+        const timer = setTimeout(() => setQuery(input.trim()), 300);
+        return () => clearTimeout(timer);
+    }, [input]);
     const { data, loading, error } = useApi("/players", { q: query });
     return <PageShell>
-        <PageHeading eyebrow="Player directory" title="The players behind the numbers" description="Search by player or team to see season averages and game by game production." />
-        <form onSubmit={(event) => { event.preventDefault(); setQuery(input.trim()); }} className="mb-7 flex gap-3"><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="Search player or team…" aria-label="Search player or team" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-surface px-4 py-3 text-sm text-white outline-none focus:border-accent" /><button className="rounded-lg bg-accent px-5 text-sm font-semibold text-on-accent" type="submit">Search</button></form>
-        <DataState loading={loading} error={error} empty={data?.length === 0 ? "No players found. Try a different name or team." : null}>
-            <p className="mb-4 text-xs text-slate-500">Showing up to 80 matches{query ? ` for “${query}”` : ""}</p>
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">{data?.map((row) => <Link key={`${row.player}-${row.team}`} to={`/players/${encodeURIComponent(row.player)}?team=${encodeURIComponent(row.team)}`} className="flex items-center gap-4 rounded-xl border border-white/10 bg-surface p-4 hover:border-accent/50"><PlayerPortrait name={row.player} src={row.photo_url} /><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-white">{row.player}</p><p className="truncate text-xs text-slate-500">{row.team} · {row.conference || "Independent"}</p><p className="mt-2 text-xs text-slate-400">{formatNumber(row.pts)} PPG · {formatNumber(row.trb)} RPG · {formatNumber(row.ast)} APG</p></div></Link>)}</div>
+        <PageHeading title="Players" description="Search by player or team for season averages and game-by-game production." />
+        <form role="search" onSubmit={(event) => { event.preventDefault(); setQuery(input.trim()); }} className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <SearchField value={input} onChange={setInput} placeholder="Search players or teams" aria-label="Search player or team" className="sm:max-w-md sm:flex-1" />
+            {data && <p className="text-[13px] text-slate-500 sm:ml-auto">{data.length >= 80 ? "Top 80 matches" : `${data.length} ${data.length === 1 ? "player" : "players"}`}{query ? ` for “${query}”` : ""}</p>}
+        </form>
+        <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={10} />} empty={data?.length === 0 ? "No players found. Try a different name or team." : null}>
+            <div className="stat-grid md:grid-cols-2 xl:grid-cols-3">{data?.map((row) => <Link key={`${row.player}-${row.team}`} to={`/players/${encodeURIComponent(row.player)}?team=${encodeURIComponent(row.team)}`} className="flex items-center gap-3.5 px-4 py-3.5 transition-colors hover:!bg-raised">
+                <PlayerPortrait name={row.player} src={row.photo_url} size="h-11 w-11" />
+                <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-semibold text-slate-100">{row.player}</p>
+                    <p className="truncate text-[13px] text-slate-500">{row.team} · {row.conference || "Independent"}</p>
+                </div>
+                <dl className="flex shrink-0 gap-3 text-right">{[["PTS", row.pts], ["REB", row.trb], ["AST", row.ast]].map(([label, value]) => <div key={label} className="flex flex-col-reverse"><dt className="text-[11px] font-medium text-slate-500">{label}</dt><dd className="text-[14px] font-semibold tabular-nums text-slate-100">{formatNumber(value)}</dd></div>)}</dl>
+            </Link>)}</div>
         </DataState>
     </PageShell>;
 }

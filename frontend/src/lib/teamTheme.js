@@ -35,20 +35,20 @@ function readable(color, surface) {
 export function paletteForTeam(team) {
     if (!team) return null;
     const primary = team.primary, secondary = team.secondary;
-    const canvas = mix("#080b12", primary, .16);
-    const surface = mix("#111723", primary, .23);
+    const canvas = mix("#0b0b0d", primary, .03);
+    const surface = mix("#151517", primary, .045);
     const accent = readable(primary, surface);
     const chart2 = readable(secondary, surface);
     return {
-        canvas, surface, raised: mix("#192334", primary, .3), hover: mix("#202d40", primary, .35),
+        canvas, surface, raised: mix("#1d1d20", primary, .06), hover: mix("#262629", primary, .075),
         accent, "accent-hover": mix(accent, "#ffffff", .15),
         "on-accent": contrast(accent, "#080b12") >= contrast(accent, "#ffffff") ? "#080b12" : "#ffffff",
         "chart-1": accent, "chart-2": chart2,
         "chart-3": readable(mix(primary, "#b5c7f5", .65), surface),
-        "text-100": mix("#f1f5f9", primary, .03), "text-200": mix("#e2e8f0", primary, .04),
-        "text-300": mix("#cbd5e1", primary, .05), "text-400": readable(mix("#94a3b8", secondary, .12), surface),
-        "text-500": readable(mix("#94a3b8", secondary, .15), surface),
-        "text-600": readable(mix("#8190a6", primary, .08), surface),
+        "text-100": mix("#f5f5f7", primary, .02), "text-200": mix("#e3e3e8", primary, .03),
+        "text-300": mix("#c4c4ca", primary, .04), "text-400": readable(mix("#a7a7ae", secondary, .08), surface),
+        "text-500": readable(mix("#95959c", secondary, .1), surface),
+        "text-600": readable(mix("#86868d", primary, .06), surface),
     };
 }
 
@@ -68,5 +68,5 @@ export function applyTeamTheme(team) {
     document.documentElement.dataset.favoriteTeam = team?.id || "default";
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement("meta"); meta.name = "theme-color"; document.head.append(meta); }
-    meta.content = palette?.canvas || "#0c111b";
+    meta.content = palette?.canvas || "#0b0b0d";
 }

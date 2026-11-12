@@ -1,9 +1,10 @@
-import { NavLink } from "react-router-dom";
+import Tabs from "./ui/Tabs";
 
 export default function TeamSections({ team }) {
     const base = `/teams/${encodeURIComponent(team)}`;
-    return <nav aria-label="Team sections" className="mb-2 mt-5 flex gap-1 overflow-x-auto border-b border-white/10 text-sm">
-        {[[base, "Overview"], [`${base}/analytics`, "Advanced analytics"], [`${base}/transition`, "Season transition"]].map(([to, label]) =>
-            <NavLink key={to} to={to} end className={({ isActive }) => `shrink-0 border-b-2 px-3 py-3 transition-colors ${isActive ? "border-accent font-medium text-accent" : "border-transparent text-slate-400 hover:text-white"}`}>{label}</NavLink>)}
-    </nav>;
+    return <Tabs label="Team sections" className="mb-8 mt-6" items={[
+        { key: "overview", label: "Overview", to: base },
+        { key: "analytics", label: "Advanced analytics", to: `${base}/analytics` },
+        { key: "transition", label: "Season transition", to: `${base}/transition` },
+    ]} />;
 }

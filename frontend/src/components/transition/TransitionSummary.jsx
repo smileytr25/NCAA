@@ -1,31 +1,33 @@
 import { Link } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
 import { percent, signed } from "../../lib/transition";
 import TransitionConcentration from "./TransitionConcentration";
+import { Skeleton } from "../ui/Skeleton";
 
 export function TransitionMetrics({ data }) {
     const retained = (stat) => data.retention.find((row) => row.stat === stat)?.percent;
-    return <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+    return <div className="stat-grid grid-cols-2 sm:grid-cols-4">
         {[["Returning minutes", percent(retained("mp"))], ["Returning points", percent(retained("pts"))],
-            ["Roster continuity", percent(data.roster_retention_percent)], ["Class experience change", signed(data.experience.change)]].map(([label, value]) =>
-            <div key={label}><p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">{label}</p><p className="mt-2 text-2xl font-semibold tabular-nums text-white">{value}</p></div>)}
+            ["Roster continuity", percent(data.roster_retention_percent)], ["Experience change", signed(data.experience.change)]].map(([label, value]) =>
+            <div key={label} className="stat"><p className="stat-label">{label}</p><p className="stat-value">{value}</p></div>)}
     </div>;
 }
 
 export default function TransitionSummary({ team }) {
     const { data, loading, error } = useApi(`/teams/${encodeURIComponent(team)}/transition`);
-    return <section className="mt-8 rounded-xl border border-accent/20 bg-surface p-5 sm:p-6">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <div><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-accent">Preseason · Season transition</p><h2 className="mt-2 text-xl font-semibold text-white">Roster outlook</h2></div>
-            <Link to={`/teams/${encodeURIComponent(team)}/transition`} className="text-sm font-medium text-accent hover:text-accent-hover">Full roster comparison →</Link>
+    return <section>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div><p className="eyebrow mb-1">Preseason</p><h2 className="text-xl font-semibold tracking-[-0.015em] text-slate-100">Roster outlook</h2></div>
+            <Link to={`/teams/${encodeURIComponent(team)}/transition`} className="inline-flex h-8 items-center gap-0.5 text-sm font-medium text-accent hover:text-accent-hover">Full roster comparison<ChevronRight aria-hidden="true" size={16} strokeWidth={2} /></Link>
         </div>
-        {loading ? <p className="text-sm text-slate-400">Loading roster comparison…</p> : error ? <p role="alert" className="text-sm text-rose-300">{error}</p> : data && <>
+        {loading ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-hidden="true">{[0, 1, 2, 3].map((key) => <Skeleton key={key} className="h-20 rounded-2xl" />)}</div> : error ? <p role="alert" className="text-sm text-negative">{error}</p> : data && <>
             <TransitionMetrics data={data} />
             <TransitionConcentration data={data} compact />
-            <p className="mt-6 border-t border-white/10 pt-4 text-sm text-slate-400">{data.coverage.current_roster
+            <p className="mt-5 text-[14px] text-slate-400">{data.coverage.current_roster
                 ? `${data.counts.returning} returning · ${data.counts.transfers} incoming transfer${data.counts.transfers === 1 ? "" : "s"} · ${data.counts.freshmen} freshmen · ${data.counts.departed ?? "—"} departures`
                 : `The ${data.season} roster has not been imported yet.`}</p>
-            {!!data.notes.length && <p className="mt-2 text-xs leading-5 text-slate-500">{data.notes[0]}</p>}
+            {!!data.notes.length && <p className="mt-1.5 text-[12px] leading-5 text-slate-500">{data.notes[0]}</p>}
         </>}
     </section>;
 }

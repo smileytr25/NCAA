@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
-import { DataState, PageHeading, PageShell, TeamMark } from "../components/ui";
+import { DataState, PageHeading, PageShell, Select, SkeletonRows, TeamMark } from "../components/ui";
 
 function Conferences() {
     const [selected, setSelected] = useState("");
@@ -9,11 +9,20 @@ function Conferences() {
     const conference = selected || conferences?.[0]?.conference || "";
     const { data, loading, error } = useApi(conference ? `/conferences/${encodeURIComponent(conference)}/standings` : "/conferences", {});
     return <PageShell>
-        <PageHeading eyebrow="Conference races" title="Standings" description="Follow every league through conference and overall records." />
-        <DataState loading={namesLoading} error={namesError}>
-            <select aria-label="Select conference" value={conference} onChange={(event) => setSelected(event.target.value)} className="mb-7 w-full max-w-sm rounded-lg border border-white/15 bg-surface px-4 py-3 text-sm text-white">{conferences?.map((row) => <option key={row.conference} value={row.conference}>{row.conference}</option>)}</select>
-            <DataState loading={loading} error={error} empty={data?.rows?.length === 0 ? "No conference games are available yet." : null}>
-                <div className="overflow-x-auto rounded-xl border border-white/10"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-surface text-xs uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Team</th><th className="px-4 py-3 text-right">Conference</th><th className="px-4 py-3 text-right">Overall</th><th className="px-4 py-3 text-right">AP</th></tr></thead><tbody>{data?.rows?.map((row) => <tr key={row.team} className="border-t border-white/5"><td className="px-4 py-3"><Link to={`/teams/${encodeURIComponent(row.team)}`} className="flex items-center gap-3 font-medium text-white hover:text-accent"><TeamMark name={row.team} src={row.logo_url} size="h-8 w-8" />{row.team}</Link></td><td className="px-4 py-3 text-right tabular-nums">{row.conference_wins ?? 0}–{row.conference_losses ?? 0}</td><td className="px-4 py-3 text-right tabular-nums">{row.wins}–{row.losses}</td><td className="px-4 py-3 text-right text-accent">{row.ap_rank ? `#${row.ap_rank}` : "—"}</td></tr>)}</tbody></table></div>
+        <PageHeading title="Conferences" description="Every league race, by conference and overall record." action={conferences?.length ? <Select aria-label="Select conference" value={conference} onChange={(event) => setSelected(event.target.value)} wrapClassName="w-full sm:w-72">{conferences.map((row) => <option key={row.conference} value={row.conference}>{row.conference}</option>)}</Select> : null} />
+        <DataState loading={namesLoading} error={namesError} skeleton={<SkeletonRows rows={10} />}>
+            <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={10} />} empty={data?.rows?.length === 0 ? "No conference games are available yet." : null}>
+                <h2 className="mb-4 text-xl font-semibold tracking-[-0.015em] text-slate-100">{conference}</h2>
+                <div className="table-wrap"><table className="data-table min-w-[560px]">
+                    <thead><tr><th className="w-12 num">#</th><th>Team</th><th className="num">Conference</th><th className="num">Overall</th><th className="num">AP</th></tr></thead>
+                    <tbody>{data?.rows?.map((row, index) => <tr key={row.team}>
+                        <td className="num muted">{index + 1}</td>
+                        <td><Link to={`/teams/${encodeURIComponent(row.team)}`} className="flex items-center gap-3 font-medium text-slate-100 transition-colors hover:text-accent"><TeamMark name={row.team} src={row.logo_url} size="h-7 w-7" />{row.team}</Link></td>
+                        <td className="num strong">{row.conference_wins ?? 0}–{row.conference_losses ?? 0}</td>
+                        <td className="num">{row.wins}–{row.losses}</td>
+                        <td className="num">{row.ap_rank ? <span className="badge badge-accent">{row.ap_rank}</span> : <span className="muted">—</span>}</td>
+                    </tr>)}</tbody>
+                </table></div>
             </DataState>
         </DataState>
     </PageShell>;

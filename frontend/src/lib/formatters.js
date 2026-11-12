@@ -20,3 +20,10 @@ export function formatGameTime(value) {
         timeZone: "America/Phoenix", hour: "numeric", minute: "2-digit", timeZoneName: "short",
     }).format(date);
 }
+
+export function formatShortDate(value) {
+    if (!value) return "—";
+    const date = new Date(String(value).slice(0, 10) + "T12:00:00");
+    if (!Number.isFinite(date.getTime())) return String(value);
+    return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
+}

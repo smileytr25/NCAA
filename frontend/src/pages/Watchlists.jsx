@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { DataState, PageHeading, PageShell, SectionHeading } from "../components/ui";
+import { Plus, Trash2 } from "lucide-react";
+import { DataState, EmptyState, ErrorState, PageHeading, PageShell, SectionHeading, SkeletonCards, SkeletonRows } from "../components/ui";
 import GameCard from "../components/GameCard";
 import { useApi } from "../hooks/useApi";
 import { sendData } from "../services/apiClient";
@@ -25,7 +26,6 @@ function Watchlists() {
             const result = await sendData("/watchlists", { body: { name: name.trim() } });
             setName("");
             setSelectedId(String(result.list.id));
-            setMessage("List created");
             setRefresh((value) => value + 1);
         } catch (value) { setMessage(value.message); }
         finally { setCreating(false); }
@@ -41,30 +41,41 @@ function Watchlists() {
         finally { setRemoving(null); }
     };
 
+    const createForm = <form onSubmit={createList} className="flex gap-2">
+        <input aria-label="Watchlist name" value={name} onChange={(event) => setName(event.target.value)} placeholder="New list" maxLength={80} className="field min-w-0 flex-1" />
+        <button type="submit" disabled={!name.trim() || creating} aria-label="Create list" className="btn btn-primary w-10 px-0">{creating ? "…" : <Plus aria-hidden="true" size={18} strokeWidth={2.2} />}</button>
+    </form>;
+
     return <PageShell>
-        <PageHeading eyebrow="Your slate" title="Want to watch" description="Create named lists and save games from Games or the March Lab." />
-        <form onSubmit={createList} className="mb-8 flex max-w-xl gap-2">
-            <input aria-label="Watchlist name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Name a new list" maxLength={80} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-surface px-3 py-2.5 text-sm text-white" />
-            <button type="submit" disabled={!name.trim() || creating} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent disabled:opacity-40">{creating ? "Creating…" : "Create list"}</button>
-        </form>
-        {message && <p className="mb-5 text-sm text-accent">{message}</p>}
-        <DataState loading={loading} error={error} empty={!lists.length && !loading ? "No watchlists yet. Create one above or add a game from Games." : null}>
-            {lists.length > 0 && <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
-                <div className="space-y-2">
-                    {lists.map((list) => <button type="button" key={list.id} onClick={() => setSelectedId(String(list.id))} className={`w-full rounded-lg border px-4 py-3 text-left ${String(list.id) === selected ? "border-accent/60 bg-accent/10" : "border-white/10 bg-surface hover:border-white/30"}`}><span className="block text-sm font-semibold text-white">{list.name}</span><span className="mt-1 block text-xs text-slate-500">{list.item_count} {list.item_count === 1 ? "game" : "games"}</span></button>)}
-                </div>
-                <div className="min-w-0">
-                    <SectionHeading title={detail?.list?.name || "Selected list"} caption={`${detail?.items?.length || 0} saved games`} />
-                    {detailError && <p className="rounded-lg border border-rose-400/20 bg-rose-400/10 p-4 text-sm text-rose-200">{detailError}</p>}
-                    {!detailError && detail?.items?.length === 0 && <p className="rounded-lg border border-white/10 p-6 text-sm text-slate-400">Add games from Games to start this list.</p>}
-                    <DataState loading={detailLoading}>
-                    <div className="grid items-start gap-4 md:grid-cols-2">{detail?.items?.map((item) => {
-                        const action = <div className="mt-3 border-t border-white/10 pt-3"><button type="button" disabled={removing !== null} onClick={() => removeItem(item)} className="py-1 text-xs font-semibold text-slate-400 hover:text-rose-300 disabled:opacity-40">{removing === item.id ? "Removing…" : "Remove from watchlist"}</button></div>;
-                        return <GameCard key={item.id} gamePayload={item} watchlistAction={action} fluid />;
-                    })}</div>
-                    </DataState>
-                </div>
-            </div>}
+        <PageHeading title="Watchlists" description="Named lists of games to watch. Save games from any game card or from March Lab." />
+        {message && <div className="mb-5"><ErrorState>{message}</ErrorState></div>}
+        <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={4} />}>
+            {!lists.length ? <EmptyState title="No watchlists yet" action={<div className="w-72 max-w-full">{createForm}</div>}>Create a list, then use the bookmark on any game card to save games to it.</EmptyState>
+                : <div className="grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
+                    <aside className="space-y-3">
+                        <nav aria-label="Your watchlists" className="card list overflow-hidden p-1.5">
+                            {lists.map((list) => {
+                                const active = String(list.id) === selected;
+                                return <button type="button" key={list.id} aria-current={active ? "true" : undefined} onClick={() => setSelectedId(String(list.id))} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"}`}>
+                                    <span className={`min-w-0 flex-1 truncate text-[14px] font-medium ${active ? "text-slate-100" : "text-slate-300"}`}>{list.name}</span>
+                                    <span className="text-[13px] tabular-nums text-slate-500">{list.item_count}</span>
+                                </button>;
+                            })}
+                        </nav>
+                        {createForm}
+                    </aside>
+                    <div className="min-w-0">
+                        <SectionHeading title={detail?.list?.name || "Selected list"} caption={`${detail?.items?.length || 0} saved ${detail?.items?.length === 1 ? "game" : "games"}`} />
+                        {detailError && <ErrorState>{detailError}</ErrorState>}
+                        <DataState loading={detailLoading} skeleton={<SkeletonCards count={4} className="grid gap-3 md:grid-cols-2" />}>
+                            {!detailError && detail?.items?.length === 0 ? <EmptyState>Use the bookmark on any game card to add games here.</EmptyState>
+                                : <div className="stagger grid items-start gap-3 md:grid-cols-2">{detail?.items?.map((item) => {
+                                    const action = <button type="button" disabled={removing !== null} onClick={() => removeItem(item)} aria-label="Remove from watchlist" title="Remove from watchlist" className="icon-btn h-8 w-8 hover:!text-negative">{removing === item.id ? <span className="text-[12px]">…</span> : <Trash2 aria-hidden="true" size={15} strokeWidth={2} />}</button>;
+                                    return <GameCard key={item.id} gamePayload={item} watchlistAction={action} />;
+                                })}</div>}
+                        </DataState>
+                    </div>
+                </div>}
         </DataState>
     </PageShell>;
 }

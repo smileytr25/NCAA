@@ -19,7 +19,7 @@ function PregameShift({ baseline, value, projected }) {
     const shift = Math.round((value - baseline) * 10) / 10;
     const label = `${shift < 0 ? "−" : "+"}${Math.abs(shift)}`;
     const description = `${projected ? "Forecast median" : "Final score"} ${value}; pregame median ${baseline}; ${Math.abs(shift)} points ${shift < 0 ? "below" : "above"} pregame`;
-    return <span title={description} aria-label={description} className="whitespace-nowrap rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">{label} <span className="font-normal text-slate-400">vs pregame</span></span>;
+    return <span title={description} aria-label={description} className="badge badge-accent h-5 px-1.5 text-[11px] tabular-nums">{label} <span className="font-medium opacity-75">vs pregame</span></span>;
 }
 
 function DistributionRow({ name, prediction, pregame, actual, liveScore, delta, min, max, accent, projected, compact }) {
@@ -32,31 +32,30 @@ function DistributionRow({ name, prediction, pregame, actual, liveScore, delta, 
     const range50Right = clamp(prediction.q75, min, max);
     const outsideRange = actual < prediction.q5 || actual > prediction.q95;
 
-    return <div className={compact ? "mt-2.5" : "mt-4"}>
-        <div className="mb-2 text-xs">
+    return <div className={compact ? "mt-4 first:mt-1" : "mt-5"}>
+        <div className="mb-2.5 text-[13px]">
             <div className="flex min-w-0 items-center justify-between gap-2 leading-4">
-                <span title={name} className="min-w-0 truncate font-semibold text-slate-200">{name}</span>
-                {projected && <span className="shrink-0 text-[10px] tabular-nums text-slate-400">Projected final {formatNumber(prediction.median_pts, 0)}</span>}
+                <span title={name} className="flex min-w-0 items-center gap-2 font-semibold text-slate-100"><i aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: accent }} /><span className="truncate">{name}</span></span>
+                {projected && <span className="shrink-0 text-[12px] tabular-nums text-slate-400">Projected final <strong className="font-semibold text-slate-100">{formatNumber(prediction.median_pts, 0)}</strong></span>}
             </div>
-            <div className="mt-1 flex min-h-5 items-center gap-2 text-[11px] tabular-nums text-slate-400">
+            <div className="mt-1.5 flex min-h-5 items-center gap-2 pl-[18px] text-[12px] tabular-nums text-slate-400">
                 {actual == null ? <span>Projected points</span> : <>
-                    <span className="shrink-0">{projected ? "Live" : "Final"} <strong className="text-white">{projected ? liveScore : actual}</strong></span>
+                    <span className="shrink-0">{projected ? "Live" : "Final"} <strong className="font-semibold text-slate-100">{projected ? liveScore : actual}</strong></span>
                     <PregameShift baseline={pregame?.median_pts} value={projected ? prediction.median_pts : actual} projected={projected} />
-                    {delta != null && delta !== 0 && <span title="Score change since the previous update" key={`${name}-${delta}-${actual}`} className="score-delta text-[10px] font-bold text-accent">{delta > 0 ? `+${delta}` : delta}</span>}
+                    {delta != null && delta !== 0 && <span title="Score change since the previous update" key={`${name}-${delta}-${actual}`} className="score-delta text-[12px] font-bold text-accent">{delta > 0 ? `+${delta}` : delta}</span>}
                 </>}
             </div>
         </div>
-        <div className={`relative rounded-full border border-white/10 bg-canvas ${compact ? "h-6" : "h-8"}`}>
-            <span className="absolute inset-y-1 rounded-full bg-white/[0.03]" style={{ left: `${clamp(prediction.q5, min, max)}%`, right: `${100 - clamp(prediction.q95, min, max)}%` }} />
-            <span className="absolute inset-y-1 rounded-full transition-[left,width] duration-1000 ease-out" style={{ left: `${range80Left}%`, width: `${Math.max(0, range80Right - range80Left)}%`, backgroundColor: `color-mix(in srgb, ${accent} 20%, transparent)` }} />
-            <span className="absolute inset-y-1 rounded-full transition-[left,width] duration-1000 ease-out" style={{ left: `${range50Left}%`, width: `${Math.max(0, range50Right - range50Left)}%`, backgroundColor: `color-mix(in srgb, ${accent} 40%, transparent)` }} />
-            {projected && Number.isFinite(pregame?.median_pts) && <span title={`Pregame median ${pregame.median_pts}`} className="absolute -inset-y-1 border-l border-dashed border-white/30 transition-[left] duration-1000 ease-out" style={{ left: `${clamp(pregame.median_pts, min, max)}%` }} />}
-            <span className="absolute inset-y-0 w-px bg-white/50 transition-[left] duration-1000 ease-out" style={{ left: `${medianPosition}%` }} />
-            {actual != null && <><span className="absolute -inset-y-1 w-0.5 bg-accent shadow-accent-glow transition-[left] duration-1000 ease-out" style={{ left: `${actualPosition}%` }} />
-            <span className="absolute -top-1 h-2 w-2 -translate-x-1/2 rounded-full bg-accent transition-[left] duration-1000 ease-out" style={{ left: `${actualPosition}%` }} /></>}
+        <div className={`relative rounded-full bg-white/[0.05] ${compact ? "h-6" : "h-7"}`}>
+            <span className="absolute inset-y-1 rounded-full bg-white/[0.04]" style={{ left: `${clamp(prediction.q5, min, max)}%`, right: `${100 - clamp(prediction.q95, min, max)}%` }} />
+            <span className="absolute inset-y-1 rounded-full transition-[left,width] duration-1000 ease-travel" style={{ left: `${range80Left}%`, width: `${Math.max(0, range80Right - range80Left)}%`, backgroundColor: `color-mix(in srgb, ${accent} 24%, transparent)` }} />
+            <span className="absolute inset-y-1 rounded-full transition-[left,width] duration-1000 ease-travel" style={{ left: `${range50Left}%`, width: `${Math.max(0, range50Right - range50Left)}%`, backgroundColor: `color-mix(in srgb, ${accent} 50%, transparent)` }} />
+            {projected && Number.isFinite(pregame?.median_pts) && <span title={`Pregame median ${pregame.median_pts}`} className="absolute -inset-y-1 border-l border-dashed border-white/35 transition-[left] duration-1000 ease-travel" style={{ left: `${clamp(pregame.median_pts, min, max)}%` }} />}
+            <span className="absolute inset-y-0.5 w-0.5 -translate-x-1/2 rounded-full bg-white/70 transition-[left] duration-1000 ease-travel" style={{ left: `${medianPosition}%` }} />
+            {actual != null && <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-slate-100 shadow-[0_0_0_1px_rgba(0,0,0,0.4)] transition-[left] duration-1000 ease-travel" style={{ left: `${actualPosition}%` }} />}
         </div>
-        <div className="mt-1 flex justify-between text-[10px] tabular-nums text-slate-600"><span>{Math.round(prediction.q5)}</span><span className="text-slate-400">median {formatNumber(prediction.median_pts, 0)}{projected && Number.isFinite(pregame?.median_pts) && <span className="text-slate-500"> · pregame {formatNumber(pregame.median_pts, 0)}</span>}</span><span>{Math.round(prediction.q95)}</span></div>
-        {!compact && actual != null && !projected && <p className="mt-1 text-[10px] text-slate-500">{outsideRange ? "Outside pregame 90% range" : `${actualBand(actual, prediction)} pregame percentile`}</p>}
+        <div className="mt-1.5 flex justify-between text-[11px] tabular-nums text-slate-500"><span>{Math.round(prediction.q5)}</span><span className="text-slate-400">median {formatNumber(prediction.median_pts, 0)}{projected && Number.isFinite(pregame?.median_pts) && <span className="text-slate-500"> · pregame {formatNumber(pregame.median_pts, 0)}</span>}</span><span>{Math.round(prediction.q95)}</span></div>
+        {!compact && actual != null && !projected && <p className="mt-1 text-[12px] text-slate-500">{outsideRange ? "Outside pregame 90% range" : `${actualBand(actual, prediction)} pregame percentile`}</p>}
     </div>;
 }
 
@@ -104,14 +103,14 @@ export default function GamePredictionDistribution({ data, compact = false }) {
     const upsetChance = data.metrics?.upset_risk?.median;
     const blowoutChance = data.metrics?.blowout_probability?.median;
 
-    return <div className={compact ? "pt-1" : "mt-5 border-t border-white/10 pt-4"}>
+    return <div className={compact ? "" : "mt-6 border-t border-line pt-5"}>
         <DistributionRow name={firstName} prediction={first} pregame={pregame[firstName]} actual={firstName === data.game?.away_team ? awayScore : homeScore} liveScore={firstName === data.game?.away_team ? liveAwayScore : liveHomeScore} delta={scoreDeltas[firstName]} min={min} max={max} accent="var(--color-chart-1)" projected={projected} compact={compact} />
         <DistributionRow name={secondName} prediction={second} pregame={pregame[secondName]} actual={secondName === data.game?.away_team ? awayScore : homeScore} liveScore={secondName === data.game?.away_team ? liveAwayScore : liveHomeScore} delta={scoreDeltas[secondName]} min={min} max={max} accent="var(--color-chart-2)" projected={projected} compact={compact} />
-        <div className={`${compact ? "mt-2.5" : "mt-4"} flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500`}>{awayScore != null && <span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-accent" />{projected ? "forecast" : "final score"}</span>}{projected && <span><i className="mr-1 inline-block h-2 border-l border-dashed border-white/30" />pregame median</span>}<span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-white/30" />50%</span><span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-white/15" />80% range</span></div>
-        <div className={`${compact ? "mt-2.5" : "mt-4"} flex items-center justify-between gap-2 text-[10px] text-slate-400`}><span className="truncate" title={actual.winner || actual.favorite}>{actual.winner ? `${projected ? "Projected winner" : "Winner"}: ${actual.winner}` : `Favorite: ${actual.favorite || "—"}`}</span><span className="shrink-0 text-slate-500">{projected ? "Live odds" : "Pregame odds"}</span></div>
-        <dl className={`${compact ? "mt-2" : "mt-3"} grid grid-cols-2 gap-3`}>
-            {[["Upset chance", upsetChance], ["Blowout chance", blowoutChance]].map(([label, value]) => <div key={label} className={`rounded-lg border border-white/10 bg-canvas px-3 ${compact ? "py-2" : "py-3"}`}><dt className="text-[11px] text-slate-400">{label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums text-accent">{value == null ? "—" : `${Math.round(value * 100)}%`}</dd></div>)}
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-slate-500">{awayScore != null && <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full border-2 border-surface bg-slate-100 shadow-[0_0_0_1px_rgba(255,255,255,0.2)]" />{projected ? "forecast" : "final score"}</span>}{projected && <span className="inline-flex items-center gap-1.5"><i className="h-2.5 border-l border-dashed border-white/40" />pregame median</span>}<span className="inline-flex items-center gap-1.5"><i className="h-2 w-3 rounded-sm bg-white/35" />50%</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-3 rounded-sm bg-white/15" />80% range</span></div>
+        <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4 text-[13px]"><span className="min-w-0 truncate font-medium text-slate-200" title={actual.winner || actual.favorite}>{actual.winner ? `${projected ? "Projected winner" : "Winner"}: ${actual.winner}` : `Favorite: ${actual.favorite || "—"}`}</span><span className="shrink-0 text-[12px] text-slate-500">{projected ? "Live odds" : "Pregame odds"}</span></div>
+        <dl className="stat-grid mt-3 grid-cols-2">
+            {[["Upset chance", upsetChance], ["Blowout chance", blowoutChance]].map(([label, value]) => <div key={label} className={`stat ${compact ? "py-3" : ""}`}><dt className="stat-label">{label}</dt><dd className="stat-value text-[22px]">{value == null ? "—" : `${Math.round(value * 100)}%`}</dd></div>)}
         </dl>
-        <p className="mt-2 text-[10px] leading-4 text-slate-500">{projected ? "Shift = forecast median − pregame median." : completed ? "Final score against the original pregame forecast." : "Pregame scoring ranges and win probabilities."}</p>
+        <p className="mt-3 text-[12px] leading-5 text-slate-500">{projected ? "Shift = forecast median − pregame median." : completed ? "Final score against the original pregame forecast." : "Pregame scoring ranges and win probabilities."}</p>
     </div>;
 }

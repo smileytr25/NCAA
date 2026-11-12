@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Link, useLocation } from "react-router-dom";
-import { DataState, PageShell, PageHeading } from "./components/ui";
+import { DataState, PageShell, SkeletonCards } from "./components/ui";
 import Home from "./pages/Home";
 import Today from "./pages/Today";
 import Teams from "./pages/Teams";
@@ -48,11 +48,11 @@ function App() {
               <Route path="/stats" element={<Stats />} />
               <Route path="/rankings" element={<Rankings />} />
               <Route path="/bracketology" element={<Bracketology />} />
-              <Route path="/march-lab" element={<Suspense fallback={<PageShell><DataState loading /></PageShell>}><MarchLab /></Suspense>} />
+              <Route path="/march-lab" element={<Suspense fallback={<PageShell><DataState loading skeleton={<SkeletonCards count={6} />} /></PageShell>}><MarchLab /></Suspense>} />
               <Route path="/watchlists" element={<Watchlists />} />
               <Route path="/model-evaluation" element={<ModelEvaluation />} />
               <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={<PageShell><PageHeading eyebrow="Page not found" title="Let’s get you back to the court." description="This page may have moved, or the address is incomplete." /><Link to="/today" className="inline-flex rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-on-accent">Explore today’s games →</Link></PageShell>} />
+              <Route path="*" element={<PageShell><div className="flex flex-col items-center py-24 text-center"><p className="text-[13px] font-semibold tabular-nums text-accent">404</p><h1 className="mt-3 text-4xl font-semibold tracking-[-0.03em] text-slate-100 sm:text-5xl">This page is out of bounds.</h1><p className="mt-4 max-w-md text-[15px] leading-7 text-slate-400">It may have moved, or the address is incomplete.</p><div className="mt-8 flex flex-wrap justify-center gap-3"><Link to="/today" className="btn btn-primary btn-lg">Today’s games</Link><Link to="/" className="btn btn-secondary btn-lg">Home</Link></div></div></PageShell>} />
           </Routes></TimepointProvider>
       </BrowserRouter>
   );

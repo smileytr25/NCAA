@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
-import { DataState, PageHeading, PageShell, TeamMark } from "../components/ui";
+import { DataState, PageHeading, PageShell, Segmented, Select, SkeletonRows, TeamMark } from "../components/ui";
 
-const sources = [["net", "NCAA NET"], ["kenpom", "KenPom"], ["ap", "AP poll"]];
+const sources = [["net", "NET"], ["kenpom", "KenPom"], ["ap", "AP poll"]];
 
 function Rankings() {
     const [source, setSource] = useState("net");
@@ -14,11 +14,27 @@ function Rankings() {
     const conferences = [...new Set((data?.rows || []).map((row) => row.conference).filter(Boolean))].sort();
     const rows = (data?.rows || []).filter((row) => !conference || row.conference === conference);
     return <PageShell>
-        <PageHeading eyebrow="The national picture" title="Rankings" description="Explore the systems that frame the college basketball season. Each table shows its latest available update." />
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap gap-2" role="group" aria-label="Ranking source">{sources.map(([key, label]) => <button type="button" aria-pressed={source === key} key={key} onClick={() => { setSource(key); setConference(""); if (key !== "ap") setPollDate(""); }} className={`rounded-lg px-4 py-2 text-sm font-semibold ${source === key ? "bg-accent text-on-accent" : "border border-white/10 bg-surface text-slate-300 hover:text-white"}`}>{label}</button>)}</div><div className="flex flex-wrap gap-2">{source === "ap" && <select aria-label="Select AP poll date" value={pollDate || data?.selected_poll?.poll_date || ""} onChange={(event) => setPollDate(event.target.value)} className="rounded-lg border border-white/15 bg-surface px-3 py-2 text-sm text-white"><option value="">Latest poll for selected season</option>{(data?.polls || []).map((poll) => <option key={poll.poll_id} value={poll.poll_date}>{formatDate(poll.poll_date)} · {poll.season}</option>)}</select>}{source !== "ap" && <select aria-label="Filter rankings by conference" value={conference} onChange={(event) => setConference(event.target.value)} className="rounded-lg border border-white/15 bg-surface px-3 py-2 text-sm text-white"><option value="">All conferences</option>{conferences.map((name) => <option key={name}>{name}</option>)}</select>}</div></div>
-        <p className="mb-5 text-xs text-slate-500">{source === "ap" ? "AP poll as of" : "Latest available"}: {formatDate(data?.through_date)} · {rows.length} teams{source === "ap" && data?.records_through_date ? ` · Records through ${formatDate(data.records_through_date)}` : ""}</p>
-        <DataState loading={loading} error={error} empty={rows.length === 0 ? "No rankings are available for this selection." : null}>
-            <div className="overflow-x-auto rounded-xl border border-white/10"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-surface text-xs uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Rank</th><th className="px-4 py-3">Team</th><th className="px-4 py-3">Conference</th><th className="px-4 py-3 text-right">Record</th>{source === "net" && <><th className="px-4 py-3 text-right">Quad 1</th><th className="px-4 py-3 text-right">Quad 2</th></>}{source === "kenpom" && <><th className="px-4 py-3 text-right">Net rating</th><th className="px-4 py-3 text-right">Off</th><th className="px-4 py-3 text-right">Def</th></>}{source === "ap" && <th className="px-4 py-3 text-right">Poll points</th>}</tr></thead><tbody>{rows.map((row) => <tr key={row.team} className="border-t border-white/5 hover:bg-white/[0.03]"><td className="px-4 py-3 font-semibold tabular-nums text-accent">{row.rank}</td><td className="px-4 py-3"><Link to={`/teams/${encodeURIComponent(row.team)}`} className="flex items-center gap-3 font-medium text-white hover:text-accent"><TeamMark name={row.team} src={row.logo_url} size="h-8 w-8" />{row.team}</Link></td><td className="px-4 py-3 text-slate-400">{row.conference || "—"}</td><td className="px-4 py-3 text-right tabular-nums">{row.record || `${row.wins ?? "—"}–${row.losses ?? "—"}`}</td>{source === "net" && <><td className="px-4 py-3 text-right tabular-nums">{row.quad1_wins}–{row.quad1_losses}</td><td className="px-4 py-3 text-right tabular-nums">{row.quad2_wins}–{row.quad2_losses}</td></>}{source === "kenpom" && <><td className="px-4 py-3 text-right tabular-nums">{formatNumber(row.net_rating)}</td><td className="px-4 py-3 text-right tabular-nums">{formatNumber(row.off_rating)}</td><td className="px-4 py-3 text-right tabular-nums">{formatNumber(row.def_rating)}</td></>}{source === "ap" && <td className="px-4 py-3 text-right tabular-nums">{row.points}</td>}</tr>)}</tbody></table></div>
+        <PageHeading title="Rankings" description="The systems that frame the season, each at its latest update for the date you’re viewing." />
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <Segmented label="Ranking source" value={source} onChange={(key) => { setSource(key); setConference(""); if (key !== "ap") setPollDate(""); }} options={sources} />
+            {source === "ap"
+                ? <Select aria-label="Select AP poll date" value={pollDate || data?.selected_poll?.poll_date || ""} onChange={(event) => setPollDate(event.target.value)} wrapClassName="w-full sm:w-64"><option value="">Latest poll for selected season</option>{(data?.polls || []).map((poll) => <option key={poll.poll_id} value={poll.poll_date}>{formatDate(poll.poll_date)} · {poll.season}</option>)}</Select>
+                : <Select aria-label="Filter rankings by conference" value={conference} onChange={(event) => setConference(event.target.value)} wrapClassName="w-full sm:w-60"><option value="">All conferences</option>{conferences.map((name) => <option key={name}>{name}</option>)}</Select>}
+        </div>
+        <p className="mb-5 text-[13px] text-slate-500">{source === "ap" ? "Poll of" : "Updated"} {formatDate(data?.through_date)} · {rows.length} teams{source === "ap" && data?.records_through_date ? ` · Records through ${formatDate(data.records_through_date)}` : ""}</p>
+        <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={rows.length === 0 ? "No rankings are available for this selection." : null}>
+            <div className="table-wrap"><table className="data-table min-w-[680px]">
+                <thead><tr><th className="w-16 num">Rank</th><th>Team</th><th>Conference</th><th className="num">Record</th>{source === "net" && <><th className="num">Quad 1</th><th className="num">Quad 2</th></>}{source === "kenpom" && <><th className="num">Net rating</th><th className="num">Offense</th><th className="num">Defense</th></>}{source === "ap" && <th className="num">Points</th>}</tr></thead>
+                <tbody>{rows.map((row) => <tr key={row.team}>
+                    <td className="num strong">{row.rank}</td>
+                    <td><Link to={`/teams/${encodeURIComponent(row.team)}`} className="flex items-center gap-3 font-medium text-slate-100 transition-colors hover:text-accent"><TeamMark name={row.team} src={row.logo_url} size="h-7 w-7" />{row.team}</Link></td>
+                    <td className="muted">{row.conference || "—"}</td>
+                    <td className="num">{row.record || `${row.wins ?? "—"}–${row.losses ?? "—"}`}</td>
+                    {source === "net" && <><td className="num">{row.quad1_wins}–{row.quad1_losses}</td><td className="num">{row.quad2_wins}–{row.quad2_losses}</td></>}
+                    {source === "kenpom" && <><td className="num strong">{formatNumber(row.net_rating)}</td><td className="num">{formatNumber(row.off_rating)}</td><td className="num">{formatNumber(row.def_rating)}</td></>}
+                    {source === "ap" && <td className="num">{row.points}</td>}
+                </tr>)}</tbody>
+            </table></div>
         </DataState>
     </PageShell>;
 }

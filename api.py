@@ -2020,6 +2020,7 @@ def matchup_predict():
 
 
 from utility.espn_poller import start as start_espn_poller
+from utility.repo_sync import start as start_repo_sync
 
 try:
     from utility.model_evaluation import install_archive
@@ -2031,6 +2032,7 @@ except Exception:
     app.logger.exception('Model evaluation archive is unavailable')
 
 start_espn_poller()
+start_repo_sync()
 if MODEL_ARCHIVE_READY:
     from utility.pregame_worker import start as start_pregame_worker
     start_pregame_worker()

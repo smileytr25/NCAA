@@ -1,7 +1,8 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
-import { DataState, Metric, PageShell, PlayerPortrait, SectionHeading } from "../components/ui";
+import { BackLink, DataState, Metric, PageShell, PlayerPortrait, SectionHeading, SkeletonRows, StatGrid } from "../components/ui";
+import EntityHeader from "../components/ui/EntityHeader";
 
 function PlayerDetail() {
     const { player } = useParams();
@@ -10,15 +11,48 @@ function PlayerDetail() {
     const profile = data?.player;
     const rankDetail = (key) => {
         const rank = data?.ranks?.[key];
-        return rank ? `#${rank.team} team · #${rank.conference} conference · #${rank.national} national` : key.includes("pct") ? "Minimum attempts required for rank" : "Ranks require 3 games";
+        return rank ? `#${rank.team} on team · #${rank.conference} conf · #${rank.national} D-I` : key.includes("pct") ? "Minimum attempts required" : "Rank after 3 games";
     };
+    const pct = (value) => value == null ? "—" : `${formatNumber(Number(value) * 100)}%`;
     return <PageShell>
-        <Link to="/players" className="text-sm text-accent">← All players</Link>
-        <DataState loading={loading} error={error}>
+        <BackLink to="/players">Players</BackLink>
+        <DataState loading={loading} error={error} skeleton={<div className="mt-6"><SkeletonRows rows={6} /></div>}>
             {profile && <>
-                <div className="mt-7 flex flex-col items-start gap-5 border-b sm:flex-row sm:items-center border-white/10 pb-8"><PlayerPortrait name={profile.player} src={profile.photo_url} size="h-24 w-24" /><div><p className="text-xs font-semibold uppercase tracking-widest text-accent">{profile.conference || "College basketball"}</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{profile.player}</h1><Link to={`/teams/${encodeURIComponent(profile.team)}`} className="mt-2 inline-block text-sm text-slate-400 hover:text-white">{profile.team} →</Link></div></div>
-                <section className="mt-9"><SectionHeading title="Season production" caption={`${profile.gp} games · ${profile.gs} starts · per game averages and ranks among qualified players`} /><div className="grid grid-cols-2 gap-3 md:grid-cols-4"><Metric label="Points" value={formatNumber(profile.pts)} detail={rankDetail("pts")} /><Metric label="Rebounds" value={formatNumber(profile.trb)} detail={rankDetail("trb")} /><Metric label="Assists" value={formatNumber(profile.ast)} detail={rankDetail("ast")} /><Metric label="Steals" value={formatNumber(profile.stl)} detail={rankDetail("stl")} /><Metric label="Blocks" value={formatNumber(profile.blk)} detail={rankDetail("blk")} /><Metric label="Minutes" value={formatNumber(profile.minutes)} detail={rankDetail("mp")} /><Metric label="FG%" value={profile.fg_pct == null ? "—" : `${formatNumber(Number(profile.fg_pct) * 100)}%`} detail={rankDetail("fg_pct")} /><Metric label="3P%" value={profile.fg3_pct == null ? "—" : `${formatNumber(Number(profile.fg3_pct) * 100)}%`} detail={rankDetail("fg3_pct")} /></div></section>
-                <section className="mt-12"><SectionHeading title="Recent game log" /><div className="overflow-x-auto rounded-xl border border-white/10"><table className="w-full min-w-[740px] text-left text-sm"><thead className="bg-white/5 text-xs uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Opponent</th><th className="px-4 py-3">Result</th><th className="px-4 py-3 text-right">MIN</th><th className="px-4 py-3 text-right">PTS</th><th className="px-4 py-3 text-right">REB</th><th className="px-4 py-3 text-right">AST</th><th className="px-4 py-3 text-right">3PM</th></tr></thead><tbody>{data.games.map((game) => <tr key={game.gameid} className="border-t border-white/5"><td className="px-4 py-3"><Link to={`/games/${encodeURIComponent(game.gameid)}`} className="text-accent hover:underline">{formatDate(game.date)}</Link></td><td className="px-4 py-3">{game.opponent}</td><td className="px-4 py-3 text-slate-400">{game.result}</td><td className="px-4 py-3 text-right tabular-nums">{formatNumber(game.mp, 0)}</td><td className="px-4 py-3 text-right tabular-nums">{game.pts ?? "—"}</td><td className="px-4 py-3 text-right tabular-nums">{game.trb ?? "—"}</td><td className="px-4 py-3 text-right tabular-nums">{game.ast ?? "—"}</td><td className="px-4 py-3 text-right tabular-nums">{game.fg3m ?? "—"}</td></tr>)}</tbody></table></div></section>
+                <EntityHeader
+                    media={<PlayerPortrait name={profile.player} src={profile.photo_url} size="h-20 w-20 sm:h-24 sm:w-24" />}
+                    eyebrow={profile.conference || "College basketball"}
+                    title={profile.player}
+                    meta={<><Link to={`/teams/${encodeURIComponent(profile.team)}`} className="link">{profile.team}</Link><span className="tabular-nums">{profile.gp} games · {profile.gs} starts</span></>}
+                />
+                <section className="mt-10">
+                    <SectionHeading title="Season production" caption="Per-game averages and ranks among qualified players" />
+                    <StatGrid>
+                        <Metric label="Points" value={formatNumber(profile.pts)} detail={rankDetail("pts")} />
+                        <Metric label="Rebounds" value={formatNumber(profile.trb)} detail={rankDetail("trb")} />
+                        <Metric label="Assists" value={formatNumber(profile.ast)} detail={rankDetail("ast")} />
+                        <Metric label="Minutes" value={formatNumber(profile.minutes)} detail={rankDetail("mp")} />
+                        <Metric label="Steals" value={formatNumber(profile.stl)} detail={rankDetail("stl")} />
+                        <Metric label="Blocks" value={formatNumber(profile.blk)} detail={rankDetail("blk")} />
+                        <Metric label="Field goal %" value={pct(profile.fg_pct)} detail={rankDetail("fg_pct")} />
+                        <Metric label="Three-point %" value={pct(profile.fg3_pct)} detail={rankDetail("fg3_pct")} />
+                    </StatGrid>
+                </section>
+                <section className="mt-14">
+                    <SectionHeading title="Game log" />
+                    <div className="table-wrap"><table className="data-table min-w-[720px]">
+                        <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th className="num">MIN</th><th className="num">PTS</th><th className="num">REB</th><th className="num">AST</th><th className="num">3PM</th></tr></thead>
+                        <tbody>{data.games.map((game) => <tr key={game.gameid}>
+                            <td><Link to={`/games/${encodeURIComponent(game.gameid)}`} className="link whitespace-nowrap">{formatDate(game.date)}</Link></td>
+                            <td className="font-medium text-slate-100">{game.opponent}</td>
+                            <td className="muted">{game.result}</td>
+                            <td className="num muted">{formatNumber(game.mp, 0)}</td>
+                            <td className="num strong">{game.pts ?? "—"}</td>
+                            <td className="num">{game.trb ?? "—"}</td>
+                            <td className="num">{game.ast ?? "—"}</td>
+                            <td className="num">{game.fg3m ?? "—"}</td>
+                        </tr>)}</tbody>
+                    </table></div>
+                </section>
             </>}
         </DataState>
     </PageShell>;

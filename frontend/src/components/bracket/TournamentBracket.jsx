@@ -1,3 +1,4 @@
+import { Trophy } from "lucide-react";
 import { SectionHeading, TeamMark } from "../ui";
 import BracketMatchup from "./BracketMatchup";
 
@@ -8,10 +9,27 @@ export default function TournamentBracket({ data, region, projected }) {
     const semis = data.games.filter((game) => game.round === 5);
     const championship = data.games.find((game) => game.round === 6);
     return <>
-        <section className="rounded-2xl border border-white/10 bg-surface p-4 sm:p-6"><SectionHeading title={`${region} region`} caption="Follow each path to the Final Four · scroll horizontally to see every round" />
-            <div className="overflow-x-auto pb-3" tabIndex={0} aria-label={`${region} bracket, scroll horizontally`}><div className="grid min-w-[1050px] grid-cols-4 gap-5">{rounds.map(([round, label]) => <div key={round} className="flex flex-col"><p className="mb-4 text-[10px] font-semibold uppercase tracking-widest text-accent">{label}</p><div className={`flex flex-1 flex-col justify-around gap-4 ${round > 1 ? "border-l border-accent/15 pl-4" : ""}`}>{data.games.filter((game) => game.region === region && game.round === round).sort((a, b) => a.slot - b.slot).map((game) => <BracketMatchup key={game.id} game={game} projected={projected} />)}</div></div>)}</div></div>
+        <section>
+            <SectionHeading title={`${region} region`} caption="Each path to the Final Four. Scroll sideways to see every round." />
+            <div className="edge-fade -mx-4 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0" tabIndex={0} aria-label={`${region} bracket, scroll horizontally`}>
+                <div key={region} className="grid min-w-[1000px] grid-cols-4 gap-6" style={{ animation: "fade-rise 380ms var(--ease-arrive) both" }}>{rounds.map(([round, label]) => <div key={round} className="flex flex-col">
+                    <p className="mb-3 text-[13px] font-medium text-slate-400">{label}</p>
+                    <div className="flex flex-1 flex-col justify-around gap-3">{data.games.filter((game) => game.region === region && game.round === round).sort((a, b) => a.slot - b.slot).map((game) => <BracketMatchup key={game.id} game={game} projected={projected} />)}</div>
+                </div>)}</div>
+            </div>
         </section>
-        {!!firstFour.length && <section className="mt-10"><SectionHeading title="First Four" caption={`${projected ? "Projected" : "Actual"} opening games feeding the regional brackets`} /><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{firstFour.map((game) => <div key={game.id}><p className="mb-2 text-xs text-slate-500">{game.region}</p><BracketMatchup game={game} projected={projected} /></div>)}</div></section>}
-        <section className="mt-10"><SectionHeading title="The championship path" caption={projected ? "Every winner advances from a model prediction using the same frozen inputs." : "Final Four and championship results through the selected date."} /><div className="grid items-center gap-5 lg:grid-cols-[1fr_1fr_0.8fr]"><div className="space-y-4"><p className="text-xs uppercase tracking-wider text-slate-500">Final Four</p>{semis.map((game) => <BracketMatchup key={game.id} game={game} projected={projected} />)}</div><div><p className="mb-4 text-xs uppercase tracking-wider text-slate-500">National championship</p>{championship && <BracketMatchup game={championship} projected={projected} />}</div><div className="rounded-2xl border border-accent/30 bg-accent/5 p-6 text-center"><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">{projected ? "Projected champion" : "National champion"}</p>{data.champion ? <><div className="mt-5 flex justify-center"><TeamMark name={data.champion.team} src={data.champion.logo_url} size="h-16 w-16" /></div><p className="mt-4 text-xl font-semibold text-white">{data.champion.team}</p><p className="mt-2 text-xs text-slate-500">No. {data.champion.seed} seed</p></> : <p className="mt-5 text-xl text-slate-500">To be decided</p>}</div></div></section>
+        {!!firstFour.length && <section className="mt-14"><SectionHeading title="First Four" caption={`${projected ? "Projected" : "Actual"} opening games feeding the regional brackets`} /><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{firstFour.map((game) => <div key={game.id}><p className="mb-2 text-[13px] text-slate-500">{game.region}</p><BracketMatchup game={game} projected={projected} /></div>)}</div></section>}
+        <section className="mt-14">
+            <SectionHeading title="The championship path" caption={projected ? "Every winner advances from a model prediction using the same frozen inputs." : "Final Four and championship results through the selected date."} />
+            <div className="grid items-center gap-6 lg:grid-cols-[1fr_1fr_0.9fr]">
+                <div className="space-y-3"><p className="text-[13px] font-medium text-slate-400">Final Four</p>{semis.map((game) => <BracketMatchup key={game.id} game={game} projected={projected} />)}</div>
+                <div className="space-y-3"><p className="text-[13px] font-medium text-slate-400">National championship</p>{championship && <BracketMatchup game={championship} projected={projected} />}</div>
+                <div className="card flex flex-col items-center px-6 py-8 text-center">
+                    <Trophy aria-hidden="true" size={20} strokeWidth={1.8} className="text-accent" />
+                    <p className="mt-2 text-[13px] font-medium text-slate-400">{projected ? "Projected champion" : "National champion"}</p>
+                    {data.champion ? <><div className="mt-5"><TeamMark name={data.champion.team} src={data.champion.logo_url} size="h-20 w-20" /></div><p className="mt-4 text-2xl font-semibold tracking-[-0.02em] text-slate-100">{data.champion.team}</p><p className="mt-1 text-[13px] text-slate-500">No. {data.champion.seed} seed</p></> : <p className="mt-5 text-xl text-slate-500">To be decided</p>}
+                </div>
+            </div>
+        </section>
     </>;
 }

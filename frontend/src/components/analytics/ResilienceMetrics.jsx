@@ -1,16 +1,24 @@
 import { Link } from "react-router-dom";
-import { Metric } from "../ui";
+import { Metric, StatGrid } from "../ui";
 import { formatDate, formatNumber } from "../../lib/api";
 import { percent, signed } from "../../lib/transition";
 
 export default function ResilienceMetrics({ data }) {
     const maxMargin = Math.max(1, ...data.game_log.map((game) => Math.abs(game.margin)));
-    const cards = [["Close games", data.close, "Final margin ≤ 5 points"], ["After a loss", data.bounce_back, "Next completed game after a loss"], ["Away", data.away, "Stored away-site results"], ["Neutral", data.neutral, "Stored neutral-site results"], ["AP underdog", data.ranked_underdog, "Opponent ranked higher in game-date AP poll"]];
+    const cards = [["Close games", data.close, "Final margin ≤ 5"], ["After a loss", data.bounce_back, "Next game after a loss"], ["Away", data.away, "Away-site results"], ["Neutral", data.neutral, "Neutral-site results"], ["AP underdog", data.ranked_underdog, "Opponent ranked higher"]];
     return <>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{cards.map(([label, record, detail]) => <Metric key={label} label={label} value={record.games ? `${record.wins}–${record.games - record.wins}` : "—"} detail={`${detail} · ${record.games} games${record.games ? ` · ${percent(record.win_pct)} wins` : ""}`} />)}<Metric label="Margin variability" value={formatNumber(data.margin_sd)} detail={`Population standard deviation · ${data.games} games; lower = more consistent margins`} /></div>
-        <div className="mt-5 rounded-xl border border-white/10 bg-surface p-5 sm:p-6"><div className="mb-5 flex flex-wrap justify-between gap-3 text-xs text-slate-400"><span>Average margin <span className="text-white">{signed(data.average_margin)}</span></span><span>20+ point wins <span className="text-emerald-300">{data.blowout_wins}</span> · losses <span className="text-rose-300">{data.blowout_losses}</span></span></div>
-            <div className="max-h-80 space-y-2 overflow-y-auto pr-2">{data.game_log.map((game) => <Link key={game.gameid} to={`/games/${encodeURIComponent(game.gameid)}`} className="grid grid-cols-[minmax(0,1fr)_100px_40px] items-center gap-3 text-xs sm:grid-cols-[minmax(0,1fr)_180px_45px]" title={`${formatDate(game.date)} · ${game.opponent} · margin ${signed(game.margin)}`}><span className="truncate text-slate-400">{formatDate(game.date)} · {game.opponent}</span><span className="relative flex h-6 items-center"><span className="absolute inset-y-0 left-1/2 w-px bg-white/20" /><span className={`absolute h-2 rounded-sm ${game.margin > 0 ? "bg-emerald-400/70" : "bg-rose-400/70"}`} style={{ left: game.margin > 0 ? "50%" : `${50 - Math.abs(game.margin) / maxMargin * 50}%`, width: `${Math.abs(game.margin) / maxMargin * 50}%` }} /></span><span className={`text-right tabular-nums ${game.margin > 0 ? "text-emerald-300" : "text-rose-300"}`}>{signed(game.margin)}</span></Link>)}</div>
+        <StatGrid className="grid-cols-2 lg:grid-cols-3">
+            {cards.map(([label, record, detail]) => <Metric key={label} label={label} value={record.games ? `${record.wins}–${record.games - record.wins}` : "—"} detail={`${detail} · ${record.games} games${record.games ? ` · ${percent(record.win_pct)}` : ""}`} />)}
+            <Metric label="Margin variability" value={formatNumber(data.margin_sd)} detail={`Std. deviation over ${data.games} games · lower is steadier`} />
+        </StatGrid>
+        <div className="card mt-4 p-5 sm:p-6">
+            <div className="mb-5 flex flex-wrap justify-between gap-3 text-[13px] text-slate-400"><span>Average margin <span className="font-semibold tabular-nums text-slate-100">{signed(data.average_margin)}</span></span><span>20+ point wins <span className="font-semibold text-positive">{data.blowout_wins}</span> · losses <span className="font-semibold text-negative">{data.blowout_losses}</span></span></div>
+            <div className="-mx-2 max-h-80 overflow-y-auto">{data.game_log.map((game) => <Link key={game.gameid} to={`/games/${encodeURIComponent(game.gameid)}`} className="grid grid-cols-[minmax(0,1fr)_100px_44px] items-center gap-3 rounded-lg px-2 py-1 text-[13px] transition-colors hover:bg-white/[0.04] sm:grid-cols-[minmax(0,1fr)_200px_48px]" title={`${formatDate(game.date)} · ${game.opponent} · margin ${signed(game.margin)}`}>
+                <span className="truncate"><span className="tabular-nums text-slate-500">{formatDate(game.date)}</span> <span className="text-slate-300">{game.opponent}</span></span>
+                <span className="relative flex h-6 items-center"><span className="absolute inset-y-0.5 left-1/2 w-px bg-white/15" /><span className={`absolute h-2.5 rounded-full ${game.margin > 0 ? "bg-positive/75" : "bg-negative/75"}`} style={{ left: game.margin > 0 ? "50%" : `${50 - Math.abs(game.margin) / maxMargin * 50}%`, width: `${Math.abs(game.margin) / maxMargin * 50}%` }} /></span>
+                <span className={`text-right font-semibold tabular-nums ${game.margin > 0 ? "text-positive" : "text-negative"}`}>{signed(game.margin)}</span>
+            </Link>)}</div>
         </div>
-        <p className="mt-3 text-xs leading-5 text-slate-500">Close-game records describe final scores, not late-game possessions. These are separate signals, with sample sizes shown; they are not a composite resilience rating. Venue splits depend on the stored location labels.</p>
+        <p className="mt-3 text-[12px] leading-5 text-slate-500">Close-game records describe final scores, not late-game possessions. These are separate signals with sample sizes shown, not a composite resilience rating. Venue splits depend on the stored location labels.</p>
     </>;
 }

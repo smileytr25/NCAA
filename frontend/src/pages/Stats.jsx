@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import SearchPicker from "../components/SearchPicker";
-import { DataState, PageHeading, PageShell, PlayerPortrait, TeamMark } from "../components/ui";
+import { DataState, PageHeading, PageShell, PlayerPortrait, Segmented, Select, SkeletonRows, TeamMark } from "../components/ui";
 import { formatNumber } from "../lib/api";
 import { useApi } from "../hooks/useApi";
 import { PLAYER_STATS, TEAM_STATS } from "../config/stats";
@@ -13,16 +12,26 @@ export default function Stats() {
     const { data: conferences } = useApi("/conferences");
     const { data, loading, error } = useApi("/leaders", { scope, stat, conference });
     const stats = scope === "players" ? PLAYER_STATS : TEAM_STATS;
-    const conferenceChoices = [{ value: "", label: "National", subtitle: "All conferences" }, ...(conferences || []).map((row) => ({ value: row.conference, label: row.conference }))];
+    const statLabel = stats.find(([key]) => key === stat)?.[1];
+    const top = data?.rows?.[0]?.value;
 
     return <PageShell>
-        <PageHeading eyebrow="Season leaders" title="The numbers that stand out" description="Per game production across Division I. Players and teams qualify after three stored games." />
-        <div className="mb-8 rounded-2xl border border-white/10 bg-surface p-4 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-5 border-b border-white/10 pb-5"><div className="flex gap-1 rounded-xl border border-white/10 bg-canvas p-1" aria-label="Leaderboard type">{[["players", "Players"], ["teams", "Teams"]].map(([key, label]) => <button type="button" key={key} aria-pressed={scope === key} onClick={() => { setScope(key); setStat(key === "players" ? "pts" : "team_pts"); }} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${scope === key ? "bg-accent text-on-accent" : "text-slate-400 hover:text-white"}`}>{label}</button>)}</div><div className="w-full sm:w-64"><SearchPicker label="Conference" value={conference} options={conferenceChoices} onSelect={setConference} placeholder="Search conferences" /></div></div>
-            <div className="flex flex-wrap gap-2 pt-5" aria-label="Statistic">{stats.map(([key, label]) => <button type="button" key={key} aria-pressed={stat === key} onClick={() => setStat(key)} className={`rounded-full border px-4 py-2 text-sm font-medium transition ${stat === key ? "border-accent bg-accent/15 text-accent" : "border-white/10 text-slate-400 hover:border-white/30 hover:text-white"}`}>{label}</button>)}</div>
+        <PageHeading title="Leaders" description="Per-game production across Division I. Players and teams qualify after three games." />
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Segmented label="Leaderboard type" value={scope} onChange={(key) => { setScope(key); setStat(key === "players" ? "pts" : "team_pts"); }} options={[["players", "Players"], ["teams", "Teams"]]} />
+            <Select aria-label="Conference" value={conference} onChange={(event) => setConference(event.target.value)} wrapClassName="w-full sm:w-60"><option value="">All conferences</option>{(conferences || []).map((row) => <option key={row.conference} value={row.conference}>{row.conference}</option>)}</Select>
         </div>
-        <DataState loading={loading} error={error} empty={data?.rows?.length === 0 ? "No qualified leaders yet for this selection." : null}>
-            <div className="overflow-hidden rounded-xl border border-white/10"><div className="grid grid-cols-[28px_minmax(0,1fr)_52px] sm:grid-cols-[44px_minmax(0,1fr)_70px] gap-3 bg-white/5 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500"><span>Rank</span><span>{scope === "players" ? "Player" : "Team"}</span><span className="text-right">{stats.find(([key]) => key === stat)?.[1]}</span></div>{data?.rows?.map((row, index) => <Link key={`${row.name}-${row.team || ""}`} to={scope === "players" ? `/players/${encodeURIComponent(row.name)}?team=${encodeURIComponent(row.team)}` : `/teams/${encodeURIComponent(row.name)}`} className="grid grid-cols-[28px_minmax(0,1fr)_52px] sm:grid-cols-[44px_minmax(0,1fr)_70px] items-center gap-3 border-t border-white/5 px-5 py-3 hover:bg-white/[0.03]"><span className="font-semibold tabular-nums text-accent">{index + 1}</span><span className="flex min-w-0 items-center gap-3">{scope === "players" ? <PlayerPortrait name={row.name} src={row.image_url} size="h-9 w-9" /> : <TeamMark name={row.name} src={row.image_url} size="h-9 w-9" />}<span className="min-w-0"><span className="block truncate text-sm font-semibold text-white">{row.name}</span><span className="block truncate text-xs text-slate-500">{row.team ? `${row.team} · ` : ""}{row.conference || "Independent"} · {row.games} GP</span></span></span><span className="text-right text-lg font-semibold tabular-nums text-white">{formatNumber(row.value)}</span></Link>)}</div>
+        <div role="group" aria-label="Statistic" className="edge-fade -mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">{stats.map(([key, label]) => <button type="button" key={key} aria-pressed={stat === key} onClick={() => setStat(key)} className="chip">{label}</button>)}</div>
+        <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={data?.rows?.length === 0 ? "No qualified leaders yet for this selection." : null}>
+            <div className="card list overflow-hidden">
+                <div className="grid grid-cols-[2rem_minmax(0,1fr)_4.5rem] items-center gap-3 px-4 py-2.5 text-[12px] font-medium text-slate-500 sm:grid-cols-[2.5rem_minmax(0,1fr)_10rem_5rem]"><span className="text-right">#</span><span>{scope === "players" ? "Player" : "Team"}</span><span className="hidden sm:block" /><span className="text-right">{statLabel}</span></div>
+                {data?.rows?.map((row, index) => <Link key={`${row.name}-${row.team || ""}`} to={scope === "players" ? `/players/${encodeURIComponent(row.name)}?team=${encodeURIComponent(row.team)}` : `/teams/${encodeURIComponent(row.name)}`} className="list-row grid grid-cols-[2rem_minmax(0,1fr)_4.5rem] gap-3 sm:grid-cols-[2.5rem_minmax(0,1fr)_10rem_5rem]">
+                    <span className={`text-right text-[14px] font-semibold tabular-nums ${index < 3 ? "text-accent" : "text-slate-500"}`}>{index + 1}</span>
+                    <span className="flex min-w-0 items-center gap-3">{scope === "players" ? <PlayerPortrait name={row.name} src={row.image_url} size="h-9 w-9" /> : <TeamMark name={row.name} src={row.image_url} size="h-8 w-8" />}<span className="min-w-0"><span className="block truncate text-[15px] font-semibold text-slate-100">{row.name}</span><span className="block truncate text-[13px] text-slate-500">{row.team ? `${row.team} · ` : ""}{row.conference || "Independent"} · {row.games} GP</span></span></span>
+                    <span aria-hidden="true" className="meter hidden sm:block"><span style={{ width: `${top ? Math.max(4, Math.min(100, (Number(row.value) / Number(top)) * 100)) : 0}%`, animationDelay: `${Math.min(index, 12) * 30}ms` }} /></span>
+                    <span className="text-right text-[17px] font-semibold tabular-nums text-slate-100">{formatNumber(row.value)}</span>
+                </Link>)}
+            </div>
         </DataState>
     </PageShell>;
 }

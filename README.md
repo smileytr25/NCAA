@@ -26,6 +26,14 @@ restart is needed. Your personal database is separate and is preserved. The last
 five working-database versions before updates are backed up in `.local/backups/`.
 A corrupt or incomplete snapshot is rejected before modifying the working copy.
 
+When started with `python api.py`, the API checks its tracked Git branch every
+five minutes. If the worktree is clean and the branch is strictly behind its
+upstream, it runs `git pull --ff-only` and restarts itself so the new code is
+loaded. Local edits, untracked files, detached branches, divergent history, and
+Git failures are left untouched. Set `NCAA_REPO_SYNC_ENABLED=0` to disable it,
+or adjust `NCAA_REPO_SYNC_INTERVAL` (seconds) and
+`NCAA_REPO_SYNC_STARTUP_DELAY` (seconds).
+
 For a fresh checkout:
 
 ```sh
@@ -173,6 +181,8 @@ Shared logo lookup now handles punctuation-equivalent school names, including
 2. Install Python dependencies from `requirements.txt` and run `python api.py` from the repository root. Flask listens on port 4000 by default.
 3. In `frontend`, run `npm ci` and `npm run dev`. Open `http://localhost:5173`. Vite proxies `/api` to Flask; set `VITE_API_PROXY_TARGET` before starting Vite if Flask runs on a different local port.
 4. For a separate frontend host, set `VITE_API_BASE_URL` to the public API URL ending in `/api` before `npm run build`. The static build is in `frontend/dist`. Serve Flask as the `api:app` WSGI application with a writable `.local/` directory on the API host.
+
+The frontend design pass follows [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop) (CC BY 4.0): restrained chrome, consistent spacing, and game data as the visual focus.
 
 Do not run `db_init.sql` against an existing Neon database: it drops tables and their contents.
 

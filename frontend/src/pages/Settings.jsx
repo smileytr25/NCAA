@@ -1,4 +1,5 @@
 import { useContext } from "react";
+import { Check, RotateCcw } from "lucide-react";
 import { ThemeContext } from "../context/theme";
 import { TEAM_THEMES } from "../lib/teamTheme";
 import { PageHeading, PageShell, TeamMark } from "../components/ui";
@@ -7,11 +8,34 @@ import SearchPicker from "../components/SearchPicker";
 export default function Settings() {
     const { favoriteTeam, selectTeam, saved } = useContext(ThemeContext);
     const options = TEAM_THEMES.map((team) => ({ value: team.id, label: team.name, subtitle: team.nickname, logo: team.logo }));
+
     return <PageShell>
-        <PageHeading eyebrow="Make yourself at home" title="Settings" description="Your team. Your colors. Make Courtside feel like home court." />
-        <div className="grid items-start gap-6 lg:grid-cols-[1fr_1.1fr]">
-            <section className="rounded-xl border border-white/10 bg-surface p-5 sm:p-7"><p className="text-xs font-semibold uppercase tracking-[.18em] text-accent">Personalization</p><h2 className="mt-3 text-2xl font-semibold tracking-tight text-white">Pick your favorite team</h2><p className="mb-6 mt-3 text-sm leading-6 text-slate-400">The entire site takes on your team’s palette—backgrounds, navigation, buttons, highlights, and charts.</p><SearchPicker label="Favorite team" value={favoriteTeam?.id || ""} options={options} onSelect={selectTeam} showLogo placeholder="Search college teams…" /><p role="status" className="mt-4 text-xs leading-5 text-slate-500">{saved ? "Changes apply immediately and are remembered on this browser." : "Theme applied for this visit. Browser storage is unavailable."}</p><button type="button" disabled={!favoriteTeam} onClick={() => selectTeam(null)} className="mt-6 rounded-lg border border-white/15 px-4 py-2.5 text-xs font-medium text-slate-300 hover:border-accent/50 hover:text-accent disabled:opacity-40">Restore Courtside colors</button><p className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-5 text-slate-500">Team colors come from ESPN’s college-team directory. Dark backgrounds and adjusted accents keep text readable. This preference stays separate from the season and date you’re viewing.</p></section>
-            <section aria-label="Current theme preview" className="overflow-hidden rounded-xl border border-accent/25 bg-surface"><div className="relative overflow-hidden border-b border-white/10 bg-raised px-6 py-8 sm:px-8"><div aria-hidden="true" className="absolute -right-8 -top-12 h-52 w-52 rounded-full bg-accent/10 blur-2xl" /><p className="relative text-[11px] font-semibold uppercase tracking-[.22em] text-accent">Your Courtside</p><div className="relative mt-5 flex items-center gap-4">{favoriteTeam ? <TeamMark name={favoriteTeam.name} src={favoriteTeam.logo} size="h-16 w-16" /> : <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-accent text-3xl font-black text-on-accent">N</span>}<div><h2 className="text-2xl font-semibold text-white">{favoriteTeam?.name || "Courtside original"}</h2><p className="mt-1 text-sm text-slate-400">{favoriteTeam?.nickname || "The game, in context."}</p></div></div></div><div className="p-6 sm:p-8"><div className="grid grid-cols-2 gap-3">{[["Primary", favoriteTeam?.primary || "#e4ba73"], ["Secondary", favoriteTeam?.secondary || "#141c2a"]].map(([label, color]) => <div key={label} className="rounded-lg border border-white/10 bg-canvas p-3"><div className="mb-3 h-12 rounded-md" style={{ background: color }} /><p className="text-xs text-slate-400">{label}</p><p className="mt-1 text-xs font-semibold uppercase tabular-nums text-white">{color}</p></div>)}</div><div className="mt-6 rounded-lg border border-white/10 bg-canvas p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">A familiar view, your colors</p><div className="mt-4 flex items-center justify-between"><span className="text-sm text-white">Projected points</span><span className="text-lg font-semibold text-accent">78</span></div><div className="relative mt-4 h-3 rounded-full bg-white/5"><span className="absolute inset-y-0 left-[20%] w-[60%] rounded-full bg-accent/25" /><span className="absolute inset-y-0 left-[35%] w-[30%] rounded-full bg-accent/60" /><span className="absolute -inset-y-1 left-1/2 w-px bg-chart-2" /></div></div><div className="mt-6 flex flex-wrap items-center gap-3"><span className="rounded-lg bg-accent px-4 py-2.5 text-xs font-semibold text-on-accent">Your game-day palette</span><span className="text-xs font-medium text-accent">Applied across every page ✓</span></div></div></section>
+        <PageHeading title="Settings" description="Make Courtside yours." />
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+            <section className="card p-6 sm:p-8">
+                <h2 className="text-[17px] font-semibold text-slate-100">Favorite team</h2>
+                <p className="mb-6 mt-1.5 max-w-lg text-[14px] leading-6 text-slate-400">Its colors tint buttons, highlights, and charts across the site. This doesn’t change the season or date you’re viewing.</p>
+                <SearchPicker label="Team" value={favoriteTeam?.id || ""} options={options} onSelect={selectTeam} showLogo placeholder="Search college teams" />
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                    <p role="status" className="inline-flex items-center gap-1.5 text-[13px] text-slate-400">{saved ? <><Check aria-hidden="true" size={15} strokeWidth={2.4} className="text-positive" />Saved in this browser</> : "Applied for this visit; browser storage is unavailable"}</p>
+                    <button type="button" disabled={!favoriteTeam} onClick={() => selectTeam(null)} className="btn btn-ghost btn-sm"><RotateCcw aria-hidden="true" size={14} strokeWidth={2} />Restore default colors</button>
+                </div>
+            </section>
+            <section aria-label="Current theme" className="card overflow-hidden">
+                <div className="flex items-center gap-4 p-6" style={{ boxShadow: "inset 0 -1px 0 var(--color-line)" }}>
+                    {favoriteTeam ? <TeamMark name={favoriteTeam.name} src={favoriteTeam.logo} size="h-12 w-12" /> : <span aria-hidden="true" className="h-12 w-12 rounded-full bg-accent" />}
+                    <div className="min-w-0"><p className="text-[13px] text-slate-400">Current palette</p><p className="truncate text-[17px] font-semibold text-slate-100">{favoriteTeam?.name || "Courtside default"}</p>{favoriteTeam?.nickname && <p className="text-[13px] text-slate-500">{favoriteTeam.nickname}</p>}</div>
+                </div>
+                <div className="space-y-5 p-6">
+                    <div className="flex gap-4">{[["Primary", favoriteTeam?.primary || "#ff8a3d"], ["Secondary", favoriteTeam?.secondary || "#151517"]].map(([label, color]) => <div key={label} className="flex items-center gap-2.5"><span className="h-7 w-7 rounded-full" style={{ background: color, boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.15)" }} /><span><span className="block text-[13px] text-slate-300">{label}</span><span className="block font-mono text-[12px] uppercase text-slate-500">{color}</span></span></div>)}</div>
+                    <div className="inset-panel space-y-4 p-4" aria-hidden="true">
+                        <p className="text-[12px] font-medium text-slate-500">Preview</p>
+                        <div className="flex flex-wrap items-center gap-2"><span className="btn btn-primary btn-sm">Primary</span><span className="badge badge-accent">AP #4</span><span className="text-[14px] font-medium text-accent">Link</span></div>
+                        <div className="meter"><span style={{ width: "68%" }} /></div>
+                    </div>
+                    <p className="text-[12px] leading-5 text-slate-500">Team colors come from ESPN’s college team directory and are adjusted for contrast.</p>
+                </div>
+            </section>
         </div>
     </PageShell>;
 }

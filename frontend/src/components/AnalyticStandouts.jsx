@@ -1,120 +1,67 @@
+import { Link } from "react-router-dom";
+import { PlayerPortrait, SectionHeading, TeamMark } from "./ui";
+
 const hasRank = (rank) => rank !== null && rank !== undefined && rank !== "" && rank !== "NR" && Number.isFinite(Number(rank));
 
-function TeamLine({ name, logo, rank, score }) {
-    return (
-        <div className="flex items-center gap-2">
-            {logo ? <img src={logo} alt={`${name} logo`} className="h-7 w-7 object-contain" /> : <div className="h-7 w-7 rounded-full bg-slate-700" />}
-            <span className="truncate text-sm font-medium text-slate-200">{name}</span>
-            {hasRank(rank) && (
-                <span className="rounded-full border border-white/10 bg-canvas px-1.5 py-0.5 text-[9px] font-bold text-accent">#{rank}</span>
-            )}
-            <span className="ml-auto text-sm font-semibold text-white">{score}</span>
-        </div>
-    );
+function TeamLine({ name, logo, rank, score, dim }) {
+    return <div className="flex items-center gap-2.5">
+        <TeamMark name={name} src={logo} size="h-6 w-6" />
+        {hasRank(rank) && <span className="text-[12px] font-semibold tabular-nums text-slate-500">{rank}</span>}
+        <span className={`min-w-0 flex-1 truncate text-[14px] ${dim ? "text-slate-400" : "font-semibold text-slate-100"}`}>{name}</span>
+        <span className={`text-[15px] font-semibold tabular-nums ${dim ? "text-slate-500" : "text-slate-100"}`}>{score}</span>
+    </div>;
 }
 
-function GameHighlight({ title, game, accent = "text-chart-3" }) {
+function GameHighlight({ title, game, value }) {
     if (!game) return null;
-
-    return (
-        <article className="rounded-xl border border-white/10 bg-surface p-5">
-            <p className={`text-xs font-semibold uppercase tracking-[0.16em] ${accent}`}>{title}</p>
-            <div className="mt-4 flex items-center justify-between gap-4">
-                <div className="min-w-0 flex-1 space-y-2">
-                    <TeamLine name={game.away_team} logo={game.away_logo} rank={game.away_rank} score={game.away_points} />
-                    <TeamLine name={game.home_team} logo={game.home_logo} rank={game.home_rank} score={game.home_points} />
-                </div>
-            </div>
-        </article>
-    );
+    const awayWon = Number(game.away_points) > Number(game.home_points);
+    const content = <>
+        <div className="flex items-baseline justify-between gap-3"><p className="text-[13px] font-medium text-slate-400">{title}</p><p className="text-[13px] font-semibold tabular-nums text-accent">{value}</p></div>
+        <div className="mt-3.5 space-y-2">
+            <TeamLine name={game.away_team} logo={game.away_logo} rank={game.away_rank} score={game.away_points} dim={!awayWon} />
+            <TeamLine name={game.home_team} logo={game.home_logo} rank={game.home_rank} score={game.home_points} dim={awayWon} />
+        </div>
+    </>;
+    return game.gameid && game.box_score_available !== false
+        ? <Link to={`/games/${encodeURIComponent(game.gameid)}`} className="card card-interactive block p-4">{content}</Link>
+        : <article className="card p-4">{content}</article>;
 }
 
-function PlayerStatCard({ label, stat, player }) {
-    if (!player) return null;
-
-    return (
-        <article className="flex items-center gap-4 rounded-xl border border-white/10 bg-surface p-4">
-            {player.playerLogo ? (
-                <img src={player.playerLogo} alt={`${player.player} photo`} className="h-12 w-12 rounded-full object-cover" />
-            ) : (
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-slate-700 text-sm font-bold text-slate-300">
-                    {player.player?.slice(0, 2).toUpperCase()}
-                </div>
-            )}
-            <div className="min-w-0 flex-1">
-                <p className="text-xs uppercase tracking-[0.14em] text-slate-500">{label}</p>
-                <p className="truncate font-medium text-slate-100">{player.player}</p>
-                <p className="truncate text-xs text-slate-500">{player.team}</p>
-            </div>
-            <p className="text-2xl font-semibold text-accent">{player[stat]}</p>
-        </article>
-    );
-}
+const LEADERS = [["Points", "pts"], ["Rebounds", "trb"], ["Assists", "ast"], ["Three-pointers", "fg3m"], ["Steals", "stl"], ["Blocks", "blk"]];
 
 function AnalyticStandouts({ games, boxScores }) {
     if (!games.length || !boxScores.length) return null;
-
-    const biggestMarginOfVictory = games.reduce((best, game) => {
-        const gameMargin = Math.abs(game.away_points - game.home_points);
-        const bestMargin = Math.abs(best.away_points - best.home_points);
-        return gameMargin > bestMargin ? game : best;
-    }, games[0]);
-
-    const smallestMarginOfVictory = games.reduce((best, game) => {
-        const gameMargin = Math.abs(game.away_points - game.home_points);
-        const bestMargin = Math.abs(best.away_points - best.home_points);
-        return gameMargin < bestMargin ? game : best;
-    }, games[0]);
-
+    const margin = (game) => Math.abs(game.away_points - game.home_points);
+    const biggest = games.reduce((best, game) => margin(game) > margin(best) ? game : best, games[0]);
+    const closest = games.reduce((best, game) => margin(game) < margin(best) ? game : best, games[0]);
     const rankValue = (rank) => {
-        if (rank === null || rank === undefined || rank === "" || rank === "NR") {
-            return 100;
-        }
-
+        if (rank === null || rank === undefined || rank === "" || rank === "NR") return 100;
         const value = Number(rank);
         return Number.isFinite(value) ? value : 100;
     };
+    const marquee = games.reduce((best, game) => rankValue(game.away_rank) + rankValue(game.home_rank) < rankValue(best.away_rank) + rankValue(best.home_rank) ? game : best, games[0]);
+    const leaders = LEADERS.map(([label, key]) => [label, key, boxScores.reduce((best, row) => Number(row[key]) > Number(best[key]) ? row : best, boxScores[0])]);
 
-    const marqueeMatchup = games.reduce((best, game) => {
-        const gameMarquee = rankValue(game.away_rank) + rankValue(game.home_rank);
-        const bestMarquee = rankValue(best.away_rank) + rankValue(best.home_rank);
-        return gameMarquee < bestMarquee ? game : best;
-    }, games[0]);
-
-    const mosts = { pts: null, ast: null, trb: null, fg3m: null, stl: null, blk: null };
-    Object.keys(mosts).forEach((key) => {
-        mosts[key] = boxScores.reduce((best, boxScore) => (
-            Number(boxScore[key]) > Number(best[key]) ? boxScore : best
-        ), boxScores[0]);
-    });
-
-    return (
-        <div className="mt-12 border-t border-white/10 pt-10">
-            <div className="mb-8">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Selected slate</p>
-                <h2 className="mt-2 text-3xl font-semibold text-white">Game notes</h2>
-            </div>
-
-            <div className="grid gap-5 md:grid-cols-3">
-                <GameHighlight title="Biggest margin" game={biggestMarginOfVictory} accent="text-amber-300" />
-                <GameHighlight title="Closest finish" game={smallestMarginOfVictory} accent="text-sky-300" />
-                <GameHighlight title="Marquee matchup" game={marqueeMatchup} accent="text-fuchsia-300" />
-            </div>
-
-            <div className="mt-10">
-                <h3 className="mb-4 text-lg font-semibold text-white">Individual leaders</h3>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <PlayerStatCard label="Points" stat="pts" player={mosts.pts} />
-                    <PlayerStatCard label="Assists" stat="ast" player={mosts.ast} />
-                    <PlayerStatCard label="Rebounds" stat="trb" player={mosts.trb} />
-                    <PlayerStatCard label="Three-pointers" stat="fg3m" player={mosts.fg3m} />
-                    <PlayerStatCard label="Steals" stat="stl" player={mosts.stl} />
-                    <PlayerStatCard label="Blocks" stat="blk" player={mosts.blk} />
-                </div>
-            </div>
-
+    return <section className="mt-16">
+        <SectionHeading title="Standouts" caption="The games and performances that defined the day" />
+        <div className="stagger grid gap-3 md:grid-cols-3">
+            <GameHighlight title="Biggest margin" game={biggest} value={`+${margin(biggest)}`} />
+            <GameHighlight title="Closest finish" game={closest} value={margin(closest) === 0 ? "Tied" : `${margin(closest)} pt${margin(closest) === 1 ? "" : "s"}`} />
+            <GameHighlight title="Marquee matchup" game={marquee} value={hasRank(marquee.away_rank) || hasRank(marquee.home_rank) ? "Ranked" : "Top pairing"} />
         </div>
-    );
+        <h3 className="mb-3 mt-8 text-[15px] font-semibold text-slate-100">Individual leaders</h3>
+        <div className="stat-grid sm:grid-cols-2 lg:grid-cols-3">
+            {leaders.map(([label, key, player]) => <Link key={key} to={`/players/${encodeURIComponent(player.player)}?team=${encodeURIComponent(player.team || "")}`} className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:!bg-raised">
+                <PlayerPortrait name={player.player} src={player.playerLogo} size="h-10 w-10" />
+                <div className="min-w-0 flex-1">
+                    <p className="text-[12px] text-slate-500">{label}</p>
+                    <p className="truncate text-[14px] font-semibold text-slate-100">{player.player}</p>
+                    <p className="truncate text-[12px] text-slate-500">{player.team}</p>
+                </div>
+                <p className="text-2xl font-semibold tabular-nums tracking-[-0.02em] text-slate-100">{player[key]}</p>
+            </Link>)}
+        </div>
+    </section>;
 }
 
 export default AnalyticStandouts;

@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { TeamMark } from "./ui";
 
 export default function SearchPicker({ label, value, options = [], onSelect, placeholder = "Search…", showLogo = false }) {
@@ -20,11 +21,11 @@ export default function SearchPicker({ label, value, options = [], onSelect, pla
     return <div ref={wrapper} className="relative min-w-0" onBlur={(event) => {
         if (!wrapper.current?.contains(event.relatedTarget)) setOpen(false);
     }}>
-        <label className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400" htmlFor={listId}>{label}</label>
-        <div className={`flex items-center gap-3 rounded-xl border bg-surface px-4 transition ${open ? "border-accent shadow-accent-focus" : "border-white/15 hover:border-white/30"}`}>
-            {showLogo && selected?.logo && !open && <TeamMark name={selected.label} src={selected.logo} size="h-7 w-7" />}
+        <label className="field-label" htmlFor={listId}>{label}</label>
+        <div className={`field flex h-11 items-center gap-2.5 px-3 ${open ? "shadow-[inset_0_0_0_1px_var(--color-accent),0_0_0_3px_color-mix(in_srgb,var(--color-accent)_22%,transparent)]" : ""}`}>
+            {showLogo && selected?.logo && !open && <TeamMark name={selected.label} src={selected.logo} size="h-6 w-6" />}
             <input id={listId} type="text" autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${listId}-results`} aria-activedescendant={open && filtered[active] ? `${listId}-option-${active}` : undefined}
-                value={open ? query : selected?.label || ""} placeholder={placeholder}
+                value={open ? query : selected?.label || ""} placeholder={open && selected ? selected.label : placeholder}
                 onFocus={() => { setQuery(""); setActive(0); setOpen(true); }}
                 onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
                 onKeyDown={(event) => {
@@ -33,15 +34,15 @@ export default function SearchPicker({ label, value, options = [], onSelect, pla
                     if (event.key === "ArrowUp") { event.preventDefault(); setActive((index) => Math.max(0, index - 1)); }
                     if (event.key === "Enter" && open && filtered[active]) { event.preventDefault(); choose(filtered[active]); }
                 }}
-                className="min-w-0 w-full bg-transparent py-3.5 text-sm font-medium text-white outline-none placeholder:text-slate-600" />
-            <span aria-hidden="true" className="text-slate-500">⌕</span>
+                className="h-full min-w-0 w-full bg-transparent text-[15px] font-medium text-slate-100 outline-none placeholder:font-normal placeholder:text-slate-500" />
+            <ChevronDown aria-hidden="true" size={16} strokeWidth={2} className={`shrink-0 text-slate-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
         </div>
-        {open && <div id={`${listId}-results`} role="listbox" className="absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-white/15 bg-raised p-1.5 shadow-[0_22px_55px_rgba(0,0,0,0.55)]">
-            {filtered.length ? filtered.map((option, index) => <button id={`${listId}-option-${index}`} role="option" aria-selected={option.value === value} key={option.value} type="button" onMouseEnter={() => setActive(index)} onClick={() => choose(option)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left ${index === active ? "bg-white/10" : "hover:bg-white/5"}`}>
+        {open && <div id={`${listId}-results`} role="listbox" className="popover inset-x-0 top-[calc(100%+6px)] max-h-80 overflow-y-auto" style={{ "--origin": "top center" }}>
+            {filtered.length ? filtered.map((option, index) => <button id={`${listId}-option-${index}`} role="option" aria-selected={option.value === value} key={option.value} type="button" onMouseEnter={() => setActive(index)} onClick={() => choose(option)} data-highlighted={index === active} className="menu-item min-h-11 py-1.5">
                 {showLogo && <TeamMark name={option.label} src={option.logo} size="h-7 w-7" />}
-                <span className="min-w-0"><span className="block truncate text-sm font-medium text-white">{option.label}</span>{option.subtitle && <span className="block truncate text-xs text-slate-400">{option.subtitle}</span>}</span>
-                {option.value === value && <span className="ml-auto text-accent">✓</span>}
-            </button>) : <p className="px-3 py-4 text-sm text-slate-400">No matches</p>}
+                <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{option.label}</span>{option.subtitle && <span className="block truncate text-[12px] text-slate-500">{option.subtitle}</span>}</span>
+                {option.value === value && <Check aria-hidden="true" size={16} strokeWidth={2.4} className="shrink-0 text-accent" />}
+            </button>) : <p className="px-3 py-4 text-[14px] text-slate-400">No matches</p>}
         </div>}
     </div>;
 }

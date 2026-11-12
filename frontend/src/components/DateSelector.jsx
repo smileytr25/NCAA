@@ -1,11 +1,36 @@
-import { formatDate } from "../lib/api";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { IconButton } from "./ui/Button";
 
-export default function DateSelector({ calendar, pendingDate, selectedDate, setPendingDate, onSubmit, submitLabel = "Load date", showCurrent = true }) {
-    return <form className="mb-8 flex flex-wrap items-end gap-3 rounded-xl border border-white/10 bg-surface p-4" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
-        <label className="flex flex-1 flex-col gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400" htmlFor="game-date">Date
-            <input id="game-date" type="date" min={calendar?.min_date || undefined} max={calendar?.max_date || undefined} value={pendingDate} onChange={(event) => setPendingDate(event.target.value)} className="w-full min-w-44 rounded-lg border border-white/15 bg-canvas px-3 py-2.5 text-sm font-medium text-white outline-none focus:border-accent" />
-        </label>
-        <button type="submit" disabled={!pendingDate || pendingDate === selectedDate} className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent disabled:cursor-not-allowed disabled:opacity-40">{submitLabel}</button>
-        {showCurrent && <p className="w-full text-xs text-slate-500">Showing {formatDate(selectedDate)}</p>}
-    </form>;
+function shiftDate(value, days) {
+    const date = new Date(`${value}T12:00:00`);
+    date.setDate(date.getDate() + days);
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+const weekday = (value) => {
+    const date = new Date(`${value}T12:00:00`);
+    return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(date) : "";
+};
+
+/** Step through the schedule a day at a time, or jump to any date. */
+export default function DateSelector({ calendar, selectedDate, onSelect }) {
+    const min = calendar?.min_date || "";
+    const max = calendar?.max_date || "";
+    const latest = calendar?.latest_result_date;
+    const inRange = (value) => value && (!min || value >= min) && (!max || value <= max);
+    const go = (value) => { if (inRange(value)) onSelect(value); };
+    const previous = selectedDate ? shiftDate(selectedDate, -1) : "";
+    const next = selectedDate ? shiftDate(selectedDate, 1) : "";
+    return <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1 rounded-full bg-white/[0.06] p-1" style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}>
+            <IconButton icon={ChevronLeft} label="Previous day" onClick={() => go(previous)} disabled={!inRange(previous)} className="h-8 w-8" />
+            <label className="relative">
+                <span className="sr-only">Game date</span>
+                <input id="game-date" type="date" min={min || undefined} max={max || undefined} value={selectedDate || ""} onChange={(event) => go(event.target.value)} className="h-8 w-[10.5rem] rounded-full bg-transparent px-2 text-center text-[14px] font-semibold tabular-nums text-slate-100 outline-none [color-scheme:dark] hover:bg-white/[0.06] focus-visible:bg-white/[0.08] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-50 [&::-webkit-calendar-picker-indicator]:invert" />
+            </label>
+            <IconButton icon={ChevronRight} label="Next day" onClick={() => go(next)} disabled={!inRange(next)} className="h-8 w-8" />
+        </div>
+        {selectedDate && <span className="hidden text-[13px] text-slate-500 sm:inline">{weekday(selectedDate)}</span>}
+        {latest && selectedDate !== latest && <button type="button" onClick={() => go(latest)} className="btn btn-ghost btn-sm">Latest results</button>}
+    </div>;
 }

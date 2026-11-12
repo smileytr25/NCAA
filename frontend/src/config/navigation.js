@@ -1,7 +1,13 @@
-export const NAV_LINKS = [
-    ["Home", "/"], ["Games", "/today"], ["Teams", "/teams"],
-    ["Players", "/players"], ["Leaders", "/stats"],
-    ["Rankings", "/rankings"], ["Conferences", "/conferences"],
-    ["Bracket", "/bracketology"], ["March Lab", "/march-lab"], ["Watchlists", "/watchlists"],
-    ["Model evaluation", "/model-evaluation"], ["Settings", "/settings"],
+// Primary destinations sit in the header; secondary ones live under "More".
+export const PRIMARY_NAV = [
+    ["Games", "/today"], ["Teams", "/teams"], ["Players", "/players"],
+    ["Leaders", "/stats"], ["Rankings", "/rankings"], ["Bracket", "/bracketology"],
+    ["March Lab", "/march-lab"],
 ];
+
+export const SECONDARY_NAV = [
+    ["Conferences", "/conferences"], ["Matchup lab", "/matchup"],
+    ["Watchlists", "/watchlists"], ["Model evaluation", "/model-evaluation"],
+];
+
+export const NAV_LINKS = [["Home", "/"], ...PRIMARY_NAV, ...SECONDARY_NAV, ["Settings", "/settings"]];

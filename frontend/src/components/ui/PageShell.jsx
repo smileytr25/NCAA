@@ -1,6 +1,11 @@
 import NavBar from "../NavBar";
 import SiteFooter from "../SiteFooter";
 
-export default function PageShell({ children }) {
-    return <div className="flex min-h-screen flex-col bg-canvas text-slate-100"><a href="#main-content" className="skip-link">Skip to content</a><NavBar /><main id="main-content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pb-16 pt-8 outline-none sm:px-8 sm:pb-20 sm:pt-12">{children}</main><SiteFooter /></div>;
+export default function PageShell({ children, wide = false }) {
+    return <div className="flex min-h-screen flex-col bg-canvas text-slate-100">
+        <a href="#main-content" className="skip-link">Skip to content</a>
+        <NavBar />
+        <main id="main-content" tabIndex={-1} className={`app-main mx-auto w-full min-w-0 flex-1 px-4 pb-20 pt-6 outline-none sm:px-6 sm:pt-10 lg:px-8 ${wide ? "max-w-[1440px]" : "max-w-[1280px]"}`}>{children}</main>
+        <SiteFooter />
+    </div>;
 }

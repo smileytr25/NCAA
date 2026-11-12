@@ -1,12 +1,11 @@
+import { useState } from "react";
 import AnalyticStandouts from "../components/AnalyticStandouts";
 import DateSelector from "../components/DateSelector";
 import GamesContainer from "../components/GamesContainer";
-import LoadingOverlay from "../components/LoadingOverlay";
-import { DataState, PageHeading, PageShell, SectionHeading } from "../components/ui";
+import { DataState, EmptyState, PageHeading, PageShell, SectionHeading, Segmented, SkeletonCards } from "../components/ui";
 import { formatDate } from "../lib/api";
 import { useGameCalendar } from "../hooks/useGameCalendar";
 import { sortGames } from "../lib/gameSort";
-import { useState } from "react";
 
 function Today() {
     const calendar = useGameCalendar();
@@ -14,29 +13,23 @@ function Today() {
     const inProgress = calendar.day?.in_progress || [];
     const scheduled = calendar.day?.scheduled || [];
     const [sort, setSort] = useState("time");
-    const sortedGames = sortGames(games, sort);
-    const sortedInProgress = sortGames(inProgress, sort);
-    const sortedScheduled = sortGames(scheduled, sort);
     const boxScores = (calendar.day?.players || []).map((player) => ({ ...player, playerLogo: player.photo_url }));
+    const counts = [[inProgress.length, "live"], [games.length, games.length === 1 ? "final" : "finals"], [scheduled.length, "scheduled"]].filter(([count]) => count > 0);
+    const dayKey = calendar.selectedDate;
 
     return <PageShell>
-        <PageHeading eyebrow="The daily slate" title="Games & results" description="Pick a date to explore final scores, standout performances, and scheduled matchups." />
-        <DateSelector {...calendar} onSubmit={() => calendar.selectDate(calendar.pendingDate)} />
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-surface px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Sort this day</p>
-            <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-canvas p-1" aria-label="Sort games and results">
-                <button type="button" onClick={() => setSort("time")} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${sort === "time" ? "bg-accent text-on-accent" : "text-slate-400 hover:text-white"}`}>By time</button>
-                <button type="button" onClick={() => setSort("marquee")} className={`rounded-md px-3 py-1.5 text-xs font-semibold ${sort === "marquee" ? "bg-accent text-on-accent" : "text-slate-400 hover:text-white"}`}>Marquee</button>
-            </div>
+        <PageHeading title="Games" description={calendar.selectedDate ? `${formatDate(calendar.selectedDate)}${counts.length ? ` · ${counts.map(([count, label]) => `${count} ${label}`).join(" · ")}` : ""}` : "Scores, results, and the schedule, day by day."} />
+        <div className="mb-10 flex flex-wrap items-center justify-between gap-3">
+            <DateSelector calendar={calendar.calendar} selectedDate={calendar.selectedDate} onSelect={calendar.selectDate} />
+            <Segmented label="Sort games and results" value={sort} onChange={setSort} options={[["time", "By time"], ["marquee", "Marquee"]]} />
         </div>
-        <DataState loading={false} error={calendar.error} empty={!calendar.day && !calendar.loading ? "No game dates are available yet." : null}>
-            {games.length > 0 && <section className="mb-10"><SectionHeading title="Final scores" caption={`${games.length} completed games`} /><GamesContainer games={sortedGames} /></section>}
-            {inProgress.length > 0 && <section className="mb-10"><SectionHeading title="In progress" caption={`${inProgress.length} live games · ESPN refreshes every two minutes`} /><GamesContainer games={sortedInProgress} /></section>}
-            {scheduled.length > 0 && <section className="mb-10"><SectionHeading title="On the calendar" caption="Games without a stored final score" /><GamesContainer games={sortedScheduled} /></section>}
-            {calendar.day && games.length === 0 && inProgress.length === 0 && calendar.day.scheduled.length === 0 && <p className="rounded-xl border border-white/10 p-8 text-center text-sm text-slate-400">No games found for {formatDate(calendar.selectedDate)}.</p>}
+        {calendar.loading ? <div role="status" aria-label="Loading the slate"><SkeletonCards count={9} /></div> : <DataState error={calendar.error} empty={!calendar.day ? "No game dates are available yet." : null}>
+            {inProgress.length > 0 && <section className="mb-12"><SectionHeading title={<span className="inline-flex items-center gap-2.5"><span aria-hidden="true" className="live-dot" />Live</span>} caption="Scores refresh from ESPN every two minutes" /><GamesContainer key={`live-${dayKey}`} games={sortGames(inProgress, sort)} /></section>}
+            {games.length > 0 && <section className="mb-12"><SectionHeading title="Final scores" caption={`${games.length} completed ${games.length === 1 ? "game" : "games"}`} /><GamesContainer key={`final-${dayKey}-${sort}`} games={sortGames(games, sort)} /></section>}
+            {scheduled.length > 0 && <section className="mb-12"><SectionHeading title="Upcoming" caption="Games without a final score yet" /><GamesContainer key={`scheduled-${dayKey}`} games={sortGames(scheduled, sort)} /></section>}
+            {calendar.day && games.length === 0 && inProgress.length === 0 && scheduled.length === 0 && <EmptyState title="No games on this day">Try the previous or next day, or jump to the latest results.</EmptyState>}
             {games.length > 0 && boxScores.length > 0 && <AnalyticStandouts games={games} boxScores={boxScores} />}
-        </DataState>
-        {calendar.loading && <LoadingOverlay />}
+        </DataState>}
     </PageShell>;
 }
 

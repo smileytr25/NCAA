@@ -1,3 +1,12 @@
-export default function Metric({ label, value, detail }) {
-    return <div className="rounded-xl border border-white/10 bg-surface p-5"><p className="text-xs font-medium uppercase tracking-[0.15em] text-slate-500">{label}</p><p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-white">{value ?? "—"}</p>{detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}</div>;
+/** A single statistic. Place several inside a StatGrid to read as one panel. */
+export default function Metric({ label, value, detail, tone }) {
+    return <div className="stat">
+        <p className="stat-label">{label}</p>
+        <p className="stat-value" style={tone ? { color: tone } : undefined}>{value ?? "—"}</p>
+        {detail && <p className="stat-detail">{detail}</p>}
+    </div>;
+}
+
+export function StatGrid({ className = "grid-cols-2 lg:grid-cols-4", children }) {
+    return <div className={`stat-grid ${className}`}>{children}</div>;
 }
