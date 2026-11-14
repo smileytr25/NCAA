@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pivot Lab</title>
+    <style>
+      body { margin: 0; background: #151517; color: #e7e7ea; font: 13px/1.4 system-ui, sans-serif; }
+      main { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cell, 230px), 1fr)); gap: 8px; padding: 12px; }
+      figure { margin: 0; background: #1d1e22; border-radius: 10px; padding: 6px; text-align: center; }
+      figure img { width: calc(100% / var(--per, 1)); display: inline-block !important; } figure canvas { width: 100%; height: auto; display: block; }
+      figcaption { font-size: 12px; color: #b5b7bd; }
+      figcaption b { color: #fff; }
+    </style>
+  </head>
+  <body>
+    <main id="root"></main>
+    <script type="module" src="/src/pivotLab/main.js"></script>
+  </body>
+</html>

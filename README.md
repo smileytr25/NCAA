@@ -65,6 +65,14 @@ normal updates. Historical Neon references below describe the old deployment.
 
 React, Tailwind, and Flask on top of the existing Postgres data model. The API reads a local SQLite database; the scraper workflows write canonical tables and rebuild derived tables.
 
+### Pivot postgame assessments
+
+The site-wide companion **Pivot** writes cited postgame assessments using a hosted
+Hugging Face model. Jobs run in the API's background worker and are stored in
+`.local/personal.sqlite`. Set `HF_TOKEN` in `.env`. See
+[docs/game-assessments.md](docs/game-assessments.md) for setup, fine-tuning and
+troubleshooting.
+
 ### Model evaluation and favorite-team themes
 
 While the API is running, a low-priority pregame worker starts after 45 seconds

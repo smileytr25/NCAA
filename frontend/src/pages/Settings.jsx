@@ -4,6 +4,7 @@ import { ThemeContext } from "../context/theme";
 import { TEAM_THEMES } from "../lib/teamTheme";
 import { PageHeading, PageShell, TeamMark } from "../components/ui";
 import SearchPicker from "../components/SearchPicker";
+import WardrobePanel from "../components/companion/wardrobe/WardrobePanel";
 
 export default function Settings() {
     const { favoriteTeam, selectTeam, saved } = useContext(ThemeContext);
@@ -37,5 +38,6 @@ export default function Settings() {
                 </div>
             </section>
         </div>
+        <WardrobePanel />
     </PageShell>;
 }

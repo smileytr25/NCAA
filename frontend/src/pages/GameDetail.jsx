@@ -4,6 +4,7 @@ import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
 import { BackLink, DataState, PageShell, PlayerPortrait, SectionHeading, SkeletonRows, TeamMark } from "../components/ui";
 import GamePredictionDistribution from "../components/GamePredictionDistribution";
+import AssessButton from "../components/companion/AssessButton";
 
 function BoxTable({ team, logo, players }) {
     return <section className="mt-12">
@@ -51,7 +52,7 @@ function GameDetail() {
                         <Side team={game.home_team} logo={game.home_logo} rank={game.home_rank} record={game.home_record} won={!awayWon} />
                     </div>
                     <div className="mx-auto max-w-2xl">
-                        <div className="mt-8 flex justify-center border-t border-line pt-5"><WatchOptions game={game} compact className="text-center" /></div>
+                        <div className="mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-line pt-5"><WatchOptions game={game} compact className="text-center" /><AssessButton game={game} /></div>
                         <GamePredictionDistribution data={prediction ? { ...prediction, game } : null} />
                     </div>
                 </section>

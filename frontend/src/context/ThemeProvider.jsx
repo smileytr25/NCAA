@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import CursorTrail from "../components/CursorTrail";
 import { ThemeContext } from "./theme";
 import { applyTeamTheme, readFavoriteTeam, TEAM_THEMES, THEME_STORAGE_KEY } from "../lib/teamTheme";
 
@@ -25,5 +26,9 @@ export function ThemeProvider({ children }) {
         window.addEventListener("storage", synchronize);
         return () => window.removeEventListener("storage", synchronize);
     }, []);
-    return <ThemeContext.Provider value={{ favoriteTeam, selectTeam, saved }}>{children}</ThemeContext.Provider>;
+    return <ThemeContext.Provider value={{ favoriteTeam, selectTeam, saved }}>
+        {favoriteTeam?.logo && <div aria-hidden="true" className="team-wallpaper" style={{ backgroundImage: `url(${favoriteTeam.logo})` }} />}
+        <CursorTrail color={favoriteTeam?.primary} />
+        {children}
+    </ThemeContext.Provider>;
 }

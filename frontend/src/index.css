@@ -202,7 +202,8 @@
     .select-wrap > svg { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--color-slate-400); pointer-events: none; }
     select.field option { background: var(--color-raised); color: var(--color-slate-100); }
     input[type="date"].field { color-scheme: dark; }
-    input[type="date"].field { padding-right: 12px; }
+    input[type="date"].field { padding-right: 12px; display: inline-flex; align-items: center; min-width: 0; }
+    input[type="date"].field::-webkit-date-and-time-value { text-align: left; margin: 0; }
     input[type="date"].field::-webkit-datetime-edit,
     input[type="date"].field::-webkit-datetime-edit-fields-wrapper { padding: 0; }
     input[type="date"].field::-webkit-datetime-edit { margin-left: -1px; }
@@ -476,3 +477,30 @@
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; }
     .live-dot::after { animation: none; }
 }
+
+.team-wallpaper {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-repeat: no-repeat; background-position: center; background-size: min(70vmin, 640px);
+    opacity: .05;
+}
+#root { position: relative; z-index: 1; }
+
+html:not([data-favorite-team="default"]):not([data-favorite-team=""]) { cursor: var(--team-cursor, auto); }
+html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(*) { cursor: var(--team-cursor, auto); }
+html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(a, button, summary, select, label, [role="button"], [role="menuitem"], [role="option"], [tabindex="0"]) { cursor: var(--team-cursor-pointer, pointer); }
+html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea) { cursor: text; }
+
+/* Pivot, the postgame assessment companion */
+.pivot-mascot { flex-shrink: 0; overflow: visible; }
+.pivot-mascot .pivot-eye { transform-box: fill-box; transform-origin: center; animation: pivot-blink 5.5s infinite; }
+.pivot-working { animation: pivot-bob 1.6s var(--ease-arrive, ease-in-out) infinite alternate; }
+@keyframes pivot-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.15); } }
+@keyframes pivot-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .pivot-working, .pivot-mascot .pivot-eye { animation: none; } }
+.companion-panel { animation: pop-in 220ms var(--ease-arrive, ease-out) both; }
+
+/* Roaming Pivot: a bottom-edge lane only, so it never covers page content.
+   Pivot is 3D now (pivot3d/): hops, gaits, and turns are animated in WebGL. */
+.pivot-lane { position: fixed; left: 0; bottom: 6px; z-index: 40; pointer-events: none; will-change: transform; }
+.pivot-lane-still { left: auto; right: 16px; }
+.pivot-roamer { pointer-events: auto; }

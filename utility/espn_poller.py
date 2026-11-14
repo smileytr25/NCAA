@@ -63,6 +63,14 @@ def refresh_if_due():
                     return float(row[0])
                 cursor.execute("""INSERT INTO espn_poll_state (id,last_attempt_at) VALUES (1, clock_timestamp())
                     ON CONFLICT (id) DO UPDATE SET last_attempt_at = EXCLUDED.last_attempt_at""")
+                if connection.__class__.__module__ == 'utility.sqlite_compat':
+                    # Commit the write before the child importer writes to this
+                    # same database. Retain the process coordination file lock.
+                    held_locks, connection.locks = connection.locks, []
+                    try:
+                        connection.commit()
+                    finally:
+                        connection.locks = held_locks
                 LOGGER.warning("Starting ESPN score refresh")
                 succeeded = False
                 try:

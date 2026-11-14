@@ -3,6 +3,7 @@ import { formatDate } from "../../lib/api";
 import { aggregateTeamNotes } from "../../lib/marchNotebook";
 import { SectionHeading } from "../ui";
 import { noteField } from "./StudyNotebook";
+import AiAssessmentCard from "../companion/AiAssessmentCard";
 
 export default function TeamNotes({ entries, update, onNotebook }) {
     const teams = aggregateTeamNotes(entries);
@@ -17,6 +18,7 @@ export default function TeamNotes({ entries, update, onNotebook }) {
                     <p className="mt-3"><span className="tag">{game.confidence}</span></p>
                     <label className="mt-4 block text-[13px] font-semibold text-slate-200" htmlFor={`archive-${team}-${game.id}`}>{team} notes</label>
                     <textarea id={`archive-${team}-${game.id}`} aria-label={`${team} archived notes for ${game.title}`} rows={5} maxLength={8000} value={game.notes} onChange={(event) => update(game.id, { team_notes: { [team]: event.target.value } })} placeholder={`No notes recorded for ${team} yet.`} className={noteField} />
+                    {game.aiAssessment && <div className="mt-5"><AiAssessmentCard record={game.aiAssessment} team={team} onChange={(record) => update(game.id, { ai_assessment: record })} onRemove={() => update(game.id, { ai_assessment: undefined })} /></div>}
                     {game.sharedNotes && <div className="mt-4"><p className="text-[12px] font-medium text-slate-500">Game-wide notes</p><p className="mt-1 whitespace-pre-wrap text-[14px] leading-6 text-slate-300">{game.sharedNotes}</p></div>}
                     <button type="button" onClick={() => update(game.id, { watched: false })} className="btn btn-ghost btn-sm -ml-3 mt-3"><Undo2 aria-hidden="true" size={14} strokeWidth={2} />Return game to notebook</button>
                 </div>

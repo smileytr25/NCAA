@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { ThemeContext } from "../context/theme";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation } from "react-router-dom";
 import { ArrowLeftRight, BarChart3, Bookmark, CalendarDays, ChevronDown, House, LayoutGrid, ListOrdered, Menu, NotebookPen, Settings, Shield, Target, Trophy, Users, X } from "lucide-react";
@@ -61,6 +62,7 @@ function ViewingContext() {
 export default function NavBar() {
     const [menuOpen, setMenuOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
+    const { favoriteTeam } = useContext(ThemeContext);
     const triggerRef = useRef(null);
     const drawerRef = useRef(null);
 
@@ -114,7 +116,7 @@ export default function NavBar() {
         <header className="app-header" data-scrolled={scrolled}>
             <nav className="mx-auto flex h-14 max-w-[1440px] items-center gap-1 px-3 sm:px-5 lg:px-8" aria-label="Main navigation">
                 <IconButton ref={triggerRef} icon={Menu} label="Open navigation menu" aria-controls="navigation-drawer" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)} className="lg:hidden" />
-                <NavLink to="/" aria-label="Courtside home" className="mr-3 flex h-9 items-center rounded-lg px-1.5 text-[17px] font-semibold tracking-[-0.02em] text-slate-100 lg:-ml-1.5">Courtside</NavLink>
+                <NavLink to="/" aria-label="Courtside home" className="mr-3 flex h-9 items-center rounded-lg px-1.5 text-[17px] font-semibold tracking-[-0.02em] text-slate-100 lg:-ml-1.5">{favoriteTeam?.logo && <img src={favoriteTeam.logo} alt="" className="mr-2 h-7 w-7 object-contain" />}Courtside</NavLink>
                 <div className="hidden items-center gap-0.5 lg:flex">
                     {PRIMARY_NAV.map(([label, to]) => <NavLink key={to} to={to} className="nav-link">{label}</NavLink>)}
                     <MoreMenu />

@@ -17,6 +17,10 @@ import sqlglot
 from sqlglot import exp
 
 
+# Private tables stored in the attached personal database, never in snapshots.
+PERSONAL_TABLES = ('watch_lists', 'watch_list_items', 'game_assessment_jobs')
+
+
 def quote(name):
     return '"' + name.replace('"', '""') + '"'
 
@@ -100,7 +104,7 @@ def translate(sql, personal=False):
         tree = tree.transform(_transform)
         if personal:
             for table in tree.find_all(exp.Table):
-                if table.name in ('watch_lists', 'watch_list_items'):
+                if table.name in PERSONAL_TABLES:
                     table.set('db', exp.to_identifier('personal'))
         if isinstance(tree, exp.Create) and str(tree.args.get('kind')).upper() == 'TABLE':
             for column in tree.find_all(exp.ColumnDef):
@@ -119,6 +123,8 @@ def translate(sql, personal=False):
         generated = re.sub(r'ON CONFLICT\((.*?)\)', lambda m: 'ON CONFLICT(' + re.sub(r' NULLS (FIRST|LAST)', '', m[1]) + ')', generated)
         if isinstance(tree, exp.Create) and tree.args.get("kind") == "INDEX":
             generated = re.sub(r" NULLS (FIRST|LAST)", "", generated)
+            # SQLite names an attached schema on the index, not on its table.
+            generated = re.sub(r'\bINDEX (IF NOT EXISTS )?(\S+) ON personal\.', r'INDEX \1personal.\2 ON ', generated)
         generated = re.sub(r'\bTIMESTAMPTZ\b', 'TIMESTAMPTZ', generated)
         result.append(generated)
     return tuple(result)
@@ -143,6 +149,8 @@ class Cursor:
     def execute(self, sql, params=()):
         if not isinstance(sql, str):
             sql = sql.as_string(None)
+        if re.match(r'^\s*(SELECT|WITH)\b', sql, re.I) and self.connection.raw.execute("SELECT 1 FROM sqlite_temp_master WHERE name='normalized_player_boxes'").fetchone():
+            sql = re.sub(r'\b(FROM|JOIN)\s+players_box\b', r'\1 normalized_player_boxes', sql, flags=re.I)
         params = {f'p{i}': value(item) for i, item in enumerate(params or ())} if not isinstance(params, dict) else {k: value(v) for k, v in params.items()}
         # One registered deterministic function replaces the SQL-language PG
         # function. Unknown function definitions fail rather than disappear.
@@ -212,6 +220,20 @@ class Connection:
         self.raw.execute('PRAGMA journal_mode=WAL')
         self.raw.execute('PRAGMA foreign_keys=ON')
         self.raw.execute('PRAGMA busy_timeout=30000')
+        # Read through a temporary view so every stats consumer groups nickname
+        # variants consistently, while preserving the imported source rows.
+        from utility.player_identity import roster_resolver
+        has_roster = self.raw.execute("SELECT 1 FROM sqlite_master WHERE name='team_season_roster'").fetchone()
+        has_boxes = self.raw.execute("SELECT 1 FROM sqlite_master WHERE name='players_box'").fetchone()
+        if has_roster and has_boxes:
+            roster = self.raw.execute('SELECT season,team,player FROM team_season_roster').fetchall()
+            self.raw.create_function('canonical_player', 3, roster_resolver(roster))
+            columns = [row[1] for row in self.raw.execute('PRAGMA main.table_info(players_box)')]
+            seasons = dict(self.raw.execute('SELECT gameid,season FROM main.games'))
+            self.raw.create_function('player_game_season', 1, seasons.get, deterministic=True)
+            season_sql = 'season' if 'season' in columns else 'player_game_season(gameid)'
+            projection = ','.join(f'canonical_player(player,team,{season_sql}) AS player' if name == 'player' else quote(name) for name in columns)
+            self.raw.execute('CREATE TEMP VIEW normalized_player_boxes AS SELECT ' + projection + ' FROM main.players_box')
         self.locks = []
         self.closed = False
         self.raw.create_function('regexp_replace', -1, lambda text, pattern, replacement, *flags: re.sub(pattern.replace("[^[:alnum:]]", "[^A-Za-z0-9]").replace("[[:alnum:]]", "[A-Za-z0-9]"), replacement, text) if text is not None else None, deterministic=True)
@@ -223,7 +245,7 @@ class Connection:
         self.raw.create_function('jsonb_path_exists', 2, self._json_path)
 
     def _table(self, name):
-        if self.personal and name in ('watch_lists', 'watch_list_items'):
+        if self.personal and name in PERSONAL_TABLES:
             return name if self.raw.execute('SELECT 1 FROM personal.sqlite_master WHERE name=?', (name,)).fetchone() else None
         return name if self.raw.execute("SELECT 1 FROM sqlite_master WHERE name=? UNION SELECT 1 FROM sqlite_temp_master WHERE name=?", (name, name)).fetchone() else None
     @staticmethod

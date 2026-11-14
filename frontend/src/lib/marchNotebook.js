@@ -29,7 +29,8 @@ export function refreshNotebook(entries, games, broadcasts = []) {
         const latest = current.get(id);
         const listing = listings.get(id) || latest;
         const refreshed = latest ? { ...entry, ...latest, notes: entry.notes, confidence: entry.confidence,
-            watched: entry.watched, team_notes: entry.team_notes || latest.team_notes, study_prompts: entry.study_prompts } : entry;
+            watched: entry.watched, team_notes: entry.team_notes || latest.team_notes, study_prompts: entry.study_prompts,
+            ai_assessment: entry.ai_assessment } : entry;
         return [id, listing?.watch ? { ...refreshed, watch: listing.watch, espn_scheduled_at: listing.espn_scheduled_at } : refreshed];
     }));
 }
@@ -46,6 +47,7 @@ export function readDiscardedFilms(key, kind = "game") {
 export function availableFilm(games, entries, discardedIds = []) {
     const discarded = new Set(discardedIds);
     return games.filter((game) => {
+        if (![game.away_kenpom_rank, game.home_kenpom_rank].every((rank) => rank != null && Number(rank) >= 1 && Number(rank) <= 150)) return false;
         const id = gameId(game);
         return !entries[id] && !discarded.has(id);
     });
@@ -71,7 +73,8 @@ export function aggregateTeamNotes(entries) {
             if (!teams.has(team)) teams.set(team, []);
             teams.get(team).push({ id: entry.id, title: entry.title, date: entry.date,
                 opponent: names.filter((name) => name !== team).join(" / "),
-                notes: entry.team_notes?.[team] || "", sharedNotes: entry.notes || "", confidence: entry.confidence });
+                notes: entry.team_notes?.[team] || "", sharedNotes: entry.notes || "", confidence: entry.confidence,
+                aiAssessment: entry.ai_assessment || null });
         }
     }
     return [...teams].sort(([a], [b]) => a.localeCompare(b)).map(([team, games]) => ({ team,
@@ -82,4 +85,61 @@ export function updateNotebookEntry(entries, id, changes) {
     if (!entries[id]) return entries;
     return { ...entries, [id]: { ...entries[id], ...changes,
         ...(changes.team_notes ? { team_notes: { ...entries[id].team_notes, ...changes.team_notes } } : {}) } };
+}
+
+export const NOTEBOOK_CHANGED = "march-notebook-changed";
+
+export function notebookKey(season) {
+    return `courtside-march-notebook:${season}`;
+}
+
+// Snapshot of a completed backend job, kept separate from the user's notes.
+export function assessmentRecord(job, addedAt = new Date().toISOString()) {
+    const a = job.assessment;
+    const cited = new Set([a.summary, a.pregame_vs_result, ...a.team_assessments.flatMap((team) => team.observations),
+        ...(a.story || []).flatMap((section) => section.paragraphs)]
+        .flatMap((item) => item?.evidence_ids || []));
+    return { job_id: job.job_id, model: a.model, generated_at: job.completed_at, added_at: addedAt,
+        provenance: job.provenance, headline: a.headline, summary: a.summary, pregame_vs_result: a.pregame_vs_result,
+        team_assessments: a.team_assessments, story: a.story || null, film_questions: a.film_questions, limitations: a.limitations,
+        evidence: (job.evidence || []).filter((item) => cited.has(item.id))
+            .map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== "data"))), edited: false,
+        ai_generated: a.ai_generated !== false, generator: a.generator || "model", engine_version: a.engine_version,
+        fallback_reason: a.fallback_reason };
+}
+
+// Adds or replaces only `ai_assessment`; notes, confidence, watched status and
+// team notes are never modified. Missing games get a minimal entry.
+export function attachAssessment(entries, game, record) {
+    const id = gameId(game);
+    const existing = entries[id];
+    const entry = existing ? { ...existing, ai_assessment: record } : { ...gameEntry(game), ai_assessment: record };
+    return { ...entries, [id]: entry };
+}
+
+export function saveAssessmentToNotebook(season, game, record, storage = globalThis.localStorage) {
+    const key = notebookKey(season);
+    try {
+        const next = attachAssessment(readNotebookFrom(storage, key), game, record);
+        storage.setItem(key, JSON.stringify(next));
+        globalThis.dispatchEvent?.(new CustomEvent(NOTEBOOK_CHANGED, { detail: { key } }));
+        return { ok: true, id: gameId(game) };
+    } catch {
+        return { ok: false, error: "This browser could not save to your notebook. Copy the assessment before leaving." };
+    }
+}
+
+export function notebookAssessment(season, game, storage = globalThis.localStorage) {
+    try { return readNotebookFrom(storage, notebookKey(season))[gameId(game)]?.ai_assessment || null; }
+    catch { return null; }
+}
+
+// Raw read: throws on unreadable/corrupt storage so a save never replaces a
+// notebook it could not parse, and keeps every existing entry untouched.
+function readNotebookFrom(storage, key) {
+    const raw = storage.getItem(key);
+    if (raw == null) return {};
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Unreadable notebook");
+    return value;
 }

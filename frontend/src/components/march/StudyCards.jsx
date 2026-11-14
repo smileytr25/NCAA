@@ -3,6 +3,7 @@ import { ArrowUpRight, BookmarkCheck, BookmarkPlus, ChevronRight, Play } from "l
 import { TeamMark } from "../ui";
 import EvidenceBrief from "./EvidenceBrief";
 import WatchOptions from "../WatchOptions";
+import AssessButton from "../companion/AssessButton";
 import { formatDate, formatNumber } from "../../lib/api";
 import { gameEntry, teamEntry } from "../../lib/marchNotebook";
 
@@ -73,6 +74,7 @@ export function FilmGameDetails({ game, showScores = true, saved, watched, onSav
             <a href={game.replay_search_url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm"><Play aria-hidden="true" size={14} strokeWidth={2.2} />Find replay<ArrowUpRight aria-hidden="true" size={14} strokeWidth={2} className="-ml-0.5 opacity-70" /></a>
             {onSave && <SaveButton saved={saved} onClick={() => onSave(gameEntry(game))}>Save game</SaveButton>}
             {game.box_score_available && <Link to={`/games/${encodeURIComponent(game.gameid)}`} className="btn btn-ghost btn-sm px-2.5">Box score</Link>}
+            <AssessButton game={game} />
             {onDiscard && <button type="button" onClick={() => onDiscard(game)} aria-label={`Discard ${game.away_team} vs ${game.home_team} from film room`} className="btn btn-danger-ghost btn-sm ml-auto px-2.5">Discard</button>}
         </div>
     </>;

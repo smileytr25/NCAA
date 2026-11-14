@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 import math
 import gzip
+import re
 from functools import lru_cache
 
 from flask import Flask, request, jsonify, Response
@@ -34,6 +35,8 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By 
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from dotenv import load_dotenv
+load_dotenv()  # HF_TOKEN and other private settings may live in the ignored .env.
 from utility.db import get_db_connection
 from utility.march_lab_cache import SnapshotCache
 from utility.api_db import query_connection, close_query_connection, commit_query_connection
@@ -616,6 +619,11 @@ def _ap_rank_sql(team_column, game_date_column):
     )"""
 
 
+def _schedule_ap_rank_sql(team_column):
+    cutoff = min(_as_of_arg() or arizona_today(), arizona_today()).isoformat()
+    return _ap_rank_sql(team_column, f"LEAST(s.date, '{cutoff}'::date)")
+
+
 def _ap_poll_date_sql(game_date_column):
     return f"""(
         SELECT MAX(a.poll_date)::date FROM ap_polls a
@@ -833,7 +841,7 @@ def overview():
     upcoming = _query(f"""
         SELECT s.gameid, s.date, s.season,
                s.team AS away_team, s.opponent AS home_team,
-               s.team_rank AS away_rank, s.opponent_rank AS home_rank,
+               {_schedule_ap_rank_sql('s.team')} AS away_rank, {_schedule_ap_rank_sql('s.opponent')} AS home_rank,
                {_logo_sql('s.team')} AS away_logo,
                {_logo_sql('s.opponent')} AS home_logo
         FROM display_schedule s
@@ -845,7 +853,7 @@ def overview():
     """, (as_of,))
     score_cutoff = min(as_of or arizona_today(), arizona_today())
     pending = _query(f"""SELECT s.gameid,s.date,s.season,s.team AS away_team,s.opponent AS home_team,
-            s.team_rank AS away_rank,s.opponent_rank AS home_rank,
+            {_schedule_ap_rank_sql('s.team')} AS away_rank,{_schedule_ap_rank_sql('s.opponent')} AS home_rank,
             {_logo_sql('s.team')} AS away_logo,{_logo_sql('s.opponent')} AS home_logo
         FROM display_schedule s WHERE s.season=%s AND s.location='away' AND s.date BETWEEN %s AND %s
         ORDER BY s.date DESC,s.gameid""", (get_season(score_cutoff), score_cutoff-timedelta(days=1), score_cutoff))
@@ -906,7 +914,7 @@ def games_day():
     """, (target,))
     scheduled = _query(f"""
         SELECT s.gameid, s.date, s.season, s.team AS away_team, s.opponent AS home_team,
-               s.team_rank AS away_rank, s.opponent_rank AS home_rank,
+               {_schedule_ap_rank_sql('s.team')} AS away_rank, {_schedule_ap_rank_sql('s.opponent')} AS home_rank,
                {_logo_sql('s.team')} AS away_logo,
                {_logo_sql('s.opponent')} AS home_logo
         FROM display_schedule s WHERE s.date = %s AND s.location = 'away'
@@ -1129,6 +1137,108 @@ def model_evaluation():
     result.update(season=season, through_date=cutoff.isoformat(), cohort=cohort,
                   archive_available=bool(tables['archive']))
     return jsonify(_normalize(result))
+
+
+_ASSESSMENT_JOB_ID = re.compile(r'[0-9a-f]{32}')
+
+
+def _assessments_ready():
+    if not globals().get('ASSESSMENTS_READY', False):
+        return jsonify({'error': 'Postgame assessments are not installed. Restart the API to run the migration.',
+                        'code': 'not_installed'}), 503
+    return None
+
+
+@app.get('/api/assessments/status')
+def assessment_status():
+    """Local model availability for the companion's empty/unavailable states."""
+    from utility import assessment_jobs
+    from utility.game_assessment import ASSESSMENT_MODEL, provider_status
+    worker = os.getenv('GAME_ASSESSMENT_WORKER_ENABLED', '1').lower() not in {'0', 'false', 'no'}
+    active = None
+    if globals().get('ASSESSMENTS_READY', False):
+        with query_connection() as connection:
+            active = assessment_jobs.active_count(connection)
+    return jsonify({'installed': globals().get('ASSESSMENTS_READY', False), 'worker_enabled': worker,
+                    'model': ASSESSMENT_MODEL, 'provider': provider_status(),
+                    'queue': {'active': active, 'limit': assessment_jobs.MAX_ACTIVE}})
+
+
+@app.post('/api/assessments')
+def create_assessment():
+    """Create or reuse a background assessment job for one completed game."""
+    from utility import assessment_jobs
+    from utility.game_assessment import ContextUnavailable
+    unavailable = _assessments_ready()
+    if unavailable:
+        return unavailable
+    payload = request.get_json(silent=True) or {}
+    gameid, question = payload.get('gameid'), payload.get('question')
+    if not isinstance(gameid, (str, int)) or not str(gameid).strip() or len(str(gameid)) > 120:
+        return jsonify({'error': 'gameid is required'}), 400
+    if question is not None and not isinstance(question, str):
+        return jsonify({'error': 'question must be text'}), 400
+    with query_connection() as connection:
+        try:
+            job, created = assessment_jobs.create_or_reuse(connection, str(gameid), question,
+                                                           regenerate=payload.get('regenerate') is True)
+        except ContextUnavailable as error:
+            connection.rollback()
+            status = 404 if error.code == 'game_not_found' else 409
+            return jsonify({'error': error.message, 'code': error.code}), status
+        except assessment_jobs.QueueFull as error:
+            return jsonify({'error': str(error), 'code': 'queue_full'}), 429
+        except ValueError as error:
+            return jsonify({'error': str(error), 'code': 'invalid_question'}), 400
+    return jsonify({'job': assessment_jobs.public_job(job), 'created': created}), 202 if created else 200
+
+
+@app.get('/api/assessments')
+def latest_assessment():
+    from utility import assessment_jobs
+    unavailable = _assessments_ready()
+    if unavailable:
+        return unavailable
+    gameid = request.args.get('gameid', '')[:120]
+    if not gameid:
+        return jsonify({'error': 'gameid is required'}), 400
+    with query_connection() as connection:
+        job = assessment_jobs.latest_for_game(connection, gameid)
+    return jsonify({'job': assessment_jobs.public_job(job)})
+
+
+@app.get('/api/assessments/<job_id>')
+def assessment_job(job_id):
+    from utility import assessment_jobs
+    unavailable = _assessments_ready()
+    if unavailable:
+        return unavailable
+    if not _ASSESSMENT_JOB_ID.fullmatch(job_id):
+        return jsonify({'error': 'Assessment not found'}), 404
+    with query_connection() as connection:
+        job = assessment_jobs.get_job(connection, job_id)
+    if job is None:
+        return jsonify({'error': 'Assessment not found', 'code': 'job_not_found'}), 404
+    return jsonify({'job': assessment_jobs.public_job(job)})
+
+
+@app.post('/api/assessments/<job_id>/cancel')
+def cancel_assessment(job_id):
+    from utility import assessment_jobs
+    unavailable = _assessments_ready()
+    if unavailable:
+        return unavailable
+    if not _ASSESSMENT_JOB_ID.fullmatch(job_id):
+        return jsonify({'error': 'Assessment not found'}), 404
+    with query_connection() as connection:
+        cancelled = assessment_jobs.cancel(connection, job_id)
+        job = assessment_jobs.get_job(connection, job_id)
+    if job is None:
+        return jsonify({'error': 'Assessment not found', 'code': 'job_not_found'}), 404
+    if not cancelled:
+        return jsonify({'error': 'Only queued assessments can be cancelled.', 'code': 'not_cancellable',
+                        'job': assessment_jobs.public_job(job)}), 409
+    return jsonify({'job': assessment_jobs.public_job(job)})
 
 
 @app.get('/api/espn/status')
@@ -2144,8 +2254,19 @@ except Exception:
     MODEL_ARCHIVE_READY = False
     app.logger.exception('Model evaluation archive is unavailable')
 
+try:
+    from utility import assessment_jobs
+    with closing(get_db_connection()) as assessment_connection:
+        assessment_jobs.install(assessment_connection)
+    ASSESSMENTS_READY = True
+except Exception:
+    ASSESSMENTS_READY = False
+    app.logger.exception('Postgame assessment jobs are unavailable')
+
 start_espn_poller()
 start_repo_sync()
+if ASSESSMENTS_READY:
+    assessment_jobs.start()
 if MODEL_ARCHIVE_READY:
     from utility.pregame_worker import start as start_pregame_worker
     start_pregame_worker()

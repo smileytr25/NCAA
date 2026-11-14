@@ -20,10 +20,11 @@ function TeamIdentity({ profile, stats, align = "left" }) {
 }
 
 function ScoreProjection({ team, result, leads }) {
+    const range = result?.range_80 ?? [result?.q10, result?.q90];
     return <div className="stat">
         <p className="stat-label">{team}</p>
         <p className={`mt-2 text-5xl font-semibold tabular-nums tracking-[-0.03em] ${leads ? "text-slate-100" : "text-slate-400"}`}>{formatNumber(result?.median_pts, 0)}</p>
-        <p className="stat-detail">80% range <span className="font-semibold tabular-nums text-slate-300">{formatNumber(result?.range_80?.[0], 0)}–{formatNumber(result?.range_80?.[1], 0)}</span></p>
+        <p className="stat-detail">80% range <span className="font-semibold tabular-nums text-slate-300">{formatNumber(range[0], 0)}–{formatNumber(range[1], 0)}</span></p>
     </div>;
 }
 

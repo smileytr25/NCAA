@@ -59,12 +59,25 @@ export function readFavoriteTeam() {
     } catch { return null; }
 }
 
+function cursorUrl(svg, x, y, fallback) {
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, ${fallback}`;
+}
+
+export function cursorsForTeam(team) {
+    if (!team) return null;
+    const fill = team.primary;
+    const edge = contrast(team.secondary, fill) >= 1.5 ? team.secondary : (luminance(fill) > .3 ? "#000000" : "#ffffff");
+    const arrow = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M5 3 L5 25 L10.5 20 L14.5 28.5 L18.5 26.7 L14.6 18.4 L22 18 Z" fill="${fill}" stroke="${edge}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+    const pointer = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M5 3 L5 25 L10.5 20 L14.5 28.5 L18.5 26.7 L14.6 18.4 L22 18 Z" fill="${edge}" stroke="${fill}" stroke-width="2" stroke-linejoin="round"/><circle cx="25" cy="7" r="5" fill="${fill}" stroke="${edge}" stroke-width="2"/></svg>`;
+    return { cursor: cursorUrl(arrow, 5, 3, "default"), "cursor-pointer": cursorUrl(pointer, 5, 3, "pointer") };
+}
+
 export function applyTeamTheme(team) {
     const style = document.documentElement.style;
     const palette = paletteForTeam(team);
     // Reset only properties owned by this feature.
     for (const property of Array.from(style)) if (property.startsWith("--team-")) style.removeProperty(property);
-    for (const [key, value] of Object.entries(palette || {})) style.setProperty(`--team-${key}`, value);
+    for (const [key, value] of Object.entries({ ...(palette || {}), ...(cursorsForTeam(team) || {}) })) style.setProperty(`--team-${key}`, value);
     document.documentElement.dataset.favoriteTeam = team?.id || "default";
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement("meta"); meta.name = "theme-color"; document.head.append(meta); }
