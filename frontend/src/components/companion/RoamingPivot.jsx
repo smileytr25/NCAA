@@ -5,15 +5,16 @@ import { usePivotOutfit } from "./wardrobe/outfit";
 const SIZE = 68;          // Rendered mascot size in px (3D canvas).
 const RIDE_SIZE = 104;    // Wider canvas when Pivot is riding something.
 const MARGIN = 12;        // Keep clear of the viewport edges.
-const SPEED = { idle: 70, working: 125, done: 95, concerned: 0 }; // px per second.
+const RANGE = 140;        // How far left of the bottom-right corner he may wander, in px.
+const SPEED = { idle: 34, working: 60, done: 48, concerned: 0 }; // px per second.
 
 function prefersReducedMotion() {
     return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
- * Pivot, minimized: walks (hops, waddles, marches, rides…) along a lane at the bottom of the viewport. It never
- * leaves that lane, pauses while hovered or focused so it is easy to click,
+ * Pivot, minimized: paces back and forth (hops, waddles, marches, rides…) in
+ * the bottom-right corner, within RANGE px of the edge. He never leaves that patch, pauses while hovered or focused so it is easy to click,
  * and sits still in the corner when the user prefers reduced motion.
  */
 export default function RoamingPivot({ mood, label, onOpen }) {
@@ -31,7 +32,8 @@ export default function RoamingPivot({ mood, label, onOpen }) {
         if (still) return undefined;
         const s = state.current;
         let frame = 0;
-        const bounds = () => [MARGIN, Math.max(MARGIN, window.innerWidth - sizeRef.current - MARGIN)];
+        // A short patrol in the bottom-right corner, never across the whole screen.
+        const bounds = () => { const max = Math.max(MARGIN, window.innerWidth - sizeRef.current - MARGIN); return [Math.max(MARGIN, max - RANGE), max]; };
         const place = () => { if (laneRef.current) laneRef.current.style.transform = `translate3d(${s.x}px,0,0)`; };
         const tick = (time) => {
             const [min, max] = bounds();
