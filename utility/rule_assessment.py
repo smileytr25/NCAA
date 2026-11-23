@@ -24,6 +24,8 @@ from utility.game_assessment import (STAT_COMPARISONS, InvalidAssessment, _numbe
                                      validate_assessment, wording_problem)
 
 ENGINE_VERSION = 'courtside-rules-v1'
+# Bump when scout notes change; saved reports rebuild their notes from the frozen packet.
+NOTES_VERSION = 'scout-notes-v2'
 MAX_OBSERVATIONS = 4
 
 
@@ -882,90 +884,314 @@ class Engine:
     def _march_close_game(self, team):
         if self.margin > 6:
             return []
-        won = team == self.winner
-        text = f"Close-game rep: {team} {'won' if won else 'lost'} by {self.margin}"
-        ids = ['final-score']
+        won, opponent = team == self.winner, self.opponent[team]
         late = self.data('pbp-late-game')
-        if late.get('points'):
-            mine, theirs = late['points'][team], late['points'][self.opponent[team]]
-            verb = 'outscored' if mine > theirs else 'was outscored by' if mine < theirs else 'played even with'
-            text += f"; it {verb} {self.opponent[team]} {mine}-{theirs} over the final five minutes"
+        entering = late.get('entering') or {}
+        ids = ['final-score']
+        if entering.get(team) is not None:
+            mine, theirs = entering[team], entering[opponent]
+            state = 'led' if mine > theirs else 'trailed' if mine < theirs else 'was tied'
+            score = f' {mine}-{theirs}' if mine != theirs else f' at {mine}'
+            finish = ('held on' if mine > theirs else 'came back') if won else ('let it slip' if mine > theirs else 'could not close the gap')
+            text = f"Close-game rep: {team} {state}{score} entering the final five minutes and {finish}, {'winning' if won else 'losing'} by {self.margin}"
             ids.append('pbp-late-game')
+        else:
+            text = f"Close-game rep: {team} {'won' if won else 'lost'} by {self.margin}"
         return [Observation(1.7, 'march-close', text, ids, {'late'})]
+
+    def _march_vs_profile(self, team):
+        """Raw game efficiency on each end against the opponent's KenPom ratings: who beat the matchup."""
+        side, opp_side, opponent = self.side[team], self.side[self.opponent[team]], self.opponent[team]
+        theirs_kp = self.kenpom(opponent)
+        mine = self.stat_rows(team).get('offensive_rating')
+        theirs = self.stat_rows(opponent).get('offensive_rating')
+        if not theirs_kp or not self.has(f'kenpom-{opp_side}'):
+            return []
+        found = []
+        opp_def, opp_def_rank = theirs_kp.get('def_rating'), theirs_kp.get('def_rating_rank')
+        if mine and opp_def and opp_def_rank:
+            gap = mine['game'] - opp_def
+            verdict = ('far above what that defense usually allows' if gap >= 10 else 'above what that defense usually allows' if gap >= 4
+                       else 'well below what that defense usually allows' if gap <= -10 else 'below what that defense usually allows' if gap <= -4
+                       else 'about what that defense usually allows')
+            found.append(Observation(1.75 + abs(gap) / 40, 'march-offense',
+                f"Offense vs the matchup: {team} scored {num(mine['game'])} points per 100 possessions against {possessive(opponent)} "
+                f"KenPom #{opp_def_rank} defense ({num(opp_def)} adjusted), {verdict}",
+                [f'stat-{side}-offensive_rating', f'kenpom-{opp_side}'], {'scoring'}))
+        opp_off, opp_off_rank = theirs_kp.get('off_rating'), theirs_kp.get('off_rating_rank')
+        if theirs and opp_off and opp_off_rank:
+            gap = theirs['game'] - opp_off
+            verdict = ('well below its usual level' if gap <= -10 else 'below its usual level' if gap <= -4
+                       else 'far above its usual level' if gap >= 10 else 'above its usual level' if gap >= 4 else 'close to its usual level')
+            found.append(Observation(1.75 + abs(gap) / 40, 'march-defense',
+                f"Defense vs the matchup: {team} held {possessive(opponent)} KenPom #{opp_off_rank} offense ({num(opp_off)} adjusted) "
+                f"to {num(theirs['game'])} points per 100 possessions, {verdict}" if gap < 4 else
+                f"Defense vs the matchup: {possessive(opponent)} KenPom #{opp_off_rank} offense ({num(opp_off)} adjusted) scored "
+                f"{num(theirs['game'])} points per 100 possessions against {team}, {verdict}",
+                [f'stat-{opp_side}-offensive_rating', f'kenpom-{opp_side}'], {'defense'}))
+        return found
+
+    def _march_identity(self, team):
+        """Did the game look like the team's pregame style?"""
+        side = self.side[team]
+        style = self.team_context(team).get('style') or {}
+        labels = set(style.get('labels') or [])
+        pace = self.stat_rows(team).get('possessions')
+        tempo = self.kenpom(team).get('tempo')
+        if not pace or not tempo or not self.has(f'style-{side}'):
+            return []
+        gap = pace['game'] - tempo
+        label = next((item for item in labels if 'pace' in item.lower() or 'tempo' in item.lower()), None)
+        if abs(gap) < 3 or not label:
+            return []
+        text = (f"Identity check: a {label.lower()} team by profile ({num(tempo)} adjusted tempo), {team} played at about "
+                f"{num(pace['game'])} possessions, {'faster' if gap > 0 else 'slower'} than its usual speed")
+        return [Observation(1.6, 'march-identity', text, [f'stat-{side}-possessions', f'style-{side}', f'kenpom-{side}'], {'tempo'})]
 
     def march_notes(self, team):
         """'Keep in mind for March' paragraphs for one team, all cited."""
+        return self._statements(self.march_items(team), 5)
+
+    def march_items(self, team):
         items = []
-        for generator in (self._march_resume, self._march_trends, self._march_close_game, self._forecast_team):
+        for generator in (self._march_resume, self._march_vs_profile, self._march_trends, self._march_identity,
+                          self._march_close_game, self._forecast_team):
             items.extend(obs for obs in generator(team) if self.ok(obs.text))
-        items.sort(key=lambda obs: (obs.family != 'march-resume', -round(obs.salience, 3), obs.text))
-        return self._statements(items, 4)
+        def priority(obs):
+            if obs.family == 'march-resume':
+                return 0
+            if obs.family in ('march-offense', 'march-defense'):
+                return 1
+            if obs.family == 'march-close':
+                return 2
+            return 3 if obs.family.startswith('march-') else 4  # trends and identity, then forecast
+        items.sort(key=lambda obs: (priority(obs), -round(obs.salience, 3), obs.text))
+        return items
+
+    # ------------------------------------------------------------ scout notes: game level
+    FACTORS = (  # key, label, higher is better, "even" threshold
+        ('efg', 'shooting (eFG)', True, 1.5), ('ball_security', 'turnovers', False, 1.5),
+        ('rebounding', 'offensive rebounding', True, 2.0), ('fta_rate', 'free-throw rate', True, 4.0),
+    )
+
+    def _four_factors(self):
+        away_rows, home_rows = self.stat_rows(self.away), self.stat_rows(self.home)
+        won, even, ids = {self.away: [], self.home: []}, [], []
+        for key, label, higher, threshold in self.FACTORS:
+            a, h = away_rows.get(key), home_rows.get(key)
+            if not a or not h:
+                continue
+            ids += [f'stat-away-{key}', f'stat-home-{key}']
+            unit = '%' if a['unit'] == '%' else ''
+            pair = lambda first, second: f"{num(first['game'])}{unit} to {num(second['game'])}{unit}"
+            if abs(a['game'] - h['game']) < threshold:
+                even.append(label)
+                continue
+            better = self.away if (a['game'] > h['game']) == higher else self.home
+            first, second = (a, h) if better == self.away else (h, a)
+            won[better].append(f'{label} {pair(first, second)}')
+        if not ids:
+            return []
+        parts = []
+        for team in (self.winner, self.loser):
+            if won[team]:
+                parts.append(f"{team} won {' and '.join(won[team])}")
+        if even:
+            parts.append(f"{' and '.join(even)} {'was' if len(even) == 1 else 'were'} close to even")
+        verdict = ''
+        if len(won[self.loser]) > len(won[self.winner]):
+            verdict = f' — {self.winner} won the game despite losing more of the four factors'
+        return [Observation(3.0, 'factors', f"Four factors: {'; '.join(parts)}{verdict}", ids, {'shooting'})]
+
+    def _shot_profile_edges(self):
+        """Where the points came from: threes, free throws, paint, turnovers, transition, fouls."""
+        away, home = self.data('espn-team-away'), self.data('espn-team-home')
+        found = []
+        if away and home:
+            ids = ['espn-team-away', 'espn-team-home']
+            def line(team_data, key):
+                part = team_data.get(key) or {}
+                return part.get('made'), part.get('attempts')
+            for key, noun, weight in (('3PT', 'from three', 1.0), ('FT', 'at the line', .8)):
+                (am, aa), (hm, ha) = line(away, key), line(home, key)
+                if None in (am, aa, hm, ha) or abs(am - hm) < (3 if key == '3PT' else 5):
+                    continue
+                more = self.away if am > hm else self.home
+                fewer = self.opponent[more]
+                mine, theirs = ((am, aa), (hm, ha)) if more == self.away else ((hm, ha), (am, aa))
+                ratio = mine[0] / max(theirs[0], 1)
+                makes = 'threes' if key == '3PT' else 'free throws'
+                compare = (f'more than twice as many {makes} as' if ratio > 2 else
+                           f'far more {makes} than' if mine[0] - theirs[0] >= 5 else f'more {makes} than')
+                found.append(Observation(weight + (mine[0] - theirs[0]) / 4, 'edge-' + key,
+                    f"{more} made {compare} {fewer}: {mine[0]}-{mine[1]} {noun} against {theirs[0]}-{theirs[1]}", ids, {'perimeter'}))
+            for key, noun, weight in (('pointsInPaint', 'points in the paint', .9), ('turnoverPoints', 'points off turnovers', .8),
+                                      ('fastBreakPoints', 'fast-break points', .7)):
+                a, h = away.get(key), home.get(key)
+                if a is None or h is None or abs(a - h) < 6:
+                    continue
+                more = self.away if a > h else self.home
+                hi, lo = max(a, h), min(a, h)
+                found.append(Observation(weight + (hi - lo) / 8, 'edge-' + key,
+                    f"{more} owned the {noun} column, {hi}-{lo}", ids, {'paint'}))
+            af, hf = away.get('fouls'), home.get('fouls')
+            if af is not None and hf is not None and abs(af - hf) >= 6:
+                more = self.away if af > hf else self.home
+                found.append(Observation(.9 + abs(af - hf) / 10, 'edge-fouls',
+                    f"{more} was called for {max(af, hf)} fouls to {possessive(self.opponent[more])} {min(af, hf)}", ids, {'line'}))
+        # Contrast: the winner lost an edge that usually matters.
+        paint = [item for item in found if item.family == 'edge-pointsInPaint']
+        three = [item for item in found if item.family == 'edge-3PT']
+        if paint and three and paint[0].text.startswith(self.loser) and three[0].text.startswith(self.winner):
+            three[0].text += f', enough to offset {possessive(self.loser)} edge inside'
+            found.remove(paint[0])
+            three[0].text += f' ({paint[0].text.split(", ")[-1]} in the paint)'
+            three[0].ids = list(dict.fromkeys(three[0].ids + paint[0].ids))
+        return sorted(found, key=lambda obs: -obs.salience)
+
+    def _segments(self):
+        return [self.evidence[f'pbp-segment-{index}'] for index in range(1, 5)
+                if f'pbp-segment-{index}' in self.evidence and self.evidence[f'pbp-segment-{index}'].get('data')]
+
+    def _half_notes(self):
+        segments = self._segments()
+        found = []
+        for index, item in enumerate(segments):
+            seg = item['data']
+            label = seg.get('label') or f'Period {index + 1}'
+            points = seg.get('points') or {}
+            if not points:
+                continue
+            leader = max(points, key=points.get)
+            bits = [f"{label}: {leader} {points[leader]}-{points[self.opponent[leader]]}" if points[leader] != points[self.opponent[leader]]
+                    else f"{label}: even at {points[leader]}"]
+            ids = [item['id']]
+            for team in (self.away, self.home):
+                shots = (seg.get('shots') or {}).get(team) or {}
+                three = shots.get('three') or {}
+                prev = ((segments[index - 1]['data'].get('shots') or {}).get(team) or {}).get('three') if index else None
+                mine = []
+                if index and prev and three.get('attempts', 0) >= 5 and prev.get('attempts', 0) >= 5 and \
+                        abs((three.get('pct') or 0) - (prev.get('pct') or 0)) >= 25:
+                    mine.append(f"{three['made']}-{three['attempts']} from three after {prev['made']}-{prev['attempts']} before the break")
+                    ids.append(segments[index - 1]['id'])
+                elif three.get('attempts', 0) >= 8 and (three.get('pct') or 0) <= 15:
+                    mine.append(f"{three['made']}-{three['attempts']} from three")
+                orb = (seg.get('offensive_rebounds') or {}).get(team)
+                if orb is not None and orb >= 8:
+                    mine.append(f"{orb} offensive rebounds")
+                tov = (seg.get('turnovers') or {}).get(team)
+                if tov is not None and tov >= 8:
+                    mine.append(f"{tov} turnovers")
+                if mine:
+                    bits.append(f"{team} {', '.join(mine)}")
+            found.append(Observation(2.0 - index / 10, 'half', '; '.join(bits), list(dict.fromkeys(ids)), {'run'}))
+        late = self.data('pbp-late-game')
+        if late.get('points') and late.get('entering'):
+            entering, window = late['entering'], late['points']
+            ahead = max(entering, key=entering.get)
+            closer = max(window, key=window.get)
+            if entering[ahead] != entering[self.opponent[ahead]]:
+                text = (f"Final five minutes: {ahead} entered up {entering[ahead]}-{entering[self.opponent[ahead]]}; "
+                        + (f"{closer} won the stretch {window[closer]}-{window[self.opponent[closer]]}" if window[closer] != window[self.opponent[closer]]
+                           else f"the stretch was even at {window[closer]}"))
+                found.append(Observation(1.5, 'late', text, ['pbp-late-game'], {'late'}))
+        changes = self.data('pbp-lead-changes')
+        if changes.get('lead_changes'):
+            found.append(Observation(1.2, 'swings', f"{changes['lead_changes']} lead changes and {changes.get('ties', 0)} ties after the opening score",
+                                     ['pbp-lead-changes'], {'run'}))
+        for evidence_id, item in self.runs()[:2]:
+            run = item['data']
+            found.append(Observation(1.0 + run['points'] / 20, 'run', f"{item.get('team')} ran off {run['points']} straight from {run['start']} to {run['end']}",
+                                     [evidence_id], {'run'}))
+        return found
+
+    # ------------------------------------------------------------ scout notes: players
+    def _player_reads(self, team):
+        """One line per player, chosen by what stood out; never the same player twice."""
+        found = []
+        for evidence_id, p in self.players(team):
+            name, pts = p['player'], p.get('points') or 0
+            fg, three, ft = p.get('fg') or [0, 0], p.get('three') or [0, 0], p.get('ft') or [0, 0]
+            minutes, reb, ast, tov = p.get('minutes'), p.get('rebounds') or 0, p.get('assists') or 0, p.get('turnovers') or 0
+            extra = []
+            if three[1] >= 5:
+                extra.append(f'{three[0]}-{three[1]} from three')
+            if ft[1] >= 6:
+                extra.append(f'{ft[0]}-{ft[1]} at the line')
+            detail = (', ' + ', '.join(extra)) if extra else ''
+            if fg[1] >= 4 and fg[0] <= 1 and ft[0] >= 6:
+                text, salience = f"{name} went {fg[0]}-{fg[1]} from the field but scored {pts} by going {ft[0]}-{ft[1]} at the line", 1.3
+            elif minutes and minutes <= 16 and pts >= 10:
+                text, salience = f"{name} gave {team} {pts} points in only {minutes} minutes on {fg[0]}-{fg[1]} shooting", 1.5
+            elif pts >= 12 and fg[1] and pts / fg[1] >= 1.6:
+                text, salience = f"{name} scored {pts} on just {fg[1]} shots ({fg[0]}-{fg[1]}{detail}): efficient volume", 1.6 + pts / 40
+            elif fg[1] >= 10 and fg[0] / fg[1] < .36:
+                text, salience = f"{name} struggled to {fg[0]}-{fg[1]} shooting{detail} for {pts} points", 1.3
+            elif tov >= 4 and tov > ast:
+                text, salience = f"{name} had {tov} turnovers against {ast} assists" + (f' in {minutes} minutes' if minutes else ''), 1.2
+            elif pts >= 10 and reb >= 10:
+                text, salience = f"{name} posted a double-double: {pts} points and {reb} rebounds", 1.3
+            elif ast >= 5:
+                text, salience = f"{name} ran the offense with {ast} assists" + (f' to {tov} turnovers' if tov else ' and no turnovers'), 1.1
+            elif pts >= 12:
+                boards = f' and {reb} rebounds' if reb >= 7 else ''
+                text, salience = f"{name} added {pts} points{boards} on {fg[0]}-{fg[1]} shooting{detail}", 1.0
+            elif reb >= 8:
+                text, salience = f"{name} pulled down {reb} rebounds", .9
+            else:
+                continue
+            found.append(Observation(salience, 'player', text, [evidence_id], {'player'}, name))
+        return sorted(found, key=lambda obs: -obs.salience)
+
+    def _season_swings(self, team):
+        """Uncharacteristic highs and lows against earlier games; empty when there is no earlier sample."""
+        items = []
+        for generator in (self._box_deltas, self._style_checks, self._rating_checks):
+            items.extend(obs for obs in generator(team) if self.ok(obs.text))
+        return sorted(items, key=lambda obs: (-round(obs.salience, 3), obs.text))
 
     def scout_notes(self, shape):
-        """Detailed, category-based notes for the companion's notes tab."""
-        offense_topics = {'shooting', 'scoring', 'perimeter', 'line', 'passing', 'paint'}
-        defense_topics = {'defense', 'pressure', 'glass', 'ball'}
+        """Detailed notes for the companion's Scout notes tab. Every line is distinct and cited."""
+        used, cited_stats = set(), set()
+
+        def take(items, limit, fresh_stats=False):
+            picked = []
+            for item in items:
+                if not self.ok(item.text):
+                    continue
+                statement = item.statement()
+                stats = {i for i in statement['evidence_ids'] if i.startswith('stat-')}
+                if statement['text'] in used or (fresh_stats and stats and stats <= cited_stats):
+                    continue
+                used.add(statement['text'])
+                cited_stats.update(stats)
+                picked.append(statement)
+                if len(picked) == limit:
+                    break
+            return picked
+
+        game = []
+        decided = take(self._four_factors() + self._shot_profile_edges(), 5)
+        if decided:
+            game.append(dict(key='decided', title='Where it was decided', paragraphs=decided))
+        halves = take(self._half_notes(), 6)
+        if halves:
+            game.append(dict(key='halves', title='Half by half', paragraphs=halves))
         teams = []
         for team in (self.away, self.home):
-            candidates = self._note_candidates(team)
-            players = [item for item in candidates if item.family.startswith('player')]
-            offense = [item for item in candidates if item.family not in ('player', 'profile') and item.topics & offense_topics]
-            defense = [item for item in candidates if item.family not in ('player', 'profile') and item.topics & defense_topics]
-            highs_lows = [item for item in candidates if item.family in FAMILY.values() or item.family.startswith('style:')]
             sections = []
-            march = self.march_notes(team)
+            march = take([obs for obs in self.march_items(team)], 5)
             if march:
                 sections.append(dict(key='march', title='Keep in mind for March', paragraphs=march))
-            for key, title, items in (
-                ('top-performers', 'Top performers', players),
-                ('offense', 'Offensive performance', offense),
-                ('defense', 'Defensive performance', defense),
-                ('highs-lows', 'Uncharacteristic highs and lows', highs_lows),
-            ):
-                paragraphs = self._statements(items)
-                if paragraphs:
-                    sections.append(dict(key=key, title=title, paragraphs=paragraphs))
-
-            run_items = []
-            for evidence_id, item in self.runs():
-                if item.get('team') == team:
-                    run = item['data']
-                    run_items.append(Observation(.9 + run['points'] / 12, 'run',
-                        f"{team}'s biggest listed scoring run was {run['points']}-0 from {run['start']} to {run['end']}",
-                        [evidence_id], {'run'}))
-                    break
-            lead = self.data(f'pbp-largest-lead-{self.side[team]}')
-            if lead.get('points'):
-                if team == self.loser and lead['points'] >= 8:
-                    run_items.append(Observation(1.1, 'lead', f"{team} led by as many as {lead['points']} ({lead['when']}) but did not hold it",
-                                                 [f'pbp-largest-lead-{self.side[team]}'], {'run', 'late'}))
-                elif team == self.winner and shape.get('comeback'):
-                    loser_lead_id = f'pbp-largest-lead-{self.side[self.loser]}'
-                    loser_lead_when = self.data(loser_lead_id).get('when')
-                    run_items.append(Observation(1.1, 'comeback', f"{team} won after trailing by as many as {shape['comeback']} ({loser_lead_when})",
-                                                 [loser_lead_id], {'run', 'late'}))
-            paragraphs = self._statements(run_items, 4)
-            if paragraphs:
-                sections.append(dict(key='runs-resilience', title='Runs and resilience', paragraphs=paragraphs))
+            players = take(self._player_reads(team), 5)
+            if players:
+                sections.append(dict(key='players', title='Player by player', paragraphs=players))
+            swings = take(self._season_swings(team), 4, fresh_stats=True)
+            if swings:
+                sections.append(dict(key='highs-lows', title='Uncharacteristic highs and lows', paragraphs=swings))
             teams.append(dict(team=team, sections=sections))
-
-        game_paragraphs = []
-        late = self.data('pbp-late-game')
-        if late.get('points'):
-            window = 'the final five minutes' + (' and overtime' if late.get('overtime') else '')
-            late_team = self.away if late['points'][self.away] >= late['points'][self.home] else self.home
-            other = self.opponent[late_team]
-            game_paragraphs.append(dict(text=f"{late_team} outscored {other} {late['points'][late_team]}-{late['points'][other]} over {window}",
-                                        evidence_ids=['pbp-late-game']))
-        changes = self.data('pbp-lead-changes')
-        if changes.get('lead_changes') is not None:
-            game_paragraphs.append(dict(text=f"The game had {changes['lead_changes']} lead changes and was tied {changes.get('ties', 0)} times after the opening score",
-                                        evidence_ids=['pbp-lead-changes']))
-        if game_paragraphs:
-            game = [dict(key='game-swing', title='Game swings and resilience', paragraphs=game_paragraphs)]
-        else:
-            game = []
-        return dict(game=game, teams=teams)
+        return dict(version=NOTES_VERSION, game=game, teams=teams)
 
     # ------------------------------------------------------------ film questions
     def film_questions(self, observations):

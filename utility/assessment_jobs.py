@@ -298,7 +298,9 @@ def public_job(row):
     def stamp(value):
         return value.isoformat() if hasattr(value, 'isoformat') else value
     assessment = row.get('assessment_json') if row['status'] == 'complete' else None
-    if assessment and 'scout_notes' not in assessment and context:
+    from utility.rule_assessment import NOTES_VERSION
+    stale = assessment and (assessment.get('scout_notes') or {}).get('version') != NOTES_VERSION
+    if stale and context:
         try:
             from utility.rule_assessment import rule_assessment
             assessment = dict(assessment, scout_notes=rule_assessment(context).get('scout_notes'))

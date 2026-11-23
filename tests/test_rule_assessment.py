@@ -51,13 +51,13 @@ def context(provenance='verified_archive', box=True, espn=True, players=True):
     stats = {}
     if box:
         stats = {'Away U': stat_comparisons(dict(points=away, efg=61.0, three_pct=45.0, three_attempts=22, three_rate=48.0,
-                                                 ball_security=12.0, possessions=66), dict(points=210, efg=50.0, three_pct=33.0,
+                                                 ball_security=12.0, possessions=66, offensive_rating=82.0), dict(points=210, efg=50.0, three_pct=33.0,
                                                  three_rate=30.0, ball_security=19.0, possessions=213), 3),
-                 'Home State': stat_comparisons(dict(points=home, efg=49.0, rebounding=22.0, defense=61.0, possessions=66),
+                 'Home State': stat_comparisons(dict(points=home, efg=49.0, rebounding=22.0, defense=61.0, possessions=66, offensive_rating=73.0),
                                                 dict(points=228, efg=53.0, rebounding=33.0, defense=47.0, possessions=204), 3)}
-    team_context = {'Away U': dict(kenpom=dict(kenpom_rank=88, off_rating_rank=60, def_rating_rank=120, ranking_date='2026-11-09'),
+    team_context = {'Away U': dict(kenpom=dict(kenpom_rank=88, off_rating=108.0, off_rating_rank=60, def_rating=106.0, def_rating_rank=120, ranking_date='2026-11-09'),
                                    style=dict(labels=['Two-point heavy', 'Fast pace'], sample_games=3), sample_games=3),
-                    'Home State': dict(kenpom=dict(kenpom_rank=30, off_rating_rank=40, def_rating_rank=25, ranking_date='2026-11-09'),
+                    'Home State': dict(kenpom=dict(kenpom_rank=30, off_rating=114.0, off_rating_rank=40, def_rating=95.0, def_rating_rank=25, ranking_date='2026-11-09'),
                                        style=dict(labels=['Second-chance offense'], sample_games=3), sample_games=3)}
     player_box = dict(source='players_box', teams={
         'Away U': [dict(player='Jordan Vale', line='31 pts, 11-19 FG, 5-9 3PT, 4-4 FT, 5 reb, 3 ast, 2 tov in 36 min',
@@ -145,7 +145,7 @@ class RuleEngineTests(unittest.TestCase):
                 self.assertEqual(row['sections'][0]['key'], 'march')
                 march = row['sections'][0]['paragraphs']
                 self.assertTrue(march[0]['text'].startswith('Résumé:'))
-                self.assertLessEqual(len(march), 4)
+                self.assertLessEqual(len(march), 5)
                 for section in row['sections']:
                     for paragraph in section['paragraphs']:
                         self.assertTrue(paragraph['evidence_ids'])
@@ -161,6 +161,27 @@ class RuleEngineTests(unittest.TestCase):
         blowout['game'].update(away_points=95, home_points=60)
         self.assertFalse(any(p['text'].startswith('Close-game rep') for team in ('Away U', 'Home State')
                              for p in Engine(blowout).march_notes(team)))
+
+    def test_scout_notes_never_repeat_a_line_or_a_player(self):
+        for packet in (context(), context('reconstructed', espn=False), context(players=False)):
+            notes = rule_assessment(packet)['scout_notes']
+            sections = notes['game'] + [section for row in notes['teams'] for section in row['sections']]
+            texts = [p['text'] for section in sections for p in section['paragraphs']]
+            self.assertEqual(len(texts), len(set(texts)))
+            for row in notes['teams']:
+                for section in row['sections']:
+                    if section['key'] == 'players':
+                        names = [p['text'].split(' ')[0] for p in section['paragraphs']]
+                        self.assertEqual(len(names), len(set(names)))
+
+    def test_scout_notes_explain_how_the_game_was_decided(self):
+        notes = rule_assessment(context())['scout_notes']
+        keys = [section['key'] for section in notes['game']]
+        self.assertIn('decided', keys)
+        decided = next(s for s in notes['game'] if s['key'] == 'decided')['paragraphs']
+        self.assertTrue(decided[0]['text'].startswith('Four factors:'))
+        march = ' '.join(p['text'] for p in rule_assessment(context())['scout_notes']['teams'][0]['sections'][0]['paragraphs'])
+        self.assertIn('vs the matchup', march)
 
     def test_validator_rejects_invented_numbers_in_scout_notes(self):
         packet = context()
