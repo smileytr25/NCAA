@@ -54,7 +54,7 @@ test('saved games keep broadcasts and refresh outside the curated queue without 
 
 test('saving a film removes it before the visible limit and brings in the next find', async () => {
     const { availableFilm } = await import('../src/lib/marchNotebook.js');
-    const games = Array.from({ length: 10 }, (_, index) => ({ date: '2026-11-04', away_team: `Team ${index}`, home_team: 'Duke' }));
+    const games = Array.from({ length: 10 }, (_, index) => ({ date: '2026-11-04', away_team: `Team ${index}`, home_team: 'Duke', away_kenpom_rank: 90, home_kenpom_rank: 5 }));
     const saved = gameEntry(games[0]);
     const entries = { [saved.id]: saved };
     const visible = availableFilm(games, entries).slice(0, 8);
@@ -91,7 +91,7 @@ test('complete film context survives storage and refresh preserves the observer 
 
 test('discarded films stay hidden after reload and the remaining cards shift up', async () => {
     const { availableFilm, readDiscardedFilms } = await import('../src/lib/marchNotebook.js');
-    const games = Array.from({ length: 10 }, (_, index) => ({ date: '2026-11-04', away_team: `Team ${index}`, home_team: 'Duke' }));
+    const games = Array.from({ length: 10 }, (_, index) => ({ date: '2026-11-04', away_team: `Team ${index}`, home_team: 'Duke', away_kenpom_rank: 90, home_kenpom_rank: 5 }));
     const values = new Map();
     globalThis.localStorage = { getItem: (key) => values.get(key) ?? null };
     try {
@@ -111,4 +111,12 @@ test('discarded films stay hidden after reload and the remaining cards shift up'
         assert.deepEqual(readDiscardedFilms('broken'), []);
         assert.deepEqual(readDiscardedFilms('wrong-shape'), []);
     } finally { delete globalThis.localStorage; }
+});
+
+test('film only includes games with both teams in the KenPom top 150', async () => {
+    const { availableFilm } = await import('../src/lib/marchNotebook.js');
+    const game = (away, home) => ({ date: '2026-11-04', away_team: `A${away}`, home_team: `H${home}`, away_kenpom_rank: away, home_kenpom_rank: home });
+    const qualifying = [game(1, 150), game(40, 99)];
+    const outside = [game(151, 10), game(10, 200), game(null, 10), { ...game(10, 10), home_kenpom_rank: undefined }];
+    assert.deepEqual(availableFilm([...outside, ...qualifying], {}), qualifying);
 });

@@ -8,7 +8,7 @@ from unittest.mock import patch
 from utility import assessment_jobs as jobs
 from utility.espn_game_summary import half_breakdown, summarize_plays
 from utility.game_assessment import (ProviderUnavailable, build_game_context, stat_comparisons, validate_assessment)
-from utility.rule_assessment import article, rule_assessment
+from utility.rule_assessment import Engine, article, rule_assessment
 from utility.sqlite_compat import Connection
 
 DIST = {'Away U': dict(q5=50, q10=55, q25=62, median_pts=70, q75=78, q90=85, q95=90),
@@ -134,6 +134,40 @@ class RuleEngineTests(unittest.TestCase):
         second = rule_assessment(renamed)
         strip = lambda report, a, b: json.dumps(report).replace(a, 'A').replace(b, 'B')
         self.assertNotEqual(strip(first, 'Away U', 'Home State'), strip(second, 'Coastal Tech', 'Plains A&M'))
+
+    def test_scout_notes_lead_with_cited_march_takeaways(self):
+        for packet in (context(), context('unavailable', box=True, espn=False, players=False)):
+            report = rule_assessment(packet)
+            valid_ids = {item['id'] for item in packet['evidence']}
+            teams = report['scout_notes']['teams']
+            self.assertEqual({row['team'] for row in teams}, {'Away U', 'Home State'})
+            for row in teams:
+                self.assertEqual(row['sections'][0]['key'], 'march')
+                march = row['sections'][0]['paragraphs']
+                self.assertTrue(march[0]['text'].startswith('Résumé:'))
+                self.assertLessEqual(len(march), 4)
+                for section in row['sections']:
+                    for paragraph in section['paragraphs']:
+                        self.assertTrue(paragraph['evidence_ids'])
+                        self.assertLessEqual(set(paragraph['evidence_ids']), valid_ids)
+
+    def test_march_notes_flag_strengths_watch_items_and_close_games(self):
+        notes = {row['team']: ' '.join(p['text'] for p in row['sections'][0]['paragraphs'])
+                 for row in rule_assessment(context())['scout_notes']['teams']}
+        self.assertIn('Strength to bank:', notes['Away U'])
+        self.assertIn('Watch item:', notes['Home State'])
+        self.assertIn('Close-game rep:', notes['Away U'])
+        blowout = context()
+        blowout['game'].update(away_points=95, home_points=60)
+        self.assertFalse(any(p['text'].startswith('Close-game rep') for team in ('Away U', 'Home State')
+                             for p in Engine(blowout).march_notes(team)))
+
+    def test_validator_rejects_invented_numbers_in_scout_notes(self):
+        packet = context()
+        report = rule_assessment(packet)
+        report['scout_notes']['teams'][0]['sections'][0]['paragraphs'][0]['text'] = 'Résumé: they shot 97% from deep.'
+        with self.assertRaises(Exception):
+            validate_assessment(report, packet)
 
     def test_articles(self):
         for number, expected in (('8', 'an'), ('11', 'an'), ('18', 'an'), ('83.7%', 'an'), ('80', 'an'),

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { gameEntry, readDiscardedFilms, readNotebook, teamEntry } from '../src/lib/marchNotebook.js';
 import { hydrateFilm, selectFilmQueue, selectTeamQueue } from '../src/lib/marchQueue.js';
 
-const games = Array.from({ length: 120 }, (_, index) => ({ date: '2026-11-04', gameid: `g${index}`, away_team: `Away ${index}`, home_team: `Home ${index}` }));
+const games = Array.from({ length: 120 }, (_, index) => ({ date: '2026-11-04', gameid: `g${index}`, away_team: `Away ${index}`, home_team: `Home ${index}`, away_kenpom_rank: 50, home_kenpom_rank: 60 }));
 const teams = Array.from({ length: 60 }, (_, index) => ({ team: `Team ${index}`, conference: `Conference ${index % 20}` }));
 const data = { games: games.slice(0, 36), film_candidates: games, radar: teams.slice(0, 18), teams, radar_candidate_names: teams.map((team) => team.team) };
 

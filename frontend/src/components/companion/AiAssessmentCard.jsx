@@ -40,17 +40,21 @@ function Statement({ statement, evidence, editing, onEdit, className = "" }) {
     </div>;
 }
 
-function ScoutNotes({ notes, evidence }) {
+function ScoutNotes({ notes, evidence, team }) {
     const sections = [
-        ...(notes?.game || []).map((section) => ({ ...section, team: "Game" })),
-        ...(notes?.teams || []).flatMap((team) => (team.sections || []).map((section) => ({ ...section, team: team.team }))),
+        ...(team ? [] : (notes?.game || []).map((section) => ({ ...section, team: "Game" }))),
+        ...(notes?.teams || []).filter((row) => !team || row.team === team)
+            .flatMap((row) => (row.sections || []).map((section) => ({ ...section, team: row.team }))),
     ];
     if (!sections.length) return <p className="mt-4 text-[13px] leading-5 text-slate-500">Detailed notes are not available for this report.</p>;
     return <div className="mt-4 space-y-4">
-        {sections.map((section) => <div key={`${section.team}-${section.key}`}>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-slate-400">{section.team} · {section.title}</p>
-            <div className="mt-1.5 space-y-2">{section.paragraphs.map((paragraph, index) => <Statement key={index} statement={paragraph} evidence={evidence} />)}</div>
-        </div>)}
+        {sections.map((section) => {
+            const march = section.key === "march";
+            return <div key={`${section.team}-${section.key}`} className={march ? "rounded-lg bg-accent/10 p-3 ring-1 ring-accent/30" : ""}>
+                <p className={`text-[12px] font-semibold uppercase tracking-[0.06em] ${march ? "text-accent" : "text-slate-400"}`}>{team ? section.title : `${section.team} · ${section.title}`}</p>
+                <div className="mt-1.5 space-y-2">{section.paragraphs.map((paragraph, index) => <Statement key={index} statement={paragraph} evidence={evidence} />)}</div>
+            </div>;
+        })}
     </div>;
 }
 
@@ -60,13 +64,13 @@ function ScoutNotes({ notes, evidence }) {
  */
 export default function AiAssessmentCard({ record, team, onChange, onRemove, compact = false }) {
     const [draft, setDraft] = useState(null);
-    const [view, setView] = useState("flow");
+    const [view, setView] = useState(team ? "notes" : "flow");
     if (!record) return null;
     const value = draft || record;
     const evidence = record.evidence || [];
     const editing = Boolean(draft);
     const teams = (value.team_assessments || []).filter((row) => !team || row.team === team);
-    const hasScoutNotes = !compact && !team && Boolean(value.scout_notes?.game?.length || value.scout_notes?.teams?.some((row) => row.sections?.length));
+    const hasScoutNotes = !compact && !editing && Boolean(value.scout_notes?.teams?.some((row) => (!team || row.team === team) && row.sections?.length) || (!team && value.scout_notes?.game?.length));
     const editTeam = (name, index, statement) => setDraft({ ...value, team_assessments: value.team_assessments.map((row) => row.team !== name ? row
         : { ...row, observations: row.observations.map((item, position) => position === index ? statement : item) }) });
     const rules = record.generator === "rules";
@@ -85,7 +89,7 @@ export default function AiAssessmentCard({ record, team, onChange, onRemove, com
             <button type="button" role="tab" aria-selected={view === "flow"} onClick={() => setView("flow")} className={`flex-1 rounded-md px-2 py-1.5 text-[12px] font-medium ${view === "flow" ? "bg-raised text-slate-100 shadow-sm" : "text-slate-500 hover:text-slate-300"}`}>Game flow</button>
             <button type="button" role="tab" aria-selected={view === "notes"} onClick={() => setView("notes")} className={`flex-1 rounded-md px-2 py-1.5 text-[12px] font-medium ${view === "notes" ? "bg-raised text-slate-100 shadow-sm" : "text-slate-500 hover:text-slate-300"}`}>Scout notes</button>
         </div>}
-        {view === "notes" && hasScoutNotes ? <ScoutNotes notes={value.scout_notes} evidence={evidence} /> : <>
+        {view === "notes" && hasScoutNotes ? <ScoutNotes notes={value.scout_notes} evidence={evidence} team={team} /> : <>
         {!compact && value.pregame_vs_result && !(value.story?.length > 0 && !team) && <div className="mt-4"><p className="text-[12px] font-medium text-slate-500">Pregame forecast vs result</p>
             <Statement statement={value.pregame_vs_result} evidence={evidence} editing={editing} onEdit={(pregame_vs_result) => setDraft({ ...value, pregame_vs_result })} className="mt-1" /></div>}
         {value.story?.length > 0 && !team && <div className="mt-4 space-y-4">{value.story.map((section, sectionIndex) => <div key={section.key || section.title}>

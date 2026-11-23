@@ -813,6 +813,94 @@ class Engine:
                 break
         return result
 
+    # ------------------------------------------------------------ March takeaways
+    # Stats that tend to decide single-elimination games, weighted for the March list.
+    MARCH_WEIGHTS = {'three_pct': 1.3, 'ft_pct': 1.2, 'ball_security': 1.3, 'rebounding': 1.1, 'allowed_orb': 1.1,
+                     'defense': 1.3, 'forced_tov': 1.0, 'efg': 1.0, 'offensive_rating': .9}
+
+    def _march_resume(self, team):
+        """Who the result came against and where: the résumé line."""
+        opponent, opp_side = self.opponent[team], self.side[self.opponent[team]]
+        opp_rank = self.kenpom(opponent).get('kenpom_rank')
+        won = team == self.winner
+        where = ''
+        if self.game.get('neutral_site') is True:
+            where = ' on a neutral floor'
+        elif self.game.get('neutral_site') is False:
+            where = ' at home' if team == self.home else ' on the road'
+        result = f"{'win over' if won else 'loss to'} {opponent}"
+        ids = ['final-score'] + (['venue'] if where and self.has('venue') else [])
+        if opp_rank:
+            ids.append(f'kenpom-{opp_side}')
+            tier = ('a high-end' if opp_rank <= 40 else 'a solid' if opp_rank <= 100 else 'a lower-tier')
+            note = ''
+            if won and opp_rank <= 40:
+                note = ', the kind of win that holds up on a tournament résumé'
+            elif not won and opp_rank > 100:
+                note = ', the kind of loss that can stick on a résumé'
+            text = f"Résumé: a {self.margin}-point {result}{where}, {tier} opponent at KenPom #{opp_rank} entering the game{note}"
+        else:
+            text = f"Résumé: a {self.margin}-point {result}{where}"
+        salience = 2.2 if (opp_rank and ((won and opp_rank <= 40) or (not won and opp_rank > 100))) else 1.5
+        return [Observation(salience, 'march-resume', text, ids, {'forecast'})]
+
+    def _march_trends(self, team):
+        """Biggest tournament-relevant swing in each direction: a strength to bank and an item to watch."""
+        side, kenpom = self.side[team], self.kenpom(team)
+        thresholds = {key: notable for key, _, _, _, notable in STAT_COMPARISONS}
+        best = worst = None
+        for key, row in self.stat_rows(team).items():
+            better = BETTER_HIGHER.get(key)
+            if key not in self.MARCH_WEIGHTS or better is None or row.get('difference') is None:
+                continue
+            if row.get('small_game_sample') or (row.get('pregame_games') or 0) < 3:
+                continue
+            score = abs(row['difference']) / thresholds.get(key, 8) * self.MARCH_WEIGHTS[key]
+            if score < .8:
+                continue
+            good = (row['difference'] > 0) == better
+            if good and (not best or score > best[0]):
+                best = (score, key, row)
+            if not good and (not worst or score > worst[0]):
+                worst = (score, key, row)
+        found = []
+        unit_rank = lambda key: kenpom.get('def_rating_rank') if key in ('defense', 'forced_tov', 'allowed_orb') else kenpom.get('off_rating_rank')
+        for pick, label, salience in ((best, 'Strength to bank', 1.8), (worst, 'Watch item', 1.9)):
+            if not pick:
+                continue
+            score, key, row = pick
+            text = f'{label}: {self._delta_text(team, row)}'
+            ids = [f'stat-{side}-{key}']
+            rank = unit_rank(key)
+            if rank and self.has(f'kenpom-{side}'):
+                unit = 'defense' if key in ('defense', 'forced_tov', 'allowed_orb') else 'offense'
+                text += f" (KenPom #{rank} {unit} coming in)"
+                ids.append(f'kenpom-{side}')
+            found.append(Observation(salience + score / 10, f'march-{key}', text, ids, {FAMILY.get(key, key)}))
+        return found
+
+    def _march_close_game(self, team):
+        if self.margin > 6:
+            return []
+        won = team == self.winner
+        text = f"Close-game rep: {team} {'won' if won else 'lost'} by {self.margin}"
+        ids = ['final-score']
+        late = self.data('pbp-late-game')
+        if late.get('points'):
+            mine, theirs = late['points'][team], late['points'][self.opponent[team]]
+            verb = 'outscored' if mine > theirs else 'was outscored by' if mine < theirs else 'played even with'
+            text += f"; it {verb} {self.opponent[team]} {mine}-{theirs} over the final five minutes"
+            ids.append('pbp-late-game')
+        return [Observation(1.7, 'march-close', text, ids, {'late'})]
+
+    def march_notes(self, team):
+        """'Keep in mind for March' paragraphs for one team, all cited."""
+        items = []
+        for generator in (self._march_resume, self._march_trends, self._march_close_game, self._forecast_team):
+            items.extend(obs for obs in generator(team) if self.ok(obs.text))
+        items.sort(key=lambda obs: (obs.family != 'march-resume', -round(obs.salience, 3), obs.text))
+        return self._statements(items, 4)
+
     def scout_notes(self, shape):
         """Detailed, category-based notes for the companion's notes tab."""
         offense_topics = {'shooting', 'scoring', 'perimeter', 'line', 'passing', 'paint'}
@@ -825,6 +913,9 @@ class Engine:
             defense = [item for item in candidates if item.family not in ('player', 'profile') and item.topics & defense_topics]
             highs_lows = [item for item in candidates if item.family in FAMILY.values() or item.family.startswith('style:')]
             sections = []
+            march = self.march_notes(team)
+            if march:
+                sections.append(dict(key='march', title='Keep in mind for March', paragraphs=march))
             for key, title, items in (
                 ('top-performers', 'Top performers', players),
                 ('offense', 'Offensive performance', offense),

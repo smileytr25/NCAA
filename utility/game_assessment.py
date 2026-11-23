@@ -829,6 +829,19 @@ def validate_assessment(assessment, game_context):
             for number, paragraph in enumerate(paragraphs, 1):
                 check_statement(paragraph, f"{section['title']} paragraph {number}")
                 claims.append(paragraph['text'])
+    notes = assessment.get('scout_notes')
+    if notes is not None:  # Optional detailed notes tab (rule engine), held to the same citation rules.
+        if not isinstance(notes, dict):
+            raise InvalidAssessment('scout_notes must be an object')
+        sections = [('Game', section) for section in notes.get('game') or []]
+        sections += [(row.get('team'), section) for row in notes.get('teams') or [] if isinstance(row, dict)
+                     for section in row.get('sections') or []]
+        for owner, section in sections:
+            if not isinstance(section, dict) or not isinstance(section.get('paragraphs'), list):
+                raise InvalidAssessment(f'scout_notes section for {owner} needs paragraphs')
+            for number, paragraph in enumerate(section['paragraphs'], 1):
+                check_statement(paragraph, f"{owner} {section.get('title')} note {number}")
+                claims.append(paragraph['text'])
     provenance = game_context['pregame_prediction']['provenance']
     for text in claims:
         problem = wording_problem(text, provenance)
