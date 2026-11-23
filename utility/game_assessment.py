@@ -861,6 +861,7 @@ def normalize_assessment(assessment, game_context, model):
         story=[dict(key=str(section.get('key') or index), title=str(section['title'])[:60],
                     paragraphs=[statement(paragraph) for paragraph in section['paragraphs']][:6])
                for index, section in enumerate(assessment.get('story') or [])] or None,
+        scout_notes=assessment.get('scout_notes'),
         provenance=game_context['pregame_prediction']['provenance'],
         model=model, prompt_version=PROMPT_VERSION, context_version=game_context['version'],
         ai_generated=True, generator='model',

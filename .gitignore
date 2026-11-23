@@ -33,3 +33,6 @@ dist-ssr
 *.sw?
 
 frontend/.agents/
+.vite/
+.pytest_cache/
+artifacts/

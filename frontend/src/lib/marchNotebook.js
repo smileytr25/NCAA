@@ -96,12 +96,14 @@ export function notebookKey(season) {
 // Snapshot of a completed backend job, kept separate from the user's notes.
 export function assessmentRecord(job, addedAt = new Date().toISOString()) {
     const a = job.assessment;
+    const noteStatements = (a.scout_notes?.game || []).flatMap((section) => section.paragraphs)
+        .concat((a.scout_notes?.teams || []).flatMap((team) => (team.sections || []).flatMap((section) => section.paragraphs)));
     const cited = new Set([a.summary, a.pregame_vs_result, ...a.team_assessments.flatMap((team) => team.observations),
-        ...(a.story || []).flatMap((section) => section.paragraphs)]
+        ...(a.story || []).flatMap((section) => section.paragraphs), ...noteStatements]
         .flatMap((item) => item?.evidence_ids || []));
     return { job_id: job.job_id, model: a.model, generated_at: job.completed_at, added_at: addedAt,
         provenance: job.provenance, headline: a.headline, summary: a.summary, pregame_vs_result: a.pregame_vs_result,
-        team_assessments: a.team_assessments, story: a.story || null, film_questions: a.film_questions, limitations: a.limitations,
+        team_assessments: a.team_assessments, story: a.story || null, scout_notes: a.scout_notes || null, film_questions: a.film_questions, limitations: a.limitations,
         evidence: (job.evidence || []).filter((item) => cited.has(item.id))
             .map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== "data"))), edited: false,
         ai_generated: a.ai_generated !== false, generator: a.generator || "model", engine_version: a.engine_version,

@@ -246,7 +246,14 @@ def _assess(connection, job, worker_id, context, generate):
         report('rule_engine')
         return rule_assessment(context, job.get('question'), reason='rules_only')
     try:
-        return generate(context, model=job['model_name'], timeout=TIMEOUT, on_stage=report)
+        assessment = generate(context, model=job['model_name'], timeout=TIMEOUT, on_stage=report)
+        # Keep the richer notes view available for model reports as well. The
+        # notes are deterministic and use the same frozen evidence packet.
+        try:
+            assessment['scout_notes'] = rule_assessment(context).get('scout_notes')
+        except AssessmentError:
+            pass
+        return assessment
     except AssessmentError as error:
         if error.code not in FALLBACK_CODES:
             raise
@@ -290,6 +297,13 @@ def public_job(row):
     game = context.get('game') or {}
     def stamp(value):
         return value.isoformat() if hasattr(value, 'isoformat') else value
+    assessment = row.get('assessment_json') if row['status'] == 'complete' else None
+    if assessment and 'scout_notes' not in assessment and context:
+        try:
+            from utility.rule_assessment import rule_assessment
+            assessment = dict(assessment, scout_notes=rule_assessment(context).get('scout_notes'))
+        except Exception:
+            pass
     return dict(
         job_id=row['job_id'], status=row['status'], stage=row['stage'], terminal=row['status'] in TERMINAL,
         attempts=row.get('attempts'), model=row['model_name'], question=row.get('question'),
@@ -308,7 +322,7 @@ def public_job(row):
         context_sha256=row.get('context_sha256'),
         evidence=[{key: value for key, value in item.items() if key != 'data'} for item in context['evidence']]
         if context.get('evidence') else None,
-        assessment=row.get('assessment_json') if row['status'] == 'complete' else None,
+        assessment=assessment,
         fallback=dict(code=(row.get('assessment_json') or {}).get('fallback_reason'),
                       message=FALLBACK_REASONS.get((row.get('assessment_json') or {}).get('fallback_reason')))
         if row['status'] == 'complete' and (row.get('assessment_json') or {}).get('generator') == 'rules' else None,

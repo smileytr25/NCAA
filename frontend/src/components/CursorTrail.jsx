@@ -38,7 +38,7 @@ export default function CursorTrail({ color }) {
                 left.push({ x: pts[i].x - dy * w, y: pts[i].y + dx * w });
                 right.push({ x: pts[i].x + dy * w, y: pts[i].y - dx * w });
             }
-            const edge = (list, move) => {
+            const edge = (list) => {
                 for (let i = 1; i < list.length - 1; i++) {
                     const mx = (list[i].x + list[i + 1].x) / 2, my = (list[i].y + list[i + 1].y) / 2;
                     ctx.quadraticCurveTo(list[i].x, list[i].y, mx, my);

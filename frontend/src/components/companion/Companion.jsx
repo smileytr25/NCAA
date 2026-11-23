@@ -6,7 +6,6 @@ import { formatDate } from "../../lib/api";
 import AiAssessmentCard from "./AiAssessmentCard";
 import PivotMascot from "./PivotMascot";
 import RoamingPivot from "./RoamingPivot";
-import { usePivotOutfit } from "./wardrobe/outfit";
 
 const STEPS = [["queued", "Queued"], ["building_context", "Gathering game evidence"], ["generating", "Writing the assessment"], ["validating", "Checking every citation"]];
 const RULE_STEPS = [["queued", "Queued"], ["building_context", "Gathering game evidence"], ["generating", "Asking the AI model"], ["rule_engine", "Writing with the Courtside rule engine"]];
@@ -97,13 +96,12 @@ function Body() {
 
 export default function Companion() {
     const { open, setOpen, job, pending } = useCompanion();
-    const { outfit } = usePivotOutfit();
     const mood = moodFor(job, pending);
     if (!open) return <RoamingPivot mood={mood} onOpen={() => setOpen(true)}
         label={`Open Pivot, the game assessment companion${mood === "working" ? " (assessment in progress)" : mood === "done" ? " (assessment ready)" : ""}`} />;
     return <aside aria-label="Pivot game assessment companion" className="companion-panel fixed inset-x-3 bottom-3 z-40 flex max-h-[min(78vh,680px)] flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-line-strong sm:inset-x-auto sm:right-4 sm:w-[400px]">
         <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-            <PivotMascot mood={mood} size={38} outfit={outfit} />
+            <PivotMascot mood={mood} size={38} />
             <div className="min-w-0 flex-1"><p className="text-[14px] font-semibold text-slate-100">Pivot</p><p className="text-[11.5px] text-slate-500">Courtside scout · AI assessments</p></div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Minimize Pivot" className="icon-btn h-8 w-8"><Minus aria-hidden="true" size={16} /></button>
         </header>

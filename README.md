@@ -296,7 +296,7 @@ Arizona,Big 12
 Then run from the repository root:
 
 ```bash
-venv/bin/python -m scraper.import_conferences path/to/conferences-2026-27.csv --season 2026-27
+venv/bin/python -m scraper.import_conferences static/conferences-2026-27.csv --season 2026-27
 venv/bin/python -m scraper.refresh_derived
 ```
 

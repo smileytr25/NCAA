@@ -8,9 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --test src/lib/*.test.js",
-    "pivot:model": "node scripts/build-pivot-model.mjs",
-    "pivot:check": "node scripts/pivot-check.mjs && node --test tests/pivotWardrobe.test.mjs"
+    "test": "node --test src/lib/*.test.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -19,8 +17,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.4",
-    "tailwindcss": "^4.3.3",
-    "three": "0.187.0"
+    "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
