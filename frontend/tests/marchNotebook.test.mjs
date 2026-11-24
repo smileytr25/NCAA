@@ -120,3 +120,16 @@ test('film only includes games with both teams in the KenPom top 150', async () 
     const outside = [game(151, 10), game(10, 200), game(null, 10), { ...game(10, 10), home_kenpom_rank: undefined }];
     assert.deepEqual(availableFilm([...outside, ...qualifying], {}), qualifying);
 });
+
+test('notebook search ignores case, punctuation and accents and checks both teams in a game', async () => {
+    const { notebookEntryMatches, matchesNotebookSearch } = await import('../src/lib/marchNotebook.js');
+    const team = teamEntry({ team: "St. John's (NY)", conference: 'Big East' });
+    assert.ok(notebookEntryMatches(team, 'st johns'));
+    assert.ok(notebookEntryMatches(team, 'BIG east'));
+    assert.ok(!notebookEntryMatches(team, 'duke'));
+    const game = gameEntry({ date: '2026-11-04', away_team: 'VCU', home_team: 'Duke' });
+    assert.ok(notebookEntryMatches(game, 'duke'));
+    assert.ok(notebookEntryMatches(game, 'vcu'));
+    assert.ok(notebookEntryMatches(game, '   '));
+    assert.ok(matchesNotebookSearch('san jose', 'San José State'));
+});

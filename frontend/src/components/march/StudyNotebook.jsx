@@ -1,10 +1,11 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, Trash2 } from "lucide-react";
 import { formatDate } from "../../lib/api";
-import { activeNotebook, gameTeams } from "../../lib/marchNotebook";
+import { activeNotebook, gameTeams, notebookEntryMatches } from "../../lib/marchNotebook";
 import { FilmGameDetails } from "./StudyCards";
 import EvidenceBrief from "./EvidenceBrief";
-import { SectionHeading } from "../ui";
+import { SearchField, SectionHeading } from "../ui";
 import { Select } from "../ui/Field";
 import Disclosure from "../ui/Disclosure";
 import AiAssessmentCard from "../companion/AiAssessmentCard";
@@ -14,11 +15,15 @@ export const noteField = "field mt-2 min-h-[7rem] text-[14px]";
 const READS = ["Investigating", "Trust the process", "Matchup dependent", "Proceed with caution"];
 
 export default function StudyNotebook({ entries, update, remove, onExplore, onTeamNotes }) {
-    const items = Object.values(activeNotebook(entries));
+    const [query, setQuery] = useState("");
+    const allItems = Object.values(activeNotebook(entries));
+    const items = allItems.filter((item) => notebookEntryMatches(item, query));
     const completed = Object.values(entries).filter((item) => item.kind === "game" && item.watched).length;
     return <section aria-label="My notebook">
         <SectionHeading title="Your notebook" caption="Keep notes for each team while you watch. Mark a game studied to move it into Team notes. Saved in this browser, by season." action={completed > 0 ? <button type="button" onClick={onTeamNotes} className="inline-flex h-8 items-center gap-0.5 text-sm font-medium text-accent hover:text-accent-hover">{completed} completed {completed === 1 ? "study" : "studies"}<ChevronRight aria-hidden="true" size={16} strokeWidth={2} /></button> : null} />
-        {!items.length && <div className="flex flex-col items-center rounded-2xl px-6 py-14 text-center" style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}><p className="text-base font-semibold text-slate-100">Your active notebook is clear.</p><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">Save a game or track a team to start a study. Completed game notes live in Team notes.</p><button type="button" onClick={onExplore} className="btn btn-primary mt-5">Find a team to study</button></div>}
+        {allItems.length > 0 && <div className="mb-5 flex flex-wrap items-center gap-3"><SearchField aria-label="Search your notebook" value={query} onChange={setQuery} placeholder="Search teams or conferences" className="w-full sm:max-w-sm" />{query.trim() && <p role="status" className="text-[13px] text-slate-400">{items.length} of {allItems.length} {allItems.length === 1 ? "entry" : "entries"} · <button type="button" onClick={() => setQuery("")} className="link">Clear</button></p>}</div>}
+        {allItems.length > 0 && !items.length && <p className="rounded-2xl px-6 py-10 text-center text-sm text-slate-400" style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}>Nothing in your notebook matches “{query.trim()}”.</p>}
+        {!allItems.length && <div className="flex flex-col items-center rounded-2xl px-6 py-14 text-center" style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}><p className="text-base font-semibold text-slate-100">Your active notebook is clear.</p><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">Save a game or track a team to start a study. Completed game notes live in Team notes.</p><button type="button" onClick={onExplore} className="btn btn-primary mt-5">Find a team to study</button></div>}
         {[["team", "Teams I’m tracking"], ["game", "Games to study"]].map(([kind, title]) => {
             const rows = items.filter((item) => item.kind === kind);
             return rows.length > 0 && <div key={kind} className="mb-10">

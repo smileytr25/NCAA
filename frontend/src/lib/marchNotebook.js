@@ -145,3 +145,19 @@ function readNotebookFrom(storage, key) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Unreadable notebook");
     return value;
 }
+
+// Notebook search: case-, accent- and punctuation-insensitive, so "st johns" finds "St. John's (NY)".
+export function normalizeSearch(value) {
+    return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['\u2019]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export function matchesNotebookSearch(query, ...values) {
+    const words = normalizeSearch(query).split(" ").filter(Boolean);
+    if (!words.length) return true;
+    const haystack = normalizeSearch(values.flat().filter(Boolean).join(" "));
+    return words.every((word) => haystack.includes(word));
+}
+
+export function notebookEntryMatches(entry, query) {
+    return matchesNotebookSearch(query, entry.team, entry.title, entry.conference, entry.kind === "game" ? gameTeams(entry) : []);
+}
