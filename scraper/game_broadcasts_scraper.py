@@ -7,7 +7,6 @@ import argparse
 import json
 import time
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
@@ -28,15 +27,11 @@ ESPN_TEAM_ALIASES = {
     'Virginia Lynchburg': 'Virginia University of Lynchburg', 'UAlbany': 'Albany (NY)',
     'Cheyney (PA)': 'Cheyney', 'Long Island University': 'LIU',
     'South Carolina Upstate': 'USC Upstate', 'Bridgewater': 'Bridgewater (VA)',
-    'UL Monroe': 'Louisiana-Monroe', 'Crookston (MN)': 'Minnesota-Crookston',
+    'UL Monroe': 'Louisiana-Monroe', 'SE Louisiana': 'Southeastern Louisiana', 'Crookston (MN)': 'Minnesota-Crookston',
     'UNT Dallas': 'North Texas at Dallas', 'IU Kokomo': 'Indiana University Kokomo',
     'Lane College': 'Lane', 'Southwestern Christian U': 'Southwestern Christian',
     'Jessup': 'William Jessup',
 }
-SCORE_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261101_espn_final_scores.sql'
-MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261101_game_broadcasts.sql'
-LIVE_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261103_espn_live_scores.sql'
-VENUE_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261104_espn_venues.sql'
 
 
 def parse_events(payload, target):
@@ -213,8 +208,8 @@ def main():
     load_dotenv()
     with get_db_connection() as connection:
         if not args.dry_run:
-            from utility.schedule_guards import install_schedule_guards
-            install_schedule_guards(connection)
+            from utility.schedule_guards import apply_schedule_corrections
+            apply_schedule_corrections(connection)
             connection.commit()
         game_table = 'display_games' if not args.dry_run else 'games'
         schedule_table = 'display_schedule' if not args.dry_run else 'schedule'
@@ -228,13 +223,6 @@ def main():
                 for a, b in ESPN_TEAM_ALIASES.items()])
         # Release the read transaction before fetching remote pages.
         connection.commit()
-        if not args.dry_run:
-            with connection.cursor() as cursor:
-                cursor.execute(MIGRATION.read_text())
-                cursor.execute(SCORE_MIGRATION.read_text())
-                cursor.execute(LIVE_MIGRATION.read_text())
-                cursor.execute(VENUE_MIGRATION.read_text())
-            connection.commit()
         candidate_keys = None
         if args.recent_scores and not args.dry_run:
             cutoff = datetime.now(timezone.utc)

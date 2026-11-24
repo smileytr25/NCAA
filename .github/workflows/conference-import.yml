@@ -1,0 +1,33 @@
+name: Conference membership import
+'on':
+  workflow_dispatch:
+    inputs:
+      season:
+        description: Season to import from static/conferences-<season>.csv (it replaces that season's rows)
+        type: string
+        default: '2026-27'
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: conference-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Install dependencies
+      run: pip install -r requirements.txt
+    - name: Import conferences and publish the local SQLite snapshot
+      run: python -u -m utility.sqlite_ci --task conference-import
+    env:
+      PYTHONUNBUFFERED: '1'
+      INPUT_SEASON: ${{ inputs.season }}

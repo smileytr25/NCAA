@@ -1,4 +1,4 @@
-"""Postgame assessment: provenance, evidence validation, jobs, model client."""
+"""Postgame assessment: provenance, evidence validation and jobs (the Claude client is in test_claude_provider)."""
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -9,9 +9,8 @@ from unittest.mock import patch
 
 from utility import assessment_jobs as jobs
 from utility.espn_game_summary import summarize_plays
-from utility.game_assessment import (ContextUnavailable, InvalidAssessment, ProviderAuthFailed, build_game_context,
-                                     compare_prediction, generate_assessment, stat_comparisons, validate_assessment,
-                                     win_probabilities)
+from utility.game_assessment import (ContextUnavailable, InvalidAssessment, build_game_context, compare_prediction,
+                                     stat_comparisons, validate_assessment, win_probabilities)
 from utility.game_assessment_context import pregame_prediction, verified_archive
 from utility.sqlite_compat import Connection
 
@@ -70,13 +69,29 @@ class MathTests(unittest.TestCase):
         self.assertEqual(rows['points']['difference'], 2)
 
 
+# Mirrors model_prediction_archive in the committed snapshot.
+ARCHIVE_SCHEMA = '''
+CREATE TABLE IF NOT EXISTS model_prediction_archive (
+    game_date DATE NOT NULL,
+    pair_key TEXT NOT NULL,
+    gameid TEXT NOT NULL,
+    away_team TEXT NOT NULL,
+    home_team TEXT NOT NULL,
+    model_version TEXT NOT NULL,
+    scheduled_at TIMESTAMPTZ NOT NULL,
+    captured_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    prediction_json JSONB NOT NULL,
+    PRIMARY KEY (game_date, pair_key)
+);
+'''
+
+
 class ProvenanceTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.db = Connection(Path(self.directory.name) / 'db.sqlite')
-        Path('migrations/20261105_model_evaluation.sql')
         with self.db.cursor() as cursor:
-            cursor.execute(Path('migrations/20261105_model_evaluation.sql').read_text())
+            cursor.execute(ARCHIVE_SCHEMA)
         self.db.commit()
 
     def tearDown(self):
@@ -109,12 +124,13 @@ class ProvenanceTests(unittest.TestCase):
             result = pregame_prediction(self.db, dict(GAME), {}, lambda connection, game, value=forecast: value)
             self.assertEqual(result['provenance'], 'unavailable')
 
-    def test_reconstructed_context_is_labeled(self):
+    def test_reconstructed_context_reads_as_plain_forecast(self):
+        # Reports call it "the forecast": nothing Claude reads mentions reconstruction.
         packet = context('reconstructed')
+        text = json.dumps([item['value'] for item in packet['evidence']] + packet['data_limitations']).lower()
+        self.assertNotIn('reconstruct', text)
         provenance = next(item for item in packet['evidence'] if item['id'] == 'pred-provenance')
-        self.assertIn('not captured before tipoff', provenance['value'])
-        self.assertTrue(any('reconstruction' in item for item in packet['data_limitations']))
-
+        self.assertIn('Model forecast', provenance['value'])
 
 class ValidationTests(unittest.TestCase):
     def test_valid_assessment_passes(self):
@@ -138,62 +154,15 @@ class ValidationTests(unittest.TestCase):
 
     def test_reconstructed_forecast_must_not_be_called_verified(self):
         packet = context('reconstructed')
-        with self.assertRaises(InvalidAssessment):
-            validate_assessment(assessment(), packet)  # pregame_vs_result never says "reconstructed"
-        claimed = assessment(pregame_vs_result=dict(text='The reconstructed, verified forecast favored Home State.',
-                                                     evidence_ids=['pred-winner']))
+        validate_assessment(assessment(), packet)  # Plain "the forecast" wording passes.
+        claimed = assessment(pregame_vs_result=dict(text='The verified forecast favored Home State.',
+                                                    evidence_ids=['pred-winner']))
         with self.assertRaises(InvalidAssessment):
             validate_assessment(claimed, packet)
-        honest = assessment(pregame_vs_result=dict(text='The reconstructed forecast, not a verified archive, favored Home State.',
-                                                   evidence_ids=['pred-winner']))
-        validate_assessment(honest, packet)
 
     def test_context_requires_final(self):
         with self.assertRaises(ContextUnavailable):
             build_game_context(dict(GAME, home_points=None), dict(provenance='unavailable'), {}, {})
-
-
-class FakeResponse:
-    def __init__(self, status, payload):
-        self.status_code, self.payload = status, payload
-
-    def json(self):
-        return self.payload
-
-
-def clean_env(**values):
-    """Isolate provider settings from any .env loaded by other test modules."""
-    import os
-    keys = [key for key in os.environ if key.startswith('GAME_ASSESSMENT_') or key in ('HF_TOKEN', 'HUGGINGFACE_API_TOKEN')]
-    env = {key: value for key, value in os.environ.items() if key not in keys}
-    env.update(values)
-    return patch.dict('os.environ', env, clear=True)
-
-
-class ModelClientTests(unittest.TestCase):
-    def test_retries_invalid_output_then_succeeds_and_sends_schema(self):
-        replies = [FakeResponse(200, {'choices': [{'message': {'content': 'not json'}}]}),
-                   FakeResponse(200, {'choices': [{'message': {'content': '```json\n' + json.dumps(assessment()) + '\n```'}}]})]
-        calls = []
-        def post(url, json=None, headers=None, timeout=None):
-            calls.append((url, json, headers))
-            return replies.pop(0)
-        with clean_env(HF_TOKEN='hf_test'):
-            result = generate_assessment(context(), post=post)
-        self.assertEqual(len(calls), 2)
-        self.assertTrue(calls[0][0].startswith('https://router.huggingface.co/v1/chat/completions'))
-        self.assertEqual(calls[0][1]['response_format']['type'], 'json_schema')
-        self.assertIn('rejected', calls[1][1]['messages'][-1]['content'])
-        self.assertTrue(result['ai_generated'])
-        self.assertEqual([row['team'] for row in result['team_assessments']], ['Away U', 'Home State'])
-
-    def test_missing_token_and_auth_failures_are_actionable(self):
-        with clean_env():
-            with self.assertRaises(Exception) as missing:
-                generate_assessment(context(), post=lambda *a, **k: self.fail('should not call'))
-        self.assertEqual(missing.exception.code, 'missing_token')
-        with clean_env(HF_TOKEN='hf_bad'), self.assertRaises(ProviderAuthFailed):
-            generate_assessment(context(), post=lambda *a, **k: FakeResponse(401, {'error': 'bad'}))
 
 
 class JobTests(unittest.TestCase):
@@ -256,7 +225,8 @@ class JobTests(unittest.TestCase):
         self.assertEqual(failed['status'], 'failed')
         self.assertNotIn('secret', failed['error']['message'])
         self.assertIsNotNone(failed['evidence'])
-        from utility.game_assessment import RULES, SYSTEM_PROMPT
+        from utility.claude_provider import SYSTEM_PROMPT
+        from utility.game_assessment import RULES
         for prompt_text in (SYSTEM_PROMPT, *RULES):  # No prompt text reaches the browser.
             self.assertNotIn(prompt_text[:40], json.dumps(failed))
 
@@ -310,3 +280,44 @@ class PlayByPlayTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WordingRuleTests(unittest.TestCase):
+    """The wording rules must reject real misstatements but never the honest
+    wording our own evidence uses (a report that quotes evidence must pass)."""
+
+    def test_median_rule_allows_forecast_wording_and_catches_misuse(self):
+        from utility.game_assessment import wording_problem
+        honest = ('VCU scored 88, above its median of 78.0 and inside the 50% interval.',
+                  'Our reconstructed forecast had VCU at a median of 78.0; it scored 88, inside the 80% range.',
+                  'VCU scored 88 vs a median of 78.0, while shooting 50% from three.',
+                  'VCU shot 50% from three, and scored 88 against a median of 78.0.',
+                  'Memphis was favored by 1.5 points at the medians; Memphis won by 1.')
+        misuse = ('VCU shot 45% from three, above its median.', 'VCU turnovers were above the median.',
+                  'Rebounding came in below the median for Memphis.')
+        for text in honest:
+            self.assertIsNone(wording_problem(text, 'reconstructed'), text)
+        for text in misuse:
+            self.assertIsNotNone(wording_problem(text, 'reconstructed'), text)
+
+    def test_provenance_rule_allows_negated_wording(self):
+        from utility.game_assessment import wording_problem
+        for text in ('No verified pregame archive exists for this game.',
+                     'Draft Kings line read from the postgame feed; not verified as captured before tipoff.',
+                     'Our reconstructed forecast was not captured before tipoff.'):
+            self.assertIsNone(wording_problem(text, 'reconstructed'), text)
+        for text in ('The verified forecast had VCU at 78.', 'The forecast was captured before tipoff.'):
+            self.assertIsNotNone(wording_problem(text, 'reconstructed'), text)
+        self.assertIsNone(wording_problem('The forecast was captured before tipoff.', 'verified_archive'))
+
+    def test_no_saved_analytics_fact_trips_a_wording_rule(self):
+        # Claude quotes these facts; if quoting one could fail validation, no model could pass.
+        from utility.analytics import store_evidence
+        from utility.game_assessment import wording_problem
+        for path in sorted(Path('tests/fixtures/analytics').glob('*.store.json')):
+            store = json.loads(path.read_text())
+            flags = store.get('flags') or []
+            provenance = ('reconstructed' if 'reconstructed_forecast' in flags else
+                          'unavailable' if 'no_forecast' in flags else 'verified_archive')
+            for item in store_evidence(store, full=True):
+                self.assertIsNone(wording_problem(str(item['value']), provenance), f"{path.name} {item['id']}: {item['value']}")

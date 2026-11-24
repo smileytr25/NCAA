@@ -1,0 +1,44 @@
+name: Play-by-play backfill (this season)
+'on':
+  workflow_dispatch:
+    inputs:
+      max_games:
+        description: Most games to process this run (oldest pending first)
+        type: number
+        default: 1500
+      start_date:
+        description: Optional first date (YYYY-MM-DD) within this season
+        type: string
+      end_date:
+        description: Optional last date (YYYY-MM-DD) within this season
+        type: string
+      per_minute:
+        description: ESPN requests per minute
+        type: number
+        default: 30
+permissions:
+  contents: write
+concurrency:
+  group: pbp-backfill
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      PYTHONUNBUFFERED: '1'
+      MAX_GAMES: ${{ inputs.max_games }}
+      START_DATE: ${{ inputs.start_date }}
+      END_DATE: ${{ inputs.end_date }}
+      PER_MINUTE: ${{ inputs.per_minute }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+    - run: pip install -r requirements.txt
+    - name: Backfill and publish the local SQLite snapshot
+      run: python -u -m utility.sqlite_ci --task pbp-backfill

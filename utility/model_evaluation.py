@@ -3,7 +3,6 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import json
 import math
-from pathlib import Path
 
 from psycopg2.extras import Json
 from utility.game_broadcasts import alias_index, name_key
@@ -12,10 +11,11 @@ QUANTILES = [('q5', .05), ('q10', .1), ('q25', .25), ('median_pts', .5),
              ('q75', .75), ('q90', .9), ('q95', .95)]
 
 
-def install_archive(connection):
+def archive_ready(connection):
+    """True when the snapshot has the verified pregame archive table."""
     with connection.cursor() as cursor:
-        cursor.execute((Path(__file__).resolve().parents[1] / 'migrations/20261105_model_evaluation.sql').read_text())
-    connection.commit()
+        cursor.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='model_prediction_archive'")
+        return cursor.fetchone() is not None
 
 
 def archive_pregame(connection, game, prediction):

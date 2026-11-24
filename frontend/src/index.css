@@ -37,6 +37,9 @@
     --color-live: #ff453a;
     --color-positive: #34d399;
     --color-negative: #ff7a70;
+    /* Analytics team colors: dataviz categorical slots 1-2, dark steps (validated). Fixed per side, not themed. */
+    --viz-away: #3987e5;
+    --viz-home: #d95926;
     --color-caution: #ffcf5c;
 
     --ease-travel: cubic-bezier(0.45, 0, 0.1, 1);
@@ -535,4 +538,22 @@ html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(inp
 @media (prefers-reduced-motion: reduce) {
     .pivot-button::before, .pivot-button::after, .pivot-badge svg { animation: none; }
     .pivot-button::before { --pivot-angle: 140deg; }
+}
+
+/* Analytics booklet: print a chapter as dark text on white, one game per page. */
+.print-only { display: none; }
+@media print {
+    :root, html {
+        --team-canvas: #fff !important; --team-surface: #fff !important; --team-raised: #f4f4f5 !important;
+        --team-text-100: #111 !important; --team-text-200: #222 !important; --team-text-300: #333 !important;
+        --team-text-400: #444 !important; --team-text-500: #555 !important; --team-text-600: #666 !important;
+        --color-line: rgb(0 0 0 / 0.14) !important; --color-line-strong: rgb(0 0 0 / 0.22) !important;
+    }
+    html, body { background: #fff !important; }
+    header, nav, footer, .no-print, .no-print-toggle, .pivot-button, .companion-panel { display: none !important; }
+    .print-only { display: block; }
+    .booklet-grid { display: block !important; }
+    .booklet-page { break-before: page; box-shadow: none !important; }
+    .booklet-chapter-head { break-after: avoid; }
+    figure, table, dl { break-inside: avoid; }
 }

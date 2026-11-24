@@ -149,8 +149,8 @@ def main() -> None:
 
     connection = get_db_connection()
     try:
-        from utility.schedule_guards import install_schedule_guards
-        install_schedule_guards(connection)
+        from utility.schedule_guards import apply_schedule_corrections
+        apply_schedule_corrections(connection)
         connection.commit()
         with connection.cursor() as cursor:
             cursor.executemany("""

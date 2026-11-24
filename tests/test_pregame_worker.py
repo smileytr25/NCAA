@@ -37,13 +37,9 @@ class PregameWorkerTests(unittest.TestCase):
 
 
 class DailyPregameTests(unittest.TestCase):
-    def test_cli_initializes_archive_and_removes_batch_limit_for_one_day(self):
-        connection = MagicMock()
-        with patch.object(pregame_worker, 'get_db_connection', return_value=connection), \
-             patch('utility.model_evaluation.install_archive') as install, \
-             patch.object(pregame_worker, 'collect', return_value={'archived': 30}) as collect:
+    def test_cli_removes_batch_limit_for_one_day(self):
+        with patch.object(pregame_worker, 'collect', return_value={'archived': 30}) as collect:
             result = pregame_worker.main(['--date', '2026-11-08', '--all-games', '--strict'])
-        install.assert_called_once_with(connection)
         collect.assert_called_once_with(start_date=date(2026, 11, 8), end_date=date(2026, 11, 8),
                                         batch_size=None, strict=True)
         self.assertEqual(result['archived'], 30)

@@ -36,7 +36,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from dotenv import load_dotenv
-load_dotenv()  # HF_TOKEN and other private settings may live in the ignored .env.
+load_dotenv()  # ANTHROPIC_API_KEY and other private settings live in the ignored .env.
 from utility.db import get_db_connection
 from utility.march_lab_cache import SnapshotCache
 from utility.api_db import query_connection, close_query_connection, commit_query_connection
@@ -92,8 +92,8 @@ from modeling.data import load_history, load_net_rankings
 def _load_local_frames():
     global players_box_df, matchups_df, conferences_df, ap_poll, logo_images_df, schedule_df, games_df, net_rankings_df, kenpom_rankings_df, team_ratings_df, conference_tournament_winners, conferences, team_ratings
     conn = get_db_connection()
-    from utility.schedule_guards import install_schedule_guards
-    install_schedule_guards(conn)
+    from utility.schedule_guards import apply_schedule_corrections
+    apply_schedule_corrections(conn)
     conn.commit()
 
 
@@ -1153,21 +1153,34 @@ def _assessments_ready():
 def assessment_status():
     """Local model availability for the companion's empty/unavailable states."""
     from utility import assessment_jobs
-    from utility.game_assessment import ASSESSMENT_MODEL, provider_status
+    from utility.claude_provider import DEEP_MODEL, STANDARD_MODEL, provider_status
     worker = os.getenv('GAME_ASSESSMENT_WORKER_ENABLED', '1').lower() not in {'0', 'false', 'no'}
-    active = None
+    active = spend = None
     if globals().get('ASSESSMENTS_READY', False):
         with query_connection() as connection:
             active = assessment_jobs.active_count(connection)
+            spend = assessment_jobs.month_spend(connection)
     return jsonify({'installed': globals().get('ASSESSMENTS_READY', False), 'worker_enabled': worker,
-                    'model': ASSESSMENT_MODEL, 'provider': provider_status(),
-                    'queue': {'active': active, 'limit': assessment_jobs.MAX_ACTIVE}})
+                    'model': STANDARD_MODEL, 'deep_model': DEEP_MODEL, 'provider': provider_status(),
+                    'spend': spend, 'queue': {'active': active, 'limit': assessment_jobs.MAX_ACTIVE}})
+
+
+@app.get('/api/assessments/spend')
+def assessment_spend():
+    """This month's Claude spend and report counts by model."""
+    from utility import assessment_jobs
+    unavailable = _assessments_ready()
+    if unavailable:
+        return unavailable
+    with query_connection() as connection:
+        return jsonify(assessment_jobs.month_spend(connection))
 
 
 @app.post('/api/assessments')
 def create_assessment():
     """Create or reuse a background assessment job for one completed game."""
     from utility import assessment_jobs
+    from utility.claude_provider import BudgetExceeded
     from utility.game_assessment import ContextUnavailable
     unavailable = _assessments_ready()
     if unavailable:
@@ -1181,7 +1194,11 @@ def create_assessment():
     with query_connection() as connection:
         try:
             job, created = assessment_jobs.create_or_reuse(connection, str(gameid), question,
-                                                           regenerate=payload.get('regenerate') is True)
+                                                           regenerate=payload.get('regenerate') is True,
+                                                           deep=payload.get('deep') is True)
+        except BudgetExceeded as error:
+            connection.rollback()
+            return jsonify({'error': error.message, 'code': error.code}), 429
         except ContextUnavailable as error:
             connection.rollback()
             status = 404 if error.code == 'game_not_found' else 409
@@ -1205,6 +1222,53 @@ def latest_assessment():
     with query_connection() as connection:
         job = assessment_jobs.latest_for_game(connection, gameid)
     return jsonify({'job': assessment_jobs.public_job(job)})
+
+
+@app.get('/api/booklet')
+def booklet_index():
+    """The season's Analytics booklet: one chapter per team, each game owned by one chapter."""
+    from utility.analytics import archive
+    season = (request.args.get('season') or '').strip()
+    if not season or len(season) > 10:
+        return jsonify({'error': 'season is required, e.g. 2026-27'}), 400
+    from utility.game_assessment_context import _resolver
+    with query_connection() as connection:
+        division_one = archive.division_one_teams(connection, season) or None
+        resolve = _resolver(connection, season)
+    with closing(archive.connect()) as connection:
+        return jsonify(archive.index(connection, season, division_one, resolve))
+
+
+@app.get('/api/booklet/team')
+def booklet_team():
+    """One chapter's season summary, from every saved page the team played in."""
+    from utility.analytics import archive
+    season, team = (request.args.get('season') or '').strip(), (request.args.get('team') or '').strip()
+    if not season or not team or len(team) > 80:
+        return jsonify({'error': 'season and team are required'}), 400
+    with closing(archive.connect()) as connection:
+        summary = archive.team_summary(connection, season, team)
+    with query_connection() as connection:
+        summary['kenpom'] = archive.latest_kenpom(connection, season, team)
+    return jsonify(summary)
+
+
+@app.get('/api/booklet/page/<gameid>')
+def booklet_page(gameid):
+    """One saved Analytics page, with the game's latest finished report if there is one."""
+    from utility import assessment_jobs
+    from utility.analytics import archive
+    with closing(archive.connect()) as connection:
+        page = archive.page(connection, gameid)
+    if not page:
+        return jsonify({'error': 'No saved Analytics page for this game'}), 404
+    report = None
+    if not _assessments_ready():
+        with query_connection() as connection:
+            row = assessment_jobs._fetch(connection, """SELECT * FROM game_assessment_jobs WHERE gameid=%s
+                AND status='complete' ORDER BY completed_at DESC LIMIT 1""", (str(gameid),), one=True)
+            report = assessment_jobs.public_job(row) if row else None
+    return jsonify(dict(page, report=report))
 
 
 @app.get('/api/assessments/<job_id>')
@@ -2246,10 +2310,9 @@ from utility.espn_poller import start as start_espn_poller
 from utility.repo_sync import start as start_repo_sync
 
 try:
-    from utility.model_evaluation import install_archive
+    from utility.model_evaluation import archive_ready
     with closing(get_db_connection()) as archive_connection:
-        install_archive(archive_connection)
-    MODEL_ARCHIVE_READY = True
+        MODEL_ARCHIVE_READY = archive_ready(archive_connection)
 except Exception:
     MODEL_ARCHIVE_READY = False
     app.logger.exception('Model evaluation archive is unavailable')

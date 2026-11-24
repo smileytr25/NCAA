@@ -111,6 +111,8 @@ def main() -> None:
     parser.add_argument("csv", nargs="?", type=Path, help="Conference CSV to import")
     parser.add_argument("--season", default="2026-27", help="Season for CSV rows without a season column")
     parser.add_argument("--migrate-only", action="store_true", help="Only add the season column and label legacy rows 2025-26")
+    parser.add_argument("--replace", action="store_true",
+                        help="Make each imported season match the CSV exactly: also remove that season's teams not in it")
     args = parser.parse_args()
     if not args.migrate_only and args.csv is None:
         parser.error("provide a CSV path or use --migrate-only")
@@ -128,6 +130,13 @@ def main() -> None:
             """)
             if rows:
                 rows = apply_team_mappings(rows, cursor)
+                if args.replace:
+                    # Same transaction as the upsert: a failed import changes nothing.
+                    for season in sorted({row[0] for row in rows}):
+                        keep = sorted(row[1] for row in rows if row[0] == season)
+                        marks = ", ".join(["%s"] * len(keep))
+                        cursor.execute(f"DELETE FROM conferences WHERE season = %s AND team NOT IN ({marks})", (season, *keep))
+                        print(f"Removed {cursor.rowcount} {season} rows not in the CSV")
                 cursor.executemany("""
                     INSERT INTO conferences (season, team, conference)
                     VALUES (%s, %s, %s)

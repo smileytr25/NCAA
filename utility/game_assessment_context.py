@@ -83,10 +83,27 @@ def _mappings(connection):
 
 
 def _listing(connection, day, away, home, aliases):
+    """The game's ESPN listing. Same date first; otherwise a listing within a
+    day whose tipoff falls on this date in Eastern time (a moved game can keep
+    its old ESPN date). Moved-date retirements do not hide the listing here."""
     if not _table(connection, 'game_broadcasts'):
         return None
     rows = _rows(connection, 'SELECT * FROM display_broadcasts WHERE game_date=%s', (day,))
     matches = [row for row in rows if pair_matches(away, home, row['away_team'], row['home_team'], aliases)]
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        return None
+    from datetime import date as _date, timedelta
+    from scraper.pbp_backfill import _eastern_day
+    around = _date.fromisoformat(str(day)[:10])
+    rows = _rows(connection, """SELECT * FROM game_broadcasts b WHERE source='espn' AND game_date IN (%s, %s)
+        AND NOT EXISTS (SELECT 1 FROM schedule_exclusions x WHERE x.active AND x.source_url <> 'courtside:moved-date'
+            AND x.game_date = b.game_date AND ((x.away_team = b.away_team AND x.home_team = b.home_team)
+                OR (x.away_team = b.home_team AND x.home_team = b.away_team)))""",
+                 (str(around - timedelta(days=1)), str(around + timedelta(days=1))))
+    matches = [row for row in rows if _eastern_day(row.get('scheduled_at')) == str(day)[:10]
+               and pair_matches(away, home, row['away_team'], row['home_team'], aliases)]
     return matches[0] if len(matches) == 1 else None
 
 
@@ -113,6 +130,13 @@ def resolve_game(connection, gameid):
         listing = found[0] if len(found) == 1 else None
         if listing is None:
             raise ContextUnavailable('This game was not found in the local database', code='game_not_found')
+        # The box score may have arrived since the Film Room card was built: prefer it.
+        canonical = _rows(connection, '''SELECT gameid FROM display_games WHERE date=%s
+            AND ((home_team=%s AND away_team=%s) OR (home_team=%s AND away_team=%s))''',
+                          (listing['game_date'], listing['home_team'], listing['away_team'],
+                           listing['away_team'], listing['home_team']))
+        if len(canonical) == 1:
+            return resolve_game(connection, canonical[0]['gameid'])
         resolve = _resolver(connection, listing['season'])
         game = dict(gameid=gameid, date=_day(listing['game_date']), season=listing['season'],
                     away_team=resolve(listing['away_team']), home_team=resolve(listing['home_team']),
@@ -334,7 +358,7 @@ def player_lines(connection, game, resolve, limit=5):
 
 def load_assessment_context(connection, gameid, question=None, reconstruct=reconstruct_prediction, espn=None):
     """Assemble the complete frozen packet for one completed game."""
-    from utility.espn_game_summary import game_details
+    from utility.espn_game_summary import fetch_summary, game_details
     game = resolve_game(connection, gameid)
     aliases = alias_index(game['mappings'])
     resolve = _resolver(connection, game['season'])
@@ -351,8 +375,15 @@ def load_assessment_context(connection, gameid, question=None, reconstruct=recon
     players = player_lines(connection, game, resolve)
     player_box = dict(source='players_box (canonical box score)', teams=players) if players else None
     details = None
+    fetched = {}
+
+    def fetch_once(event_id):
+        """Fetch the ESPN summary once; the digest and the analytics store share it."""
+        if 'result' not in fetched:
+            fetched['result'] = fetch_summary(event_id)
+        return fetched['result']
     if os.getenv('GAME_ASSESSMENT_ESPN_ENABLED', '1') != '0':
-        fetch = espn or game_details
+        fetch = espn or (lambda *args, **kwargs: game_details(*args, fetch=fetch_once, **kwargs))
         try:
             details = fetch(game.get('espn_event_id'), game['away_team'], game['home_team'],
                             game['away_points'], game['home_points'], mappings=mappings, listing=listing)
@@ -364,5 +395,46 @@ def load_assessment_context(connection, gameid, question=None, reconstruct=recon
                               teams=details['players'])
     else:
         details = dict(availability='unavailable', reason='ESPN details are disabled by configuration', facts=[])
-    return build_game_context(game, prediction, contexts, box, player_box, details, question)
+    context = build_game_context(game, prediction, contexts, box, player_box, details, question)
+    payload = (fetched.get('result') or (None, None))[0]
+    context['analytics'] = analytics_store(connection, game, resolve, contexts, context, payload, mappings, listing)
+    add_store_evidence(context)
+    return context
+
+
+def add_store_evidence(context):
+    """Freeze the analytics store's metrics as evidence items. Items in the
+    standard salience cut are tier ``salient``; the rest are tier ``extra``
+    and reach Claude only in a deep dive."""
+    store = context.get('analytics')
+    if not store:
+        return context
+    from utility.analytics import store_evidence
+    standard = {item['id'] for item in store_evidence(store)}
+    present = {item['id'] for item in context['evidence']}
+    for item in store_evidence(store, full=True):
+        if item['id'] not in present:
+            context['evidence'].append(dict(item, tier='salient' if item['id'] in standard else 'extra'))
+            present.add(item['id'])
+    return context
+
+
+def analytics_store(connection, game, resolve, contexts, context, payload, mappings=(), listing=None):
+    """Build the Stage 1 analytics store for the frozen context; ``None`` on
+    failure so the assessment never depends on it."""
+    if os.getenv('PIVOT_ANALYTICS_ENABLED', '1') == '0':
+        return None
+    from utility.analytics import build_store
+    from utility.analytics.inputs import load_inputs
+    from utility.espn_game_summary import map_sides
+    try:
+        mapped = map_sides(payload, game['away_team'], game['home_team'], mappings, listing) if payload else None
+        inputs = load_inputs(connection, game, resolve, (mapped or {}).get('ids'),
+                             styles={team: (contexts.get(team) or {}).get('style') for team in contexts},
+                             prediction=context.get('pregame_prediction'))
+        return build_store(payload, inputs)
+    except Exception:
+        connection.rollback()
+        LOGGER.exception('Analytics store failed for %s', game['gameid'])
+        return None
 

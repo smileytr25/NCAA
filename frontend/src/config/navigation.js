@@ -7,7 +7,7 @@ export const PRIMARY_NAV = [
 
 export const SECONDARY_NAV = [
     ["Conferences", "/conferences"], ["Matchup lab", "/matchup"],
-    ["Watchlists", "/watchlists"], ["Model evaluation", "/model-evaluation"],
+    ["Watchlists", "/watchlists"], ["Analytics booklet", "/booklet"], ["Model evaluation", "/model-evaluation"],
 ];
 
 export const NAV_LINKS = [["Home", "/"], ...PRIMARY_NAV, ...SECONDARY_NAV, ["Settings", "/settings"]];

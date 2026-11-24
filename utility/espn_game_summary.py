@@ -112,7 +112,9 @@ def _plays(payload):
                           made=play.get('scoringPlay') is True, value=_int(play.get('scoreValue')) or 0,
                           athlete=str((((play.get('participants') or [{}])[0] or {}).get('athlete') or {}).get('id') or '')
                           if isinstance(play.get('participants'), list) else ''))
-    valid.sort(key=lambda play: play['order'])
+    # Keep the feed's own order: ESPN sequence numbers are not monotonic (free
+    # throws can carry lower numbers than the substitutions logged before them),
+    # and sorting by them moved late first-half scores past the period's end.
     return valid
 
 

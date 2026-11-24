@@ -57,11 +57,11 @@ export function CompanionProvider({ children }) {
         .then(setStatus).catch(() => setStatus({ unreachable: true })), []);
     useEffect(() => { if (open) refreshStatus(); }, [open, refreshStatus]);
 
-    const submit = useCallback(async (game, { question, regenerate = false } = {}) => {
+    const submit = useCallback(async (game, { question, regenerate = false, deep = false } = {}) => {
         setPending(true);
         setError("");
         try {
-            const data = await sendData("/assessments", { body: { gameid: String(game.gameid), question: question || undefined, regenerate } });
+            const data = await sendData("/assessments", { body: { gameid: String(game.gameid), question: question || undefined, regenerate, deep } });
             setJob(data.job);
             setJobId(data.job.job_id);
         } catch (reason) {
@@ -82,7 +82,9 @@ export function CompanionProvider({ children }) {
         submit(identity, options);
     }, [job, jobId, submit]);
 
-    const retry = useCallback(() => launch && submit(launch, { question: job?.question, regenerate: true }), [launch, job, submit]);
+    const retry = useCallback(() => launch && submit(launch, { question: job?.question, regenerate: true, deep: job?.mode === "deep" }), [launch, job, submit]);
+    // Deep dive: the same game on the deep-dive model with the full analytics store.
+    const deepDive = useCallback(() => launch && submit(launch, { deep: true }), [launch, submit]);
     const cancel = useCallback(async () => {
         if (!jobId) return;
         try { setJob((await sendData(`/assessments/${jobId}/cancel`)).job); }
@@ -90,9 +92,10 @@ export function CompanionProvider({ children }) {
     }, [jobId]);
     const clear = useCallback(() => { setJobId(null); setJob(null); setLaunch(null); setError(""); }, []);
 
-    const value = useMemo(() => ({ open, setOpen, launch, job, error, pending, status, assessGame, retry, cancel, clear,
-        ask: (question) => launch && submit(launch, { question }), refreshStatus }),
-    [open, launch, job, error, pending, status, assessGame, retry, cancel, clear, submit, refreshStatus]);
+    // Follow-up questions use the model of the report they extend.
+    const value = useMemo(() => ({ open, setOpen, launch, job, error, pending, status, assessGame, retry, cancel, clear, deepDive,
+        ask: (question) => launch && submit(launch, { question, deep: job?.mode === "deep" }), refreshStatus }),
+    [open, launch, job, error, pending, status, assessGame, retry, cancel, clear, deepDive, submit, refreshStatus]);
     return <CompanionContext.Provider value={value}>{children}</CompanionContext.Provider>;
 }
 

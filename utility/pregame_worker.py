@@ -156,10 +156,7 @@ def main(argv=None):
     parser.add_argument('--allow-missed-deadlines', action='store_true', help='Report permanent deadline misses without failing; strict mode still fails on errors and deferred games')
     args = parser.parse_args(argv)
     from dotenv import load_dotenv
-    from utility.model_evaluation import install_archive
     load_dotenv()
-    with closing(get_db_connection()) as connection:
-        install_archive(connection)
     options = dict(strict=args.strict)
     if args.allow_missed_deadlines:
         options['allow_missed_deadlines'] = True

@@ -98,7 +98,7 @@ export function assessmentRecord(job, addedAt = new Date().toISOString()) {
     const a = job.assessment;
     const noteStatements = (a.scout_notes?.game || []).flatMap((section) => section.paragraphs)
         .concat((a.scout_notes?.teams || []).flatMap((team) => (team.sections || []).flatMap((section) => section.paragraphs)));
-    const cited = new Set([a.summary, a.pregame_vs_result, ...a.team_assessments.flatMap((team) => team.observations),
+    const cited = new Set([a.summary, a.pregame_vs_result, ...(a.team_assessments || []).flatMap((team) => team.observations),
         ...(a.story || []).flatMap((section) => section.paragraphs), ...noteStatements]
         .flatMap((item) => item?.evidence_ids || []));
     return { job_id: job.job_id, model: a.model, generated_at: job.completed_at, added_at: addedAt,
@@ -107,7 +107,7 @@ export function assessmentRecord(job, addedAt = new Date().toISOString()) {
         evidence: (job.evidence || []).filter((item) => cited.has(item.id))
             .map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => key !== "data"))), edited: false,
         ai_generated: a.ai_generated !== false, generator: a.generator || "model", engine_version: a.engine_version,
-        fallback_reason: a.fallback_reason };
+        mode: job.mode || a.mode || "standard" };
 }
 
 // Adds or replaces only `ai_assessment`; notes, confidence, watched status and

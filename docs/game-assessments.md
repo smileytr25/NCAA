@@ -12,8 +12,9 @@ Pivot** on a game page or a Film Room / notebook card.
    `game_assessment_jobs` (in `.local/personal.sqlite`, so jobs survive API
    restarts and data-snapshot pulls and are never published).
 3. A single background worker in the API process claims the job, builds the
-   evidence packet from local data, **freezes it on the job**, sends it to a
-   hosted Hugging Face model, validates the JSON reply, and stores the result.
+   evidence packet from local data, **freezes it on the job**, asks Claude for
+   the report, validates the JSON reply, and stores the result with its token
+   usage and cost.
 4. Pivot polls `GET /api/assessments/<job_id>`. You review the result, inspect
    the evidence each claim cites, and choose **Add to notebook**.
 
@@ -44,7 +45,7 @@ does not report progress.
   shape-checked, and checked against the stored final. It is skipped on any
   problem. Disable it with `GAME_ASSESSMENT_ESPN_ENABLED=0`.
 
-### Validation (server-side; failures trigger corrective retries)
+### Validation (server-side; one corrective retry)
 
 Wrong or duplicate team coverage, unknown or empty citations, numbers that do not
 appear in the evidence (rounding allowed), explicit causal wording ("because",
@@ -52,118 +53,107 @@ appear in the evidence (rounding allowed), explicit causal wording ("because",
 reconstructed forecast verified or omitting that it was reconstructed all fail
 validation. The schema also restricts team names and evidence IDs to the packet.
 
-## Rule engine (no API, automatic fallback)
+## Analytics store (build plan Stage 1)
 
-`utility/rule_assessment.py` writes the full report (headline, summary, forecast
-comparison, two to four observations per team, film questions, limitations)
-locally from the same frozen evidence packet, with no network or model. It uses:
+Every job's frozen context also carries `analytics`: a versioned store
+(`analytics-v1`) of about 300–420 exact metrics, built by `utility/analytics/` from
+the ESPN play-by-play and the box-score history. The Pivot card shows all of it
+on a third tab, **Analytics**: team comparison, a margin timeline with runs, the
+player table against each player's season, lineup units, pairs and trios, and
+every metric grouped by the 20 catalog sections, with the reason for anything
+missing.
 
-- **Game shape:** margin band, overtime, upset (winner's pregame win
-  probability under 35%), comebacks (the loser's largest lead), wire-to-wire
-  games, and the late-game score.
-- **The forecast:** medians, the 80% intervals and the combined total, worded
-  for verified, reconstructed or missing forecasts.
-- **Box-score deltas against pregame averages:** ranked by size relative to each
-  stat's "notable" threshold, discounted for small samples, and grouped by
-  family (shooting, perimeter, turnovers, glass, tempo and so on).
-- **Style and rating checks:** for example a "three-point heavy" team that took
-  few threes, or a top-75 KenPom defense that allowed an unusually high eFG.
-- **Player notes:** top scorer and their share of team points, inefficient
-  volume, double-doubles, playmaking and turnovers.
-- **ESPN play-by-play:** runs, largest leads and final-five-minute scoring.
-  When there is no canonical box score, ESPN team totals (paint, fast-break and
-  turnover points, rebounds) are used instead.
-- **Your question:** matched to topics, which raises matching notes and answers
-  them in the summary. Questions about injuries, lineups or coaching are
-  answered as "not in the data".
+- **Pipeline**: `pbp.py` (typed events, shot zones, ESPN to box-score names) →
+  `possessions.py` → `lineups.py` (stints, on/off, pairs, trios, units) →
+  `team.py`, `players.py`, `creative.py`, `season.py` (metrics) → `store.py`.
+  `catalog.py` registers all 96 metric groups; Stage 2 groups (season
+  play-by-play) appear as gaps.
+- **Data-quality rules**: play-by-play points must equal the final, or no
+  play-by-play metric is built. A team whose stints ever show other than five
+  players gets `lineups_unreliable:<team>`, and its lineup metrics are dropped.
+  Play-by-play possessions must be within 4% of the box estimate
+  (FGA − ORB + TO + 0.475·FTA, from ESPN team totals because they include team
+  rebounds), or rates use the estimate. Metrics below their minimum sample are
+  marked `below_min_sample` and never become evidence.
+- **No lookahead**: season rows are filtered to dates strictly before the game
+  inside the engine, whatever the query returns.
+- **Evidence**: `store_evidence(store)` turns the store into evidence items.
+  When a job's context is frozen, every metric joins the evidence list: the
+  standard cut (every core metric, then by salience, about 12K tokens) is tier
+  `salient` and goes to Haiku; the rest is tier `extra` and goes only to deep
+  dives.
+- **Try it**: `python -m utility.analytics build "<gameid>"` prints every metric
+  for a game in the local database. `PIVOT_ANALYTICS_ENABLED=0` turns the store off.
+- **Tests**: `tests/test_analytics.py` runs the Stage 1 acceptance checks on three
+  saved games in `tests/fixtures/espn/`. After a deliberate engine change, run
+  `python -m utility.analytics stores` to refresh the stores the frontend test
+  renders.
 
-Phrasing is chosen by hashing the game key, the question and a slot name, so a
-game always gets the same report while different games read differently.
-Every sentence is screened by the validator's own rules, and the finished report
-must pass `validate_assessment`. Reports are labeled **Rule-based report** (not
-AI-generated) in Pivot, the notebook and Team notes.
+## Claude provider (build plan Stage 3)
 
-It runs automatically when the model call fails with `rate_limited`,
-`quota_exceeded`, `provider_unavailable`, `generation_timeout`, `missing_token`
-or `invalid_output` (`GAME_ASSESSMENT_FALLBACK` overrides the list). On a 429
-the client does not wait unless `GAME_ASSESSMENT_RATE_LIMIT_WAIT` (seconds) is
-at least the provider's retry-after. Set `GAME_ASSESSMENT_ENGINE=rules` to skip
-the model entirely. After a fallback, Pivot offers **Try the AI model again**.
+`utility/claude_provider.py` writes every report with the official `anthropic`
+Python SDK.
 
-## Free-tier providers
+### Setup
 
-Any HTTPS OpenAI-compatible API works. Without Hugging Face credits, set in `.env`:
+Add one line to `.env`, then restart the API:
 
 ```sh
-# Groq (free tier): https://console.groq.com/keys
-GAME_ASSESSMENT_BASE_URL=https://api.groq.com/openai/v1
-GAME_ASSESSMENT_MODEL=openai/gpt-oss-120b
-GAME_ASSESSMENT_API_KEY=gsk_...
-
-# or Google Gemini (free tier; may be used to improve Google products): https://aistudio.google.com/apikey
-GAME_ASSESSMENT_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
-GAME_ASSESSMENT_MODEL=gemini-2.5-flash
-GAME_ASSESSMENT_API_KEY=AIza...
+ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-`GAME_ASSESSMENT_API_KEY` takes precedence over `HF_TOKEN`. Groq's free tier allows about
-8,000 tokens per minute for `gpt-oss-120b`; one assessment uses about 6,000, so run one per minute.
-The client waits on Groq's rate-limit reset and sends `reasoning_effort=low` for gpt-oss models
-(`GAME_ASSESSMENT_REASONING_EFFORT` overrides it).
+Create the key in the Claude Console (<https://platform.claude.com>). Settings
+shows whether it is configured, along with this month's spend.
 
-## Setup
+### What each report costs and how it runs
 
-Hugging Face Inference Providers runs the model, so no weights or GPU memory are
-needed on this machine. Requests contain public game statistics only.
-
-1. Create a Hugging Face token (fine-grained, with **Make calls to Inference
-   Providers**) at <https://huggingface.co/settings/tokens>.
-2. Add it to the ignored `.env` in the repo root:
-
-   ```sh
-   HF_TOKEN=hf_...
-   # optional:
-   GAME_ASSESSMENT_MODEL=openai/gpt-oss-120b   # any router model that supports json_schema output
-   ```
-
-3. Start the API as usual: `venv/bin/python api.py`. The migration runs at
-   startup and the worker starts automatically. Check the configuration with
-   `venv/bin/python -m utility.assessment_jobs status` or `GET /api/assessments/status`.
-
-| Variable | Default | Purpose |
+| Setting | Default | Notes |
 | --- | --- | --- |
-| `HF_TOKEN` | (none) | Required. Used only by the API process. |
-| `GAME_ASSESSMENT_MODEL` | `openai/gpt-oss-120b` | Router model ID, optionally `model:provider`. |
-| `GAME_ASSESSMENT_BASE_URL` | `https://router.huggingface.co/v1` | Any HTTPS OpenAI-compatible endpoint, e.g. a private Inference Endpoint serving your fine-tune (`https://<endpoint>/v1`). |
-| `GAME_ASSESSMENT_TIMEOUT` | `360` | Seconds for all generation attempts of one job. |
-| `GAME_ASSESSMENT_ATTEMPTS` | `3` | Generation attempts per job (corrective retries on invalid output). |
+| `ANTHROPIC_API_KEY` | (none) | Required. Used only by the API process. |
+| `PIVOT_MODEL` | `claude-haiku-5-5` | Standard reports and their follow-up questions. |
+| `PIVOT_DEEP_MODEL` | `claude-sonnet-5-5` | **Deep dive** button: full analytics store, more lineup detail. |
+| `PIVOT_EFFORT` | `medium` | Adaptive thinking runs on both models; effort sets how much. |
+| `PIVOT_MAX_TOKENS` | `16000` | Per call, non-streaming (the job runs in the background worker). |
+| `PIVOT_MONTHLY_BUDGET_USD` | `90` | New reports stop once this UTC month's recorded spend reaches it. |
 | `GAME_ASSESSMENT_MAX_QUEUE` | `6` | Max queued + running jobs. |
-| `GAME_ASSESSMENT_STRICT_SCHEMA` | `0` | Set `1` for providers that support strict JSON schema. |
 | `GAME_ASSESSMENT_WORKER_ENABLED` | `1` | Set `0` to run the worker separately (below). |
 
+- **Request**: the frozen system prompt (persona, rules, gap handling) is marked
+  `cache_control` and is byte-identical on every request. The user message holds
+  the game header, forecast provenance, the fan's question, data-quality flags and
+  the evidence list. Replies use structured outputs (`output_config.format`) with
+  the report schema. Reports are notes only. The schema is flat and identical
+  for every game (a list of paragraphs, each tagged with a section key and
+  `away`, `home` or `game`), because the API compiles schemas into a size-limited
+  grammar and caches identical ones. Section keys are fixed, so the frontend
+  renders them in a fixed order: where it was decided, half by half, then per
+  team: Keep in mind for March, Player by player, Lineups and impact, Strengths
+  and weaknesses.
+- **Stop reasons**: `refusal` fails the job with a clear message (Haiku has no
+  server-side fallback). `max_tokens` retries once with a shorter-output
+  instruction.
+- **Validation**: the validator above checks the reply. On failure, one corrective
+  turn sends back the rejected reply and the validator's exact problem. A second
+  failure fails the job with that message.
+- **Deep dives** run on Sonnet with the server-side refusal fallback
+  (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`).
+- **Retries**: the SDK retries 429, 5xx and connection errors twice before the
+  job fails.
+- **Cost**: every call's usage (input, cache read, cache write and output tokens)
+  is priced from the table in `claude_provider.PRICES`. Haiku 5.5 costs $0.10
+  input and $0.50 output per million tokens for prompts up to 100K tokens
+  ($0.50 and $2.50 above that); Sonnet 5.5 costs $2 and $10. Each job stores
+  `usage_json` and `cost_usd`, and reports that fail validation count too,
+  because their tokens were spent. `GET /api/assessments/spend` returns this
+  month's spend and report counts by model.
+
 Separate worker process (optional): `GAME_ASSESSMENT_WORKER_ENABLED=0 venv/bin/python api.py`
-plus `venv/bin/python -m utility.assessment_jobs worker`. A machine-wide file
-lock (`.local/locks/game-assessment-worker.lock`) keeps it to one active worker.
-Job claims are conditional updates, and a partial unique index allows only one
-active job per game, question and model.
+plus `venv/bin/python -m utility.assessment_jobs worker`.
+`venv/bin/python -m utility.assessment_jobs status` shows the provider, this
+month's spend and recent jobs.
 
-## Fine-tuning your own model
-
-1. Collect validated assessments (aim for 50+; edit weak ones in your notebook first).
-2. `venv/bin/python -m utility.assessment_jobs export-training` writes
-   `.local/training/game_assessments.jsonl` (chat rows: rules + evidence →
-   validated answer). Review it, then upload it as a **private** Hub dataset.
-3. Train a LoRA on Hugging Face Jobs (billed to your HF account):
-
-   ```sh
-   hf jobs uv run --flavor a10g-large --timeout 2h --secrets HF_TOKEN \
-     modeling/finetune_game_assessment.py \
-     --dataset <you>/courtside-game-assessments --output <you>/courtside-assessor-lora
-   ```
-
-4. Deploy `<you>/courtside-assessor-lora-merged` to a private Inference Endpoint
-   (TGI/vLLM, OpenAI-compatible), then set `GAME_ASSESSMENT_BASE_URL=https://<endpoint>/v1`
-   and `GAME_ASSESSMENT_MODEL=<you>/courtside-assessor-lora-merged`.
+Reports saved before the move to Claude, including rule-engine reports and
+notebook copies, stay readable and are labeled "Earlier Courtside report".
 
 ## Notebook behavior
 
@@ -178,17 +168,19 @@ assessment under both teams, labeled AI-generated, with Edit and Remove.
 
 | Message / code | Fix |
 | --- | --- |
-| `missing_token` | Set `HF_TOKEN` in `.env`, restart the API. |
-| `auth_failed` | Token invalid or lacks Inference Providers permission. |
-| `model_unavailable` | Pick a model that supports chat completions with `json_schema` output on your enabled providers. |
-| `quota_exceeded` / `rate_limited` | Add credits or wait, then Retry. |
-| `generation_timeout` | Retry, or raise `GAME_ASSESSMENT_TIMEOUT`. |
-| `invalid_output` | The model failed validation every attempt. Retry, or use a stronger model. The message names the last problem. |
+| `missing_token` | Add `ANTHROPIC_API_KEY` to `.env`, restart the API. |
+| `sdk_missing` | `pip install -r requirements.txt` (adds `anthropic`). |
+| `auth_failed` | The key is wrong or revoked. Create a new one in the Claude Console. |
+| `model_unavailable` | `PIVOT_MODEL` / `PIVOT_DEEP_MODEL` names a model this key can't use. |
+| `quota_exceeded` | The Anthropic account is out of credits. Add credits in the Console. |
+| `rate_limited` | Wait a minute, then Retry. |
+| `budget_exceeded` | This month's spend reached `PIVOT_MONTHLY_BUDGET_USD`. Wait for the reset (1st of the month, UTC) or raise the budget. |
+| `refused` | Claude declined the request. Retry without a question, or ask a different one. |
+| `invalid_output` | The report failed validation twice. Retry. The message names the last problem. |
 | `interrupted` | The API stopped twice mid-job. Retry. |
 | `game_not_final` / `game_not_found` | Only finished games in the local database can be assessed. |
 
 Server logs hold full details; the browser only gets safe messages.
-`venv/bin/python -m utility.assessment_jobs status` lists recent jobs.
 
 ## Limitations
 

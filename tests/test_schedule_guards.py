@@ -2,7 +2,7 @@ from datetime import date
 import unittest
 from unittest.mock import MagicMock
 
-from utility.schedule_guards import corroborated_replacements, normalize_fixture
+from utility.schedule_guards import corroborated_replacements, moved_games, normalize_fixture
 from scraper.schedule_scraper import parse_day_schedule
 from scraper.game_broadcasts_scraper import parse_events, reconcile_day
 
@@ -75,3 +75,42 @@ class ScheduleGuardTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def fixture(day, away, home):
+    return dict(date=day, away_team=away, home_team=home, gameid=f'{day}-{away}-vs-{home}-m')
+
+
+class MovedGameTests(unittest.TestCase):
+    TODAY = '2026-11-23'
+
+    def test_a_game_played_a_day_later_retires_its_stale_row(self):
+        scheduled = [fixture('2026-11-16', 'Indiana', 'Arkansas')]
+        finals = [fixture('2026-11-16', 'Other', 'Team'), fixture('2026-11-17', 'Arkansas', 'Indiana')]  # Reversed sides still match.
+        retire, add = moved_games(scheduled, finals, [], today=self.TODAY)
+        self.assertEqual([(r['date'], r['moved_to'], r['evidence']) for r in retire], [('2026-11-16', '2026-11-17', 'final')])
+        self.assertEqual(add, [])  # The final already puts the card on the right date.
+
+    def test_games_played_on_their_own_date_are_untouched(self):
+        scheduled = [fixture('2026-11-16', 'Indiana', 'Arkansas')]
+        finals = [fixture('2026-11-16', 'Indiana', 'Arkansas'), fixture('2026-11-17', 'Indiana', 'Arkansas')]
+        self.assertEqual(moved_games(scheduled, finals, [], today=self.TODAY), ([], []))
+
+    def test_an_unscraped_day_waits_instead_of_guessing(self):
+        scheduled = [fixture('2026-11-14', 'High Point', 'Saint Louis')]
+        finals = [fixture('2026-11-15', 'High Point', 'Saint Louis')]  # Nothing stored on Nov 14 at all.
+        self.assertEqual(moved_games(scheduled, finals, [], today=self.TODAY), ([], []))
+
+    def test_far_or_ambiguous_dates_are_left_alone(self):
+        scheduled = [fixture('2026-11-10', 'A', 'B')]
+        stored = [fixture('2026-11-10', 'X', 'Y')]
+        self.assertEqual(moved_games(scheduled, stored + [fixture('2026-11-14', 'A', 'B')], [], today=self.TODAY), ([], []))
+        two = stored + [fixture('2026-11-09', 'A', 'B'), fixture('2026-11-11', 'A', 'B')]
+        self.assertEqual(moved_games(scheduled, two, [], today=self.TODAY), ([], []))
+
+    def test_an_upcoming_game_moves_to_espns_date(self):
+        scheduled = [fixture('2026-11-28', 'Duke', 'Kansas')]
+        listings = [fixture('2026-11-27', 'Duke', 'Kansas')]
+        retire, add = moved_games(scheduled, [], listings, today=self.TODAY)
+        self.assertEqual([(r['date'], r['moved_to'], r['evidence']) for r in retire], [('2026-11-28', '2026-11-27', 'espn')])
+        self.assertEqual(add, [dict(date='2026-11-27', away_team='Duke', home_team='Kansas')])

@@ -1,9 +1,59 @@
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
+import { getData } from "../services/apiClient";
+import { modelName } from "../lib/claudeModels";
 import { ThemeContext } from "../context/theme";
 import { TEAM_THEMES } from "../lib/teamTheme";
 import { PageHeading, PageShell, TeamMark } from "../components/ui";
 import SearchPicker from "../components/SearchPicker";
+
+function money(value, digits = 2) {
+    return value == null ? "—" : `$${Number(value).toFixed(digits)}`;
+}
+
+// Month-to-date Claude spend for Pivot reports, against the monthly budget guard.
+function PivotSpend() {
+    const [state, setState] = useState({ loading: true });
+    useEffect(() => {
+        let active = true;
+        getData("/assessments/status")
+            .then((data) => active && setState({ data }))
+            .catch((reason) => active && setState({ error: reason.message }));
+        return () => { active = false; };
+    }, []);
+    const { data, error, loading } = state;
+    const spend = data?.spend;
+    const provider = data?.provider;
+    const share = spend?.budget_usd ? Math.min(100, (100 * spend.spent_usd) / spend.budget_usd) : 0;
+    return <section aria-labelledby="pivot-spend-title" className="card p-6 sm:p-8 lg:col-span-2">
+        <h2 id="pivot-spend-title" className="text-[17px] font-semibold text-slate-100">Pivot on Claude</h2>
+        <p className="mt-1.5 max-w-2xl text-[14px] leading-6 text-slate-400">Reports are written by {modelName(data?.model || "claude-haiku-5-5")}; deep dives use {modelName(data?.deep_model || "claude-sonnet-5-5")}. New reports stop when this month’s spend reaches the budget.</p>
+        {loading && <p className="mt-4 text-[13px] text-slate-500">Loading spend…</p>}
+        {error && <p role="alert" className="mt-4 text-[13px] text-negative">Can’t reach the Courtside API ({error}).</p>}
+        {provider && !provider.configured && <p className="mt-4 rounded-lg bg-caution/10 p-3 text-[13px] text-caution">{provider.message}</p>}
+        {spend && <div className="mt-5 space-y-5">
+            <div>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-[13px] text-slate-400">{spend.month} spend</p>
+                    <p className="tabular-nums text-[15px] font-semibold text-slate-100">{money(spend.spent_usd)} <span className="text-[13px] font-normal text-slate-500">of {money(spend.budget_usd)}</span></p>
+                </div>
+                <div className="meter mt-2" role="meter" aria-valuemin={0} aria-valuemax={spend.budget_usd} aria-valuenow={spend.spent_usd} aria-label="Spend against budget"><span style={{ width: `${share}%` }} /></div>
+                <p className="mt-2 text-[12px] text-slate-500">{spend.blocked ? `Budget reached; new reports resume ${spend.resets_on}.` : `${money(spend.remaining_usd)} left · resets ${spend.resets_on}`}</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+                <div className="inset-panel p-4"><p className="text-[12px] text-slate-500">Reports this month</p><p className="mt-1 tabular-nums text-[20px] font-semibold text-slate-100">{spend.reports}</p></div>
+                <div className="inset-panel p-4"><p className="text-[12px] text-slate-500">Average cost per report</p><p className="mt-1 tabular-nums text-[20px] font-semibold text-slate-100">{money(spend.average_usd, 4)}</p></div>
+            </div>
+            {spend.by_model.length > 0 && <table className="w-full text-left text-[13px]">
+                <caption className="sr-only">Spend by model this month</caption>
+                <thead><tr className="text-[12px] text-slate-500"><th className="py-1.5 font-medium">Model</th><th className="py-1.5 text-right font-medium">Reports</th><th className="py-1.5 text-right font-medium">Failed</th><th className="py-1.5 text-right font-medium">Average</th><th className="py-1.5 text-right font-medium">Spend</th></tr></thead>
+                <tbody>{spend.by_model.map((row) => <tr key={row.model} className="border-t border-line text-slate-300">
+                    <td className="py-2">{modelName(row.model)}</td><td className="py-2 text-right tabular-nums">{row.reports}</td><td className="py-2 text-right tabular-nums">{row.failed}</td>
+                    <td className="py-2 text-right tabular-nums">{money(row.average_usd, 4)}</td><td className="py-2 text-right tabular-nums">{money(row.cost_usd, 4)}</td></tr>)}</tbody>
+            </table>}
+        </div>}
+    </section>;
+}
 
 export default function Settings() {
     const { favoriteTeam, selectTeam, saved } = useContext(ThemeContext);
@@ -36,6 +86,7 @@ export default function Settings() {
                     <p className="text-[12px] leading-5 text-slate-500">Team colors come from ESPN’s college team directory and are adjusted for contrast.</p>
                 </div>
             </section>
+            <PivotSpend />
         </div>
     </PageShell>;
 }
