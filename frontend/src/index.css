@@ -490,58 +490,49 @@ html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(*) 
 html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(a, button, summary, select, label, [role="button"], [role="menuitem"], [role="option"], [tabindex="0"]) { cursor: var(--team-cursor-pointer, pointer); }
 html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea) { cursor: text; }
 
-/* Pivot, the postgame assessment companion */
-.pivot-mascot { flex-shrink: 0; overflow: visible; }
-.pv * { transform-box: fill-box; }
-.pv-jump { transform-box: view-box; transform-origin: 50px 110px; }
-.pv-arm-l { transform-origin: 100% 0%; } .pv-arm-r { transform-origin: 0% 0%; }
-.pv-leg { transform-origin: 50% 0%; }
-.pv-eye { transform-origin: center; animation: pv-blink 4.8s infinite; }
-.pv-shadow { transform-origin: center; }
-/* idle: bouncy squash & stretch, occasional wave */
-.pv-idle .pv-jump { animation: pv-bounce 1.4s cubic-bezier(.45,0,.55,1) infinite; }
-.pv-idle .pv-shadow { animation: pv-shadow 1.4s cubic-bezier(.45,0,.55,1) infinite; }
-.pv-idle .pv-arm-r { animation: pv-wave 6s ease-in-out infinite; }
-.pv-idle .pv-arm-l { animation: pv-sway 1.4s ease-in-out infinite; }
-/* working: dribbling, eyes darting */
-.pv-working .pv-jump { animation: pv-bob .5s ease-in-out infinite alternate; }
-.pv-working .pv-arm-r { animation: pv-pump .5s ease-in-out infinite alternate; }
-.pv-working .pv-dribble { animation: pv-dribble .5s cubic-bezier(.5,0,1,.5) infinite alternate; }
-.pv-working .pv-pupil { animation: pv-dart 2.4s steps(1) infinite; }
-.pv-working .pv-leg-l { animation: pv-step .5s ease-in-out infinite alternate; }
-/* done: jump and cheer */
-.pv-done .pv-jump { animation: pv-hop .9s cubic-bezier(.3,0,.4,1) infinite; }
-.pv-done .pv-shadow { animation: pv-shadow .9s ease-in-out infinite; }
-.pv-done .pv-arm-l { animation: pv-cheer-l .45s ease-in-out infinite alternate; }
-.pv-done .pv-arm-r { animation: pv-cheer-r .45s ease-in-out infinite alternate; }
-/* concerned: droop and foot tap */
-.pv-concerned .pv-jump { animation: pv-droop 2.6s ease-in-out infinite; }
-.pv-concerned .pv-leg-r { animation: pv-tap .35s ease-in-out infinite alternate; }
-.pv-concerned .pv-arm-l, .pv-concerned .pv-arm-r { transform: rotate(0deg) scaleY(.92); }
-@keyframes pv-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
-@keyframes pv-bounce { 0%, 100% { transform: translateY(0) scale(1.06, .94); } 50% { transform: translateY(-6px) scale(.96, 1.04); } }
-@keyframes pv-shadow { 0%, 100% { transform: scale(1); opacity: .25; } 50% { transform: scale(.75); opacity: .15; } }
-@keyframes pv-sway { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(8deg); } }
-@keyframes pv-wave { 0%, 70%, 100% { transform: rotate(0); } 75%, 85% { transform: rotate(-130deg); } 80%, 90% { transform: rotate(-105deg); } }
-@keyframes pv-bob { from { transform: translateY(0); } to { transform: translateY(-2px) scale(1.02, .98); } }
-@keyframes pv-pump { from { transform: rotate(-12deg); } to { transform: rotate(6deg); } }
-@keyframes pv-dribble { from { transform: translateY(-14px); } to { transform: translateY(0) scale(1.1, .9); } }
-@keyframes pv-dart { 0% { transform: translateX(0); } 33% { transform: translateX(-3px); } 66% { transform: translateX(2px); } }
-@keyframes pv-step { from { transform: rotate(0); } to { transform: rotate(8deg); } }
-@keyframes pv-hop { 0%, 100% { transform: translateY(0) scale(1.1, .9); } 15% { transform: translateY(0) scale(.92, 1.08); } 50% { transform: translateY(-14px) rotate(-6deg); } 85% { transform: translateY(0) scale(1.08, .92); } }
-@keyframes pv-cheer-l { from { transform: rotate(120deg); } to { transform: rotate(150deg); } }
-@keyframes pv-cheer-r { from { transform: rotate(-120deg); } to { transform: rotate(-150deg); } }
-@keyframes pv-droop { 0%, 100% { transform: translateY(2px) scale(1.03, .97) rotate(-3deg); } 50% { transform: translateY(3px) scale(1.04, .96) rotate(3deg); } }
-@keyframes pv-tap { from { transform: rotate(0); } to { transform: rotate(-14deg); } }
-@media (prefers-reduced-motion: reduce) { .pv *, .pv .pv-jump { animation: none !important; } }
+/* Pivot launcher: a pill with a highlight sweeping around its border, in the theme accent. */
+@property --pivot-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.pivot-button {
+    --pivot-glow: var(--color-accent);
+    --pivot-speed: 4s;
+    position: fixed; right: 20px; bottom: 20px; z-index: 40; isolation: isolate;
+    display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 15px; border-radius: 999px;
+    background: color-mix(in srgb, var(--color-surface) 88%, transparent); backdrop-filter: blur(12px);
+    color: var(--color-slate-100); font-size: 14px; font-weight: 600; letter-spacing: -0.005em;
+    box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.6), inset 0 0 0 1px var(--color-line);
+    transition: transform 200ms var(--ease-out, ease), box-shadow 200ms var(--ease-out, ease);
+}
+.pivot-button svg { color: var(--pivot-glow); }
+.pivot-button::before, .pivot-button::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: conic-gradient(from var(--pivot-angle), transparent 0deg, transparent 220deg,
+        color-mix(in srgb, var(--pivot-glow) 45%, transparent) 280deg, var(--pivot-glow) 330deg, #fff 345deg, transparent 360deg);
+    animation: pivot-sweep var(--pivot-speed) linear infinite;
+}
+/* ::before draws the 1.5px ring (masked to the border); ::after is a soft glow behind the pill. */
+.pivot-button::before {
+    padding: 1.5px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.pivot-button::after { z-index: -1; filter: blur(14px); opacity: 0.35; }
+.pivot-button:hover { transform: translateY(-1px); box-shadow: 0 14px 34px -10px color-mix(in srgb, var(--pivot-glow) 45%, transparent), inset 0 0 0 1px var(--color-line); }
+.pivot-button:hover::after { opacity: 0.55; }
+.pivot-button:active { transform: translateY(0) scale(0.98); }
+.pivot-button:focus-visible { outline: 2px solid var(--pivot-glow); outline-offset: 3px; }
+.pivot-button[data-state="working"] { --pivot-speed: 1.6s; }
+.pivot-button[data-state="done"] { --pivot-glow: var(--color-positive); }
+.pivot-button[data-state="concerned"] { --pivot-glow: var(--color-negative); --pivot-speed: 6s; }
+@keyframes pivot-sweep { to { --pivot-angle: 360deg; } }
 
-/* Roaming Pivot: a bottom-edge lane only, so it never covers page content. */
-.pivot-lane { position: fixed; left: auto; right: 16px; bottom: 34px; z-index: 40; pointer-events: none; transform: none !important; }
-.pivot-lane-still { right: 16px; }
-.pivot-roamer { pointer-events: auto; }
-.pivot-slide { transform: translateX(calc(100% + 40px)); opacity: 0; transition: transform .45s cubic-bezier(.34,1.3,.64,1), opacity .3s ease; }
-.pivot-slide-in { transform: translateX(0); opacity: 1; }
-.pivot-tab { position: fixed; right: 0; bottom: 56px; z-index: 41; width: 22px; height: 44px; border-radius: 10px 0 0 10px; background: rgb(var(--color-raised, 30 41 59)); color: #cbd5e1; font-size: 18px; line-height: 1; box-shadow: -2px 2px 8px rgba(0,0,0,.3); border: 1px solid rgba(148,163,184,.25); border-right: 0; transition: width .2s ease, background .2s ease; }
-.pivot-tab:hover { width: 26px; }
-.pivot-tab:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .pivot-slide { transition: opacity .2s ease; } }
+.pivot-badge {
+    display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px;
+    color: var(--color-on-accent);
+    background: linear-gradient(135deg, var(--color-accent), color-mix(in srgb, var(--color-accent) 55%, #fff));
+    box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+.pivot-badge[data-state="working"] svg { animation: pivot-pulse 1.4s ease-in-out infinite; }
+@keyframes pivot-pulse { 50% { transform: scale(0.8) rotate(20deg); opacity: 0.7; } }
+@media (prefers-reduced-motion: reduce) {
+    .pivot-button::before, .pivot-button::after, .pivot-badge svg { animation: none; }
+    .pivot-button::before { --pivot-angle: 140deg; }
+}
