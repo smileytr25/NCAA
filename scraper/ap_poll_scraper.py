@@ -166,6 +166,24 @@ def get_poll_rows(poll_url: str, session: requests.Session | None = None) -> lis
     ]
 
 
+# AP spellings that differ from ours and have no name_mappings row. In the AP poll
+# a bare "Miami" is always Miami (FL); Miami (OH) is listed as "Miami (Ohio)".
+AP_TEAM_ALIASES = {"Miami": "Miami (FL)"}
+
+
+def rename_stored_teams(cursor, mappings):
+    """Rewrite stored polls that used an AP spelling, so history matches too. Idempotent."""
+    renamed = 0
+    for source, canonical in mappings.items():
+        if source == canonical:
+            continue
+        cursor.execute("""DELETE FROM ap_polls WHERE team = %s AND EXISTS (
+            SELECT 1 FROM ap_polls b WHERE b.poll_id = ap_polls.poll_id AND b.team = %s)""", (source, canonical))
+        cursor.execute("UPDATE ap_polls SET team = %s WHERE team = %s", (canonical, source))
+        renamed += max(cursor.rowcount, 0)
+    return renamed
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", dest="all_history", action="store_true", help="Backfill every available AP poll since 1949")
@@ -187,7 +205,10 @@ def main() -> None:
                 SELECT source_name, canonical_name FROM name_mappings
                 WHERE mapping_type = 'team' AND source = 'ap'
             """)
-            mappings = dict(cursor.fetchall())
+            mappings = {**AP_TEAM_ALIASES, **dict(cursor.fetchall())}
+            renamed = rename_stored_teams(cursor, mappings)
+            if renamed:
+                print(f"Renamed {renamed} stored poll rows to match team names", flush=True)
             inserted_rows = 0
             for index, poll_url in enumerate(poll_urls, start=1):
                 rows = get_poll_rows(poll_url, session)

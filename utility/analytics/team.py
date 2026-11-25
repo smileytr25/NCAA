@@ -830,8 +830,12 @@ def rebounds(G, M):
         orb, drb, opp_orb = num(box.get('team_orb')), num(box.get('team_drb')), num(opp.get('team_orb'))
         dreb_pct = ratio(drb, (drb or 0) + (opp_orb or 0)) if drb is not None and opp_orb is not None else None
         second = sum(p['second_chance_points'] for p in G.possessions if p['offense'] == team) if G.has_pbp else None
-        text = f'{team}: {orb:.0f} offensive rebounds' + (f', {second} second-chance points' if second is not None else '') + \
-            (f'; defensive rebound rate {dreb_pct:.1f}%' if dreb_pct is not None else '')
+        parts = [f'{orb:.0f} offensive rebounds' if orb is not None else None,
+                 f'{second} second-chance points' if second is not None else None]
+        if not any(parts) and dreb_pct is None:
+            continue  # The box score has no rebounding split for this team.
+        text = f'{team}: ' + ', '.join(part for part in parts if part) + \
+            (f'{"; " if any(parts) else ""}defensive rebound rate {dreb_pct:.1f}%' if dreb_pct is not None else '')
         M.add('poss.rebounds', ['rebounding', G.side(team)], f'{team} rebounding battle', text,
               dict(offensive_rebounds=orb, second_chance_points=second, defensive_rebound_pct=r1(dreb_pct)),
               team=team, salience=scaled((second or 0), 18))

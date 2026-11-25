@@ -254,3 +254,71 @@ def latest_kenpom(connection, season, team):
             return dict(date=str(row['ranking_date'])[:10], rank=row['kenpom_rank'], off_rank=row['off_rating_rank'],
                         def_rank=row['def_rating_rank'], sos_rank=row.get('sos_net_rating_rank'))
     return None
+
+
+# ------------------------------------------------------------------ backfill
+
+def build(season, max_games=None, rebuild=False, per_minute=30, log=print, target=None):
+    """Build pages for every completed game this season that lacks one at the current version."""
+    from scraper.pbp_backfill import CACHE_DIR, Fetcher, completed_games
+    from utility.analytics.__main__ import load
+    from utility.analytics.store import ANALYTICS_VERSION, build_store
+    from utility.db import get_db_connection
+
+    with closing(get_db_connection()) as db:
+        games, _ = completed_games(db, season=season)
+    fetch = Fetcher(per_minute=per_minute, cache_dir=CACHE_DIR)
+    built = skipped = failed = 0
+    with closing(connect(target)) as connection:
+        current = {row['gameid'] for row in connection.execute(
+            'SELECT gameid FROM analytics_pages WHERE season=? AND analytics_version=?', (season, ANALYTICS_VERSION))}
+        for game in games:
+            if max_games and built >= max_games:
+                break
+            if not rebuild and str(game['gameid']) in current:
+                skipped += 1
+                continue
+            try:
+                payload, inputs = load(game['gameid'], fetch=fetch, event=game.get('espn_event_id'))
+                store = build_store(payload, inputs)
+            except (SystemExit, Exception) as error:  # noqa: BLE001 - one bad game never stops the run
+                failed += 1
+                log(f"  skipped {game['date']} {game['away_team']} at {game['home_team']}: {error}")
+                continue
+            canonical = inputs['game']  # Our team names and game id, not ESPN's.
+            save(connection, dict(game, gameid=canonical['gameid'], away_team=canonical['away_team'],
+                                  home_team=canonical['home_team'], season=game['season'] or season), store)
+            built += 1
+            if built % 25 == 0:
+                log(f'  {built} pages built ({fetch.fetched} fetched, {fetch.cached} from cache)')
+    log(f'Done: {built} built, {skipped} already current, {failed} unavailable.')
+    return dict(built=built, skipped=skipped, failed=failed)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest='command', required=True)
+    make = sub.add_parser('build', help='Build Analytics pages for completed games')
+    make.add_argument('--season', required=True)
+    make.add_argument('--max-games', type=int)
+    make.add_argument('--rebuild', action='store_true', help='Rebuild pages already at the current version')
+    make.add_argument('--per-minute', type=int, default=30, help='ESPN requests per minute for uncached games')
+    status = sub.add_parser('status', help='How many pages are saved')
+    status.add_argument('--season', required=True)
+    args = parser.parse_args(argv)
+    from dotenv import load_dotenv
+    load_dotenv()
+    if args.command == 'build':
+        build(args.season, args.max_games, args.rebuild, args.per_minute)
+    else:
+        from utility.db import get_db_connection
+        from utility.game_assessment_context import _resolver
+        with closing(get_db_connection()) as db:
+            division_one, resolve = division_one_teams(db, args.season), _resolver(db, args.season)
+        with closing(connect()) as connection:
+            booklet = index(connection, args.season, division_one, resolve)
+        print(f"{args.season}: {booklet['pages']} pages, {len(booklet['chapters'])} D-I team chapters, in {path()}")
+
+
+if __name__ == '__main__':
+    main()

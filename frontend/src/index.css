@@ -549,6 +549,7 @@ html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(inp
         --team-text-400: #444 !important; --team-text-500: #555 !important; --team-text-600: #666 !important;
         --color-line: rgb(0 0 0 / 0.14) !important; --color-line-strong: rgb(0 0 0 / 0.22) !important;
     }
+    :root, html { color-scheme: light !important; }
     html, body { background: #fff !important; }
     header, nav, footer, .no-print, .no-print-toggle, .pivot-button, .companion-panel { display: none !important; }
     .print-only { display: block; }

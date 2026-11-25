@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Printer } from "lucide-react";
+import { BookOpen, ChevronRight, Download, LoaderCircle, Printer } from "lucide-react";
 import { DataState, EmptyState, PageShell, SearchField, SkeletonCards } from "../components/ui";
+import { Select } from "../components/ui/Field";
 import AnalyticsView from "../components/companion/AnalyticsView";
 import AiAssessmentCard from "../components/companion/AiAssessmentCard";
+import ChapterSummary from "../components/booklet/ChapterSummary";
+import { watchLine } from "../lib/watchLine";
 import { useApi } from "../hooks/useApi";
 import { useTimepoint } from "../hooks/useTimepoint";
-import { getData } from "../services/apiClient";
+import { apiLink, getData, sendData } from "../services/apiClient";
 import { formatDate } from "../lib/api";
 import { assessmentRecord } from "../lib/marchNotebook";
 
 const VENUE = { home: "vs", away: "at", neutral: "vs" };
-const one = (value) => (value == null ? "—" : Number(value).toFixed(1));
 
 /** One saved game: Pivot's notes (when a report exists), then the full Analytics report. */
 function GamePage({ game, team, page, open, onToggle }) {
@@ -25,6 +27,7 @@ function GamePage({ game, team, page, open, onToggle }) {
         <h2 className="print-only px-4 pt-2 text-[18px] font-semibold">{team} {title} {game.result ? `· ${game.result} ${game.score}` : ""}</h2>
         {open && <div className="px-4 pb-5">
             {!page ? <p className="py-6 text-[13px] text-slate-500">Loading this page…</p> : <>
+                {watchLine(page.watch) && <p className="mb-3 text-[13px] text-slate-400">{watchLine(page.watch)}</p>}
                 {report && <div className="mt-1"><AiAssessmentCard record={report} team={null} /></div>}
                 <AnalyticsView store={page.store} />
             </>}
@@ -34,38 +37,7 @@ function GamePage({ game, team, page, open, onToggle }) {
 
 function Summary({ season, team }) {
     const { data } = useApi("/booklet/team", { season, team });
-    if (!data?.games) return null;
-    const f = data.factors || {};
-    const kp = data.kenpom;
-    const opp = data.opponent_rank;
-    const oppText = opp ? `avg opponent #${Math.round(opp.average)} at game time (${opp.games} ${opp.games === 1 ? "game" : "games"})` : null;
-    const ranks = [
-        kp && ["KenPom", `#${kp.rank}`, `as of ${formatDate(kp.date)}`],
-        kp && ["Offense", `#${kp.off_rank}`, "adjusted"],
-        kp && ["Defense", `#${kp.def_rank}`, "adjusted"],
-        kp?.sos_rank ? ["Strength of schedule", `#${kp.sos_rank}`, oppText || "KenPom"]
-            : opp && ["Avg opponent KenPom", `#${Math.round(opp.average)}`, `at game time · ${opp.games} ${opp.games === 1 ? "game" : "games"}`],
-    ].filter(Boolean);
-    return <div className="grid gap-4 lg:grid-cols-2">
-        {ranks.length > 0 && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:col-span-2">
-            {ranks.map(([label, value, sub]) => <div key={label} className="rounded-lg bg-canvas/60 px-3 py-2.5 ring-1 ring-line">
-                <dt className="text-[11.5px] text-slate-500">{label}</dt>
-                <dd className="mt-0.5 text-[20px] font-semibold tabular-nums text-slate-100">{value}</dd>
-                <dd className="text-[11.5px] leading-4 text-slate-400">{sub}</dd>
-            </div>)}
-        </dl>}
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5 lg:col-span-2">
-            {[["Points per possession", data.ppp?.toFixed(2)], ["eFG%", one(f.efg)], ["TO%", one(f.tov)], ["OREB%", one(f.orb)], ["FT rate", one(f.ftr)]].map(([label, value]) =>
-                <div key={label} className="rounded-lg bg-canvas/60 px-3 py-2.5 ring-1 ring-line"><dt className="text-[11.5px] text-slate-500">{label}</dt><dd className="mt-0.5 text-[16px] font-semibold tabular-nums text-slate-100">{value ?? "—"}</dd></div>)}
-        </dl>
-        <div><p className="mb-1.5 text-[12.5px] font-medium text-slate-300">Leaders by average Game Score</p>
-            <table className="data-table data-table-compact w-full text-[12px] [&_td]:h-8 [&_td]:px-2 [&_th]:px-2"><thead><tr><th>Player</th><th className="num">GP</th><th className="num">MIN</th><th className="num">PTS</th><th className="num">GmSc</th></tr></thead>
-                <tbody>{data.leaders.map((p) => <tr key={p.player}><td className="text-slate-200">{p.player}</td><td className="num">{p.games}</td><td className="num">{one(p.minutes)}</td><td className="num">{one(p.points)}</td><td className="num">{one(p.game_score)}</td></tr>)}</tbody></table></div>
-        <div><p className="mb-1.5 text-[12.5px] font-medium text-slate-300">On-court impact, 40+ minutes</p>
-            {data.impact.length ? <table className="data-table data-table-compact w-full text-[12px] [&_td]:h-8 [&_td]:px-2 [&_th]:px-2"><thead><tr><th>Player</th><th className="num">MIN</th><th className="num">+/-</th><th className="num">Per 40</th></tr></thead>
-                <tbody>{data.impact.map((p) => <tr key={p.player}><td className="text-slate-200">{p.player}</td><td className="num">{one(p.minutes)}</td><td className="num">{p.plus_minus > 0 ? "+" : ""}{p.plus_minus}</td><td className="num">{p.per_40 > 0 ? "+" : ""}{one(p.per_40)}</td></tr>)}</tbody></table>
-                : <p className="text-[12.5px] text-slate-500">Needs at least 40 minutes of lineup data.</p>}</div>
-    </div>;
+    return <ChapterSummary data={data} />;
 }
 
 function Chapter({ season, chapter, onJump }) {
@@ -102,6 +74,54 @@ function Chapter({ season, chapter, onJump }) {
     </section>;
 }
 
+const RUNNING = new Set(["starting", "rendering", "assembling"]);
+
+/**
+ * Builds a PDF book on the API host: the full season, or a letter book with
+ * every team whose name starts with that letter. Each has a cover, clickable
+ * contents and two pages per game, with every game in both teams' chapters.
+ */
+function ExportBook({ season, chapters }) {
+    const [letter, setLetter] = useState("");
+    const [status, setStatus] = useState(null);
+    const [error, setError] = useState("");
+    const running = RUNNING.has(status?.state);
+    const letters = useMemo(() => {
+        const counts = {};
+        chapters.forEach((chapter) => { const first = chapter.team.trim()[0]?.toUpperCase(); if (/[A-Z]/.test(first || "")) counts[first] = (counts[first] || 0) + 1; });
+        return Object.entries(counts).sort(([x], [y]) => x.localeCompare(y));
+    }, [chapters]);
+    useEffect(() => {
+        let cancelled = false, timer;
+        const poll = () => getData("/booklet/export", { season, letter }).then((next) => {
+            if (cancelled) return;
+            setStatus(next);
+            if (RUNNING.has(next.state)) timer = setTimeout(poll, 3000);
+        }).catch(() => {});
+        poll();
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [season, letter, running]);
+    const start = async () => {
+        setError("");
+        try { setStatus(await sendData("/booklet/export", { body: { season, letter: letter || null } })); } catch (failure) { setError(failure.message); }
+    };
+    const label = letter ? `the ${letter} book` : "the full book";
+    const progress = status?.total ? `chapter ${Math.min(status.done + 1, status.total)} of ${status.total}${status.team ? ` · ${status.team}` : ""}` : "starting";
+    return <div className="flex flex-wrap items-center gap-3">
+        <Select size="sm" aria-label="Which book to export" value={letter} onChange={(event) => setLetter(event.target.value)} disabled={running}>
+            <option value="">Full book · {chapters.length} teams</option>
+            {letters.map(([first, count]) => <option key={first} value={first}>Teams {first} · {count} {count === 1 ? "team" : "teams"}</option>)}
+        </Select>
+        {running
+            ? <span className="inline-flex items-center gap-2 text-[13px] text-slate-300"><LoaderCircle aria-hidden="true" size={15} className="animate-spin text-accent" />
+                {status.state === "assembling" ? `Assembling ${label}…` : `Building ${label}: ${progress}`}</span>
+            : <button type="button" onClick={start} className="btn btn-secondary btn-sm"><BookOpen aria-hidden="true" size={15} />{status?.file_ready ? "Rebuild" : "Export PDF"}</button>}
+        {status?.file_ready && !running && <a href={apiLink("/booklet/export/file", { season, ...(letter ? { letter } : {}) })} className="btn btn-primary btn-sm">
+            <Download aria-hidden="true" size={15} />Download {label}{status.pages ? ` · ${status.pages} pages` : ""}</a>}
+        {(error || status?.state === "failed") && <span role="alert" className="text-[13px] text-negative">{error || status.error}</span>}
+    </div>;
+}
+
 export default function Booklet() {
     const { season } = useTimepoint();
     const { data, loading, error } = useApi(season ? "/booklet" : null, { season });
@@ -113,7 +133,8 @@ export default function Booklet() {
     useEffect(() => { window.scrollTo({ top: 0 }); }, [team]);
     return <PageShell>
         <div className="no-print mb-6"><h1 className="text-3xl font-semibold tracking-[-0.03em] text-slate-100">Analytics booklet</h1>
-            <p className="mt-2 max-w-2xl text-[15px] leading-6 text-slate-400">Every saved game Analytics page for {season}, one chapter per team in date order. Each game lives in its home team’s chapter; the other team’s chapter links to it.</p></div>
+            <p className="mt-2 max-w-2xl text-[15px] leading-6 text-slate-400">Every saved game Analytics page for {season}, one chapter per team in date order. Each game lives in its home team’s chapter; the other team’s chapter links to it. The exported book repeats every game in both teams’ chapters.</p>
+            <div className="mt-4"><ExportBook season={season} chapters={chapters} /></div></div>
         <DataState loading={loading} error={error} skeleton={<SkeletonCards count={4} />}
             empty={!chapters.length ? `No Analytics pages are saved for ${season} yet. Pages are saved with every Pivot report, or build them for every game with: python -m utility.analytics.archive build --season ${season}` : null}>
             <div className="booklet-grid grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">

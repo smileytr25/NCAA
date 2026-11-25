@@ -22,6 +22,7 @@ export function invalidateLiveData() {
 
 function cacheTtl(path) {
     if (path === "/espn/status" || path.startsWith("/assessments")) return 0;
+    if (path.startsWith("/booklet/export")) return 0;  // Export progress is always live.
     if (path.startsWith("/booklet")) return 60 * 1000;  // Pages arrive while a backfill runs.
     if (path === "/model/evaluation") return 2 * 60 * 1000;
     if (path === "/games/day" || path === "/overview" || path === "/march-lab") return 2 * 60 * 1000;
@@ -118,4 +119,9 @@ export async function sendData(path, options = {}) {
     memoryCache.clear();
     if (path.startsWith("/watchlists")) window.dispatchEvent(new Event("watchlists-changed"));
     return data;
+}
+
+/** A plain link to an API resource (for downloads the browser should handle itself). */
+export function apiLink(path, params = {}) {
+    return buildUrl(path, params).toString();
 }

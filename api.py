@@ -1253,6 +1253,98 @@ def booklet_team():
     return jsonify(summary)
 
 
+BOOK_DIR = Path(__file__).resolve().parent / '.local' / 'booklets'
+
+
+def _book_paths(season, letter=None):
+    """(pdf, status file) for the full book or a letter book (teams starting with ``letter``)."""
+    if not re.fullmatch(r'\d{4}-\d{2}', season or '') or (letter and not re.fullmatch(r'[A-Z]', letter)):
+        return None
+    suffix = f'-{letter}' if letter else ''
+    return BOOK_DIR / f'analytics-booklet-{season}{suffix}.pdf', BOOK_DIR / f'export-{season}{suffix}.json'
+
+
+def _book_letter(value):
+    value = (value or '').strip().upper()
+    return value or None
+
+
+def _book_status(season, letter=None):
+    paths = _book_paths(season, letter)
+    if not paths:
+        return None
+    pdf, status_file = paths
+    try:
+        status = json.loads(status_file.read_text())
+    except (OSError, ValueError):
+        status = {'state': 'idle'}
+    if status.get('state') in ('starting', 'rendering', 'assembling'):
+        try:
+            os.kill(int(status.get('pid') or 0), 0)
+        except (OSError, ValueError):
+            if status.get('state') != 'starting' or not status.get('pid'):
+                status = dict(status, state='failed', error='The export stopped before it finished. Start it again.')
+    status['file_ready'] = pdf.exists() and status.get('state') == 'done'
+    status['letter'] = letter
+    return status
+
+
+def _book_busy():
+    """Another export already running (any scope): one at a time keeps the machine responsive."""
+    for status_file in BOOK_DIR.glob('export-*.json'):
+        match = re.fullmatch(r'export-(\d{4}-\d{2})(?:-([A-Z]))?', status_file.stem)
+        if not match:
+            continue
+        status = _book_status(match.group(1), match.group(2))
+        if status and status.get('state') in ('starting', 'rendering', 'assembling'):
+            return status
+    return None
+
+
+@app.post('/api/booklet/export')
+def booklet_export_start():
+    """Export the full book, or a letter book, as one PDF in the background."""
+    import subprocess
+    payload = request.get_json(silent=True) or {}
+    season, letter = (payload.get('season') or '').strip(), _book_letter(payload.get('letter'))
+    paths = _book_paths(season, letter)
+    if not paths:
+        return jsonify({'error': 'season must look like 2026-27 and letter must be A-Z'}), 400
+    busy = _book_busy()
+    if busy:
+        return jsonify(dict(busy, error='Another book is being built. Try again when it finishes.')), 409
+    pdf, status_file = paths
+    BOOK_DIR.mkdir(parents=True, exist_ok=True)
+    frontend = Path(__file__).resolve().parent / 'frontend'
+    api_base = f"http://127.0.0.1:{request.environ.get('SERVER_PORT') or os.getenv('PORT', '4000')}/api"
+    command = ['node', 'scripts/export-book.mjs', '--season', season, '--api', api_base, '--out', str(pdf), '--progress', str(status_file)]
+    if letter:
+        command += ['--letter', letter]
+    log = open(status_file.with_suffix('.log'), 'w')
+    process = subprocess.Popen(command, cwd=frontend, stdout=log, stderr=log, start_new_session=True)
+    status_file.write_text(json.dumps({'state': 'starting', 'season': season, 'pid': process.pid}))
+    return jsonify({'state': 'starting', 'season': season, 'letter': letter}), 202
+
+
+@app.get('/api/booklet/export')
+def booklet_export_status():
+    status = _book_status((request.args.get('season') or '').strip(), _book_letter(request.args.get('letter')))
+    if status is None:
+        return jsonify({'error': 'season must look like 2026-27 and letter must be A-Z'}), 400
+    return jsonify(status)
+
+
+@app.get('/api/booklet/export/file')
+def booklet_export_file():
+    from flask import send_file
+    season, letter = (request.args.get('season') or '').strip(), _book_letter(request.args.get('letter'))
+    paths = _book_paths(season, letter)
+    if not paths or not paths[0].exists():
+        return jsonify({'error': 'No exported book for this choice yet'}), 404
+    name = f"Courtside Analytics booklet {season}{f' - Teams {letter}' if letter else ''}.pdf"
+    return send_file(paths[0], mimetype='application/pdf', as_attachment=True, download_name=name)
+
+
 @app.get('/api/booklet/page/<gameid>')
 def booklet_page(gameid):
     """One saved Analytics page, with the game's latest finished report if there is one."""
@@ -1262,6 +1354,21 @@ def booklet_page(gameid):
         page = archive.page(connection, gameid)
     if not page:
         return jsonify({'error': 'No saved Analytics page for this game'}), 404
+    page['watch'] = None
+    try:
+        from utility.game_assessment_context import _listing, _mappings
+        from utility.game_broadcasts import alias_index
+        with query_connection() as connection:
+            listing = _listing(connection, page['game_date'], page['away_team'], page['home_team'], alias_index(_mappings(connection)))
+        if listing:
+            broadcasts = listing.get('broadcasts')
+            if isinstance(broadcasts, str):
+                broadcasts = json.loads(broadcasts or '[]')
+            page['watch'] = dict(broadcasts=broadcasts or [], venue_name=listing.get('venue_name'),
+                                 scheduled_at=listing.get('scheduled_at'), neutral_site=listing.get('neutral_site'),
+                                 source_url=listing.get('source_url'))
+    except Exception:  # noqa: BLE001 - watch info is optional on a booklet page
+        app.logger.exception('Could not load watch info for %s', gameid)
     report = None
     if not _assessments_ready():
         with query_connection() as connection:

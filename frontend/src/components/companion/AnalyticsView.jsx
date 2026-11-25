@@ -197,7 +197,7 @@ function TempoPlot({ metric, away, home }) {
 }
 
 /** Game Score against the player's season average: who shined, who slipped. */
-function GameScoreChart({ store }) {
+export function GameScoreChart({ store }) {
     const { away, home } = store.teams;
     const rows = [away, home].flatMap((team) => (store.tables?.players?.[team] || [])
         .filter((row) => (row.minutes || 0) >= 8 && row.game_score != null)
@@ -238,7 +238,7 @@ function GameScoreChart({ store }) {
 }
 
 /** On-court plus-minus per player, bars about zero. */
-function OnOffBars({ store, team, color }) {
+export function OnOffBars({ store, team, color }) {
     const rows = (store.tables?.lineups?.[team]?.onoff || []).filter((row) => row.on?.minutes >= 3)
         .sort((a, b) => b.on.plus_minus - a.on.plus_minus);
     if (!rows.length) return null;
@@ -267,7 +267,7 @@ function OnOffBars({ store, team, color }) {
  * Impact against scoring: plus-minus per 40 on the floor (y) against points
  * per 40 (x). High and to the left = impact the box score misses.
  */
-function ImpactScatter({ metrics, away, home, tags }) {
+export function ImpactScatter({ metrics, away, home, tags }) {
     const points = metrics.map((metric) => ({ ...metric.value, player: metric.player, team: metric.team }))
         .filter((p) => p.pm_per_40 != null && p.points_per_40 != null);
     if (points.length < 3) return null;

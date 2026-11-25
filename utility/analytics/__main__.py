@@ -13,7 +13,7 @@ from pathlib import Path
 from utility.analytics.store import build_store
 
 
-def load(gameid, fixture_dir=None, fetch=None):
+def load(gameid, fixture_dir=None, fetch=None, event=None):
     """``fetch(event) -> (payload, reason)`` overrides the ESPN fetch (the booklet uses a cached, rate-limited one)."""
     from utility.db import get_db_connection
     from utility.espn_game_summary import fetch_summary, map_sides
@@ -29,7 +29,7 @@ def load(gameid, fixture_dir=None, fetch=None):
         if listing:
             game.update(neutral_site=listing.get('neutral_site'), venue_name=listing.get('venue_name'),
                         espn_event_id=listing.get('source_event_id') if listing.get('source') == 'espn' else None)
-        event = game.get('espn_event_id')
+        event = game.get('espn_event_id') or event  # The caller's event id is a fallback when no listing matched.
         cached = Path(fixture_dir) / f'{event}.json' if fixture_dir and event else None
         if cached and cached.exists():
             payload = json.loads(cached.read_text())

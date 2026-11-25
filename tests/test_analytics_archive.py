@@ -85,6 +85,19 @@ class ArchiveTests(unittest.TestCase):
 
 
 
+class CommandLineTests(unittest.TestCase):
+    """`python -m utility.analytics.archive build/status` must exist and run (it once silently did nothing)."""
+
+    def test_build_and_status_commands_exist(self):
+        import subprocess
+        import sys
+        self.assertTrue(callable(archive.build) and callable(archive.main))
+        result = subprocess.run([sys.executable, '-m', 'utility.analytics.archive', '--help'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('build', result.stdout)
+        self.assertIn('status', result.stdout)
+
+
 class AutoAssessTests(unittest.TestCase):
     """Automatic reports only fill free queue slots and stop at the budget."""
 
