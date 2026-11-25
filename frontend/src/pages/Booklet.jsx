@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, ChevronRight, Download, LoaderCircle, Printer } from "lucide-react";
+import { BookOpen, ChevronRight, Download, FolderOpen, LoaderCircle, Printer } from "lucide-react";
 import { DataState, EmptyState, PageShell, SearchField, SkeletonCards } from "../components/ui";
 import { Select } from "../components/ui/Field";
 import AnalyticsView from "../components/companion/AnalyticsView";
 import AiAssessmentCard from "../components/companion/AiAssessmentCard";
-import ChapterSummary from "../components/booklet/ChapterSummary";
+import TeamProfile from "../components/booklet/TeamProfile";
+import { GameStoryPanel } from "../components/booklet/GameSheet";
 import { watchLine } from "../lib/watchLine";
 import { useApi } from "../hooks/useApi";
 import { useTimepoint } from "../hooks/useTimepoint";
@@ -28,6 +29,7 @@ function GamePage({ game, team, page, open, onToggle }) {
         {open && <div className="px-4 pb-5">
             {!page ? <p className="py-6 text-[13px] text-slate-500">Loading this page…</p> : <>
                 {watchLine(page.watch) && <p className="mb-3 text-[13px] text-slate-400">{watchLine(page.watch)}</p>}
+                <div className="mb-3"><GameStoryPanel store={page.store} us={team} /></div>
                 {report && <div className="mt-1"><AiAssessmentCard record={report} team={null} /></div>}
                 <AnalyticsView store={page.store} />
             </>}
@@ -35,9 +37,12 @@ function GamePage({ game, team, page, open, onToggle }) {
     </article>;
 }
 
-function Summary({ season, team }) {
-    const { data } = useApi("/booklet/team", { season, team });
-    return <ChapterSummary data={data} />;
+function Summary({ season, chapter }) {
+    const { data } = useApi("/booklet/team", { season, team: chapter.team });
+    if (!data) return <SkeletonCards count={1} />;
+    return <div className="overflow-x-auto rounded-xl bg-surface p-5 ring-1 ring-line">
+        <div className="min-w-[720px]"><TeamProfile chapter={chapter} data={data} season={season} className="booklet-page" /></div>
+    </div>;
 }
 
 function Chapter({ season, chapter, onJump }) {
@@ -63,7 +68,7 @@ function Chapter({ season, chapter, onJump }) {
                 <p className="mt-1 text-[13.5px] text-slate-400">{chapter.wins}-{chapter.losses} in saved games · {owned.length} {owned.length === 1 ? "page" : "pages"} in this chapter · {season}</p></div>
             <button type="button" onClick={printChapter} disabled={printing || !owned.length} className="no-print btn btn-secondary btn-sm"><Printer aria-hidden="true" size={15} />{printing ? "Preparing pages…" : "Print chapter / Save PDF"}</button>
         </div>
-        <Summary season={season} team={chapter.team} />
+        <Summary season={season} chapter={chapter} />
         <div className="space-y-2">
             {chapter.games.map((game) => game.here
                 ? <GamePage key={game.gameid} game={game} team={chapter.team} page={pages[game.gameid]} open={open.has(game.gameid)} onToggle={() => toggle(game.gameid)} />
@@ -77,9 +82,10 @@ function Chapter({ season, chapter, onJump }) {
 const RUNNING = new Set(["starting", "rendering", "assembling"]);
 
 /**
- * Builds a PDF book on the API host: the full season, or a letter book with
- * every team whose name starts with that letter. Each has a cover, clickable
- * contents and two pages per game, with every game in both teams' chapters.
+ * Builds PDF books on the API host: a letter book with every team whose name
+ * starts with that letter, or the full season as a folder in Downloads holding
+ * every letter book. Each book has a cover, clickable contents and two pages
+ * per game, with every game in both teams' chapters.
  */
 function ExportBook({ season, chapters }) {
     const [letter, setLetter] = useState("");
@@ -105,8 +111,15 @@ function ExportBook({ season, chapters }) {
         setError("");
         try { setStatus(await sendData("/booklet/export", { body: { season, letter: letter || null } })); } catch (failure) { setError(failure.message); }
     };
+    const reveal = async () => {
+        setError("");
+        try { await sendData("/booklet/export/reveal", { body: { season } }); } catch (failure) { setError(failure.message); }
+    };
     const label = letter ? `the ${letter} book` : "the full book";
-    const progress = status?.total ? `chapter ${Math.min(status.done + 1, status.total)} of ${status.total}${status.team ? ` · ${status.team}` : ""}` : "starting";
+    const current = !letter && status?.letter_book ? ` · ${status.letter_book} book (${status.book} of ${status.books})` : "";
+    const progress = status?.total ? `chapter ${Math.min(status.done + 1, status.total)} of ${status.total}${current}${status.team ? ` · ${status.team}` : ""}` : "starting";
+    const ready = letter ? status?.file_ready : status?.folder_ready;
+    const folderName = status?.folder?.split("/").slice(-2).join("/");
     return <div className="flex flex-wrap items-center gap-3">
         <Select size="sm" aria-label="Which book to export" value={letter} onChange={(event) => setLetter(event.target.value)} disabled={running}>
             <option value="">Full book · {chapters.length} teams</option>
@@ -114,10 +127,12 @@ function ExportBook({ season, chapters }) {
         </Select>
         {running
             ? <span className="inline-flex items-center gap-2 text-[13px] text-slate-300"><LoaderCircle aria-hidden="true" size={15} className="animate-spin text-accent" />
-                {status.state === "assembling" ? `Assembling ${label}…` : `Building ${label}: ${progress}`}</span>
-            : <button type="button" onClick={start} className="btn btn-secondary btn-sm"><BookOpen aria-hidden="true" size={15} />{status?.file_ready ? "Rebuild" : "Export PDF"}</button>}
+                {status.state === "assembling" ? `Assembling ${letter ? label : `the ${status.letter_book || ""} book${current}`}…` : `Building ${label}: ${progress}`}</span>
+            : <button type="button" onClick={start} className="btn btn-secondary btn-sm"><BookOpen aria-hidden="true" size={15} />{ready ? "Rebuild" : letter ? "Export PDF" : "Export to Downloads"}</button>}
         {status?.file_ready && !running && <a href={apiLink("/booklet/export/file", { season, ...(letter ? { letter } : {}) })} className="btn btn-primary btn-sm">
             <Download aria-hidden="true" size={15} />Download {label}{status.pages ? ` · ${status.pages} pages` : ""}</a>}
+        {!letter && ready && !running && <button type="button" onClick={reveal} className="btn btn-primary btn-sm" title={status.folder}>
+            <FolderOpen aria-hidden="true" size={15} />Open {folderName}{status.books ? ` · ${status.books} books` : ""}</button>}
         {(error || status?.state === "failed") && <span role="alert" className="text-[13px] text-negative">{error || status.error}</span>}
     </div>;
 }

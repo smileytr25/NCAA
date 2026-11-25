@@ -251,9 +251,29 @@ def latest_kenpom(connection, season, team):
         found = [row for row in rows if test(row)]
         if len(found) == 1:  # Never guess between two schools.
             row = found[0]
+            number = lambda key: None if row.get(key) is None else float(row[key])  # noqa: E731
             return dict(date=str(row['ranking_date'])[:10], rank=row['kenpom_rank'], off_rank=row['off_rating_rank'],
-                        def_rank=row['def_rating_rank'], sos_rank=row.get('sos_net_rating_rank'))
+                        def_rank=row['def_rating_rank'], sos_rank=row.get('sos_net_rating_rank'),
+                        net=number('net_rating'), off=number('off_rating'), defense=number('def_rating'),
+                        tempo=number('tempo'), tempo_rank=row.get('tempo_rank'), luck=number('luck'),
+                        conference=row.get('conference'), record=row.get('record'))
     return None
+
+
+def kenpom_ranks(connection, season):
+    """``{team_key(our name): current KenPom rank}`` from the latest snapshot, for résumé tiers."""
+    from utility.game_assessment_context import _resolver
+    resolve = _resolver(connection, season)
+    with connection.cursor() as cursor:
+        cursor.execute('''SELECT team, kenpom_rank FROM kenpom_rankings WHERE season=%s AND ranking_date=(
+            SELECT MAX(ranking_date) FROM kenpom_rankings WHERE season=%s)''', (season, season))
+        rows = cursor.fetchall()
+    reverse = {kenpom: ours for ours, kenpom in KENPOM_NAMES.items()}
+    ranks = {}
+    for team, rank in rows:
+        for name in {team, resolve(team), reverse.get(team, team)}:
+            ranks.setdefault(team_key(name), rank)
+    return ranks
 
 
 # ------------------------------------------------------------------ backfill

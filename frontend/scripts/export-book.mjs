@@ -3,14 +3,16 @@
  * Export the season's Analytics booklet as one PDF book.
  *
  *   node scripts/export-book.mjs --season 2026-27 [--api http://127.0.0.1:4000/api]
- *        [--letter S] [--teams "Duke,Florida"] [--out ../.local/booklets/analytics-booklet-2026-27.pdf] [--progress file.json]
+ *        [--letter S | --split-dir DIR] [--teams "Duke,Florida"] [--out ../.local/booklets/analytics-booklet-2026-27.pdf] [--progress file.json]
  *
  * --letter builds a letter book: only the teams whose names start with that letter.
+ * --split-dir builds every letter book, one PDF each, into that folder
+ *   (e.g. ~/Downloads/Courtside Analytics booklet 2026-27).
  *
  * Book layout: cover, table of contents with page numbers, then one chapter
- * per D-I team (alphabetical). Each chapter opens with the team's KenPom
- * ranks and season summary, followed by a one-page game sheet for every game
- * the team played, in date order, followed by a players-and-lineups page. Unlike the on-screen booklet, a game
+ * per D-I team (alphabetical). Each chapter opens with the team's one-page
+ * season profile (its March read), followed by two pages for every game the
+ * team played, in date order: the story sheet, then players and lineups. Unlike the on-screen booklet, a game
  * appears in both teams' chapters. Every page after the cover is numbered.
  *
  * Needs the API running (it serves the saved pages) and a local Chromium
@@ -40,11 +42,15 @@ function args() {
     out.letter = typeof out.letter === "string" && /^[A-Za-z]$/.test(out.letter) ? out.letter.toUpperCase() : null;
     const suffix = out.letter ? `-${out.letter}` : "";
     out.out = path.resolve(out.out || path.join(ROOT, "..", ".local", "booklets", `analytics-booklet-${out.season}${suffix}.pdf`));
+    out.splitDir = typeof out["split-dir"] === "string" ? path.resolve(out["split-dir"].replace(/^~(?=$|\/)/, homedir())) : null;
     out.teams = typeof out.teams === "string" ? new Set(out.teams.split(",").map((team) => team.trim()).filter(Boolean)) : null;
     return out;
 }
 
 const options = args();
+
+/** File name of a letter book (or the full book) inside the split folder, matching the API's download name. */
+const bookName = (letter) => `Courtside Analytics booklet ${options.season}${letter ? ` - Teams ${letter}` : ""}.pdf`;
 
 function progress(state) {
     if (!options.progress) return;
@@ -141,10 +147,16 @@ async function main() {
             + `<body class="bg-canvas">${renderToStaticMarkup(element)}</body></html>`;
 
         const index = await getJson("/booklet", { season: options.season });
-        const chapters = index.chapters.filter((chapter) => (!options.teams || options.teams.has(chapter.team))
-            && (!options.letter || chapter.team.trim().toUpperCase().startsWith(options.letter)));
-        if (!chapters.length) throw new Error(`No chapters to export for ${options.season}`);
-        const gamePages = chapters.reduce((sum, chapter) => sum + chapter.games.length, 0);
+        const firstLetter = (chapter) => chapter.team.trim().toUpperCase()[0];
+        const selected = index.chapters.filter((chapter) => (!options.teams || options.teams.has(chapter.team))
+            && (!options.letter || firstLetter(chapter) === options.letter));
+        if (!selected.length) throw new Error(`No chapters to export for ${options.season}`);
+        // The books to build: every letter book into the split folder, or the one book asked for.
+        const books = options.splitDir
+            ? [...new Set(selected.map(firstLetter).filter((first) => /[A-Z]/.test(first)))].sort().map((letter) => ({
+                letter, chapters: selected.filter((chapter) => firstLetter(chapter) === letter), out: path.join(options.splitDir, bookName(letter)) }))
+            : [{ letter: options.letter, chapters: selected, out: options.out }];
+        const grandTotal = books.reduce((sum, item) => sum + item.chapters.length, 0);
         browser = await launch();
         const tab = await browser.newPage();
         // Lay out at the printed content width (Letter minus 0.5in margins), so measured positions match the PDF.
@@ -175,11 +187,17 @@ async function main() {
             return measure ? { count, measured } : count;
         };
 
+        let finished = 0;
+        const buildBook = async ({ letter, chapters, out }, bookAt) => {
+        const gamePages = chapters.reduce((sum, chapter) => sum + chapter.games.length, 0);
+        const where = { letter_book: letter, book: bookAt + 1, books: books.length };
+        rmSync(work, { recursive: true, force: true });
+        mkdirSync(work, { recursive: true });
         // 1. Chapters, one temporary PDF each. A game's page is fetched once even though it appears in two chapters.
         const cache = new Map();
         const parts = [];
         for (const [number, chapter] of chapters.entries()) {
-            progress({ state: "rendering", done: number, total: chapters.length, team: chapter.team });
+            progress({ state: "rendering", done: finished + number, total: grandTotal, team: chapter.team, ...where });
             const summary = await getJson("/booklet/team", { season: options.season, team: chapter.team }).catch(() => null);
             const pages = {};
             for (const game of chapter.games) {
@@ -187,9 +205,9 @@ async function main() {
                 pages[game.gameid] = cache.get(game.gameid);
             }
             const file = path.join(work, `chapter-${String(number).padStart(4, "0")}.pdf`);
-            parts.push({ team: chapter.team, record: `${chapter.wins}-${chapter.losses}`, file,
+            parts.push({ team: chapter.team, record: `${chapter.wins}-${chapter.losses}`, rank: summary?.kenpom?.rank ?? null, file,
                 games: chapter.games.map((game) => `${game.date} ${game.venue === "away" ? "at" : "vs"} ${game.opponent}${game.result ? ` (${game.result} ${game.score})` : ""}`),
-                pages: await pdf(React.createElement(book.BookChapter, { chapter, summary, pages }), file) });
+                pages: await pdf(React.createElement(book.BookChapter, { chapter, summary, pages, season: options.season }), file) });
             // Each game appears in two chapters at most: drop it once both have rendered.
             for (const game of chapter.games) {
                 const opponentLater = chapters.slice(number + 1).some((later) => later.games.some((other) => other.gameid === game.gameid));
@@ -199,15 +217,15 @@ async function main() {
         }
 
         // 2. Front matter. The contents page count does not depend on the numbers, so render once to count, then for real.
-        progress({ state: "assembling", done: chapters.length, total: chapters.length });
+        progress({ state: "assembling", done: finished + chapters.length, total: grandTotal, ...where });
         const builtAt = new Date().toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });
         const cover = path.join(work, "cover.pdf"), toc = path.join(work, "toc.pdf");
-        await pdf(React.createElement(book.BookCover, { season: options.season, letter: options.letter, chapters: chapters.length, pages: gamePages, builtAt }), cover);
+        await pdf(React.createElement(book.BookCover, { season: options.season, letter, chapters: chapters.length, pages: gamePages, builtAt }), cover);
         // Contents: two columns per page, fixed rows, so each printed page holds a known set of entries.
         const tocPages = (first) => {
             const entries = [];
             let page = first;
-            parts.forEach((part, index) => { entries.push({ index, team: part.team, record: part.record, page }); page += part.pages; });
+            parts.forEach((part, index) => { entries.push({ index, team: part.team, record: part.record, rank: part.rank, page }); page += part.pages; });
             const out = [];
             for (let at = 0, pageIndex = 0; at < entries.length; pageIndex += 1) {
                 const rows = pageIndex === 0 ? TOC_ROWS_FIRST : TOC_ROWS;
@@ -231,7 +249,7 @@ async function main() {
 
         // 3. Merge and number every page after the cover.
         const merged = await PDFDocument.create();
-        merged.setTitle(`Courtside Analytics booklet ${options.season}${options.letter ? ` · Teams ${options.letter}` : ""}`);
+        merged.setTitle(`Courtside Analytics booklet ${options.season}${letter ? ` · Teams ${letter}` : ""}`);
         for (const file of [cover, toc, ...parts.map((part) => part.file)]) {
             const source = await PDFDocument.load(readFileSync(file));
             (await merged.copyPages(source, source.getPageIndices())).forEach((page) => merged.addPage(page));
@@ -253,23 +271,31 @@ async function main() {
             { title: "Contents", page: 2 },
             ...parts.map((part, index) => ({
                 title: `${part.team} (${part.record})`, page: chapterStarts[index],
-                children: part.games.map((game, at) => ({ title: game, page: chapterStarts[index] + part.pages - PAGES_PER_GAME * part.games.length + PAGES_PER_GAME * at })),
+                children: [{ title: "Season profile", page: chapterStarts[index] },
+                    ...part.games.map((game, at) => ({ title: game, page: chapterStarts[index] + part.pages - PAGES_PER_GAME * part.games.length + PAGES_PER_GAME * at }))],
             })),
         ], destination);
 
         const font = await merged.embedFont(StandardFonts.Helvetica);
         merged.getPages().forEach((page, at) => {
             if (at === 0) return;
-            const label = `Courtside Analytics booklet · ${options.season}${options.letter ? ` · Teams ${options.letter}` : ""}`, number = String(at + 1);
+            const label = `Courtside Analytics booklet · ${options.season}${letter ? ` · Teams ${letter}` : ""}`, number = String(at + 1);
             page.drawText(label, { x: 36, y: 20, size: 8, font, color: rgb(0.45, 0.45, 0.47) });
             page.drawText(number, { x: page.getWidth() - 36 - font.widthOfTextAtSize(number, 9), y: 20, size: 9, font, color: rgb(0.2, 0.2, 0.22) });
         });
-        mkdirSync(path.dirname(options.out), { recursive: true });
-        writeFileSync(options.out, await merged.save());
-        const total = merged.getPageCount();
-        progress({ state: "done", done: chapters.length, total: chapters.length, pages: total, file: options.out,
-            seconds: Math.round((Date.now() - started) / 1000) });
-        console.log(`Saved ${total} pages to ${options.out} in ${Math.round((Date.now() - started) / 1000)}s`);
+        mkdirSync(path.dirname(out), { recursive: true });
+        writeFileSync(out, await merged.save());
+        finished += chapters.length;
+        console.log(`Saved ${merged.getPageCount()} pages to ${out}`);
+        return merged.getPageCount();
+        };
+
+        let pages = 0;
+        for (const [at, item] of books.entries()) pages += await buildBook(item, at);
+        const seconds = Math.round((Date.now() - started) / 1000);
+        progress({ state: "done", done: grandTotal, total: grandTotal, pages, books: books.length,
+            ...(options.splitDir ? { folder: options.splitDir } : { file: options.out }), seconds });
+        console.log(`Built ${books.length} book${books.length === 1 ? "" : "s"}, ${pages} pages, in ${seconds}s`);
     } catch (error) {
         progress({ state: "failed", error: String(error.message || error) });
         throw error;

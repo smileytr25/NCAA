@@ -1,4 +1,5 @@
 import { GameScoreChart, ImpactScatter } from "../companion/AnalyticsView";
+import { gameStory, metric } from "../../lib/gameStory";
 
 /*
  * The second printed page of a game in the exported book: the player and
@@ -53,6 +54,24 @@ function Units({ store, team, color }) {
     </table>;
 }
 
+/** The people behind the result: form swings, foul trouble, each team's most important player by on/off. */
+function WhoSwungIt({ store, us, them }) {
+    const story = gameStory(store, us);
+    const people = story.allKeys.filter((key) => key.key.startsWith("swing-") || key.key === "fouls").slice(0, 3);
+    const dependency = [us, them].map((team) => [team, metric(store, "impact.dependency", team)]).filter(([, m]) => m?.text);
+    if (!people.length && !dependency.length) return null;
+    return <div className="grid grid-cols-3 gap-1.5">
+        {people.map((key) => <div key={key.key} className="rounded-md px-2 py-1 ring-1 ring-line" style={{ boxShadow: `inset 3px 0 0 ${key.points >= 0 ? "var(--color-positive)" : "var(--color-negative)"}` }}>
+            <p className="text-[10px] font-semibold leading-[13px] text-slate-100">{key.title}</p>
+            <p className="text-[8.5px] leading-[11px] text-slate-400">{key.detail}</p>
+        </div>)}
+        {dependency.slice(0, 3 - people.length).map(([team, m]) => <div key={team} className="rounded-md px-2 py-1 ring-1 ring-line">
+            <p className="text-[10px] font-semibold leading-[13px]" style={{ color: team === us ? "var(--viz-away)" : "var(--viz-home)" }}>{team} leaned on {m.value?.player}</p>
+            <p className="text-[8.5px] leading-[11px] text-slate-400">{m.text}</p>
+        </div>)}
+    </div>;
+}
+
 export default function GameSheetCharts({ store, us, title }) {
     const them = store.teams.away === us ? store.teams.home : store.teams.away;
     const view = { ...store, teams: { away: us, home: them } };  // The chapter's team takes the blue slot.
@@ -63,6 +82,7 @@ export default function GameSheetCharts({ store, us, title }) {
             <h3 className="text-[15px] font-semibold text-slate-100">{us} · {title}</h3>
             <span className="text-[12px] text-slate-500">Players and lineups</span>
         </div>
+        <WhoSwungIt store={store} us={us} them={them} />
         <GameScoreChart store={view} />
         <ImpactScatter metrics={impact} away={us} home={them} tags={tags} />
         <div className="grid grid-cols-2 gap-4">

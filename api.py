@@ -1246,11 +1246,32 @@ def booklet_team():
     season, team = (request.args.get('season') or '').strip(), (request.args.get('team') or '').strip()
     if not season or not team or len(team) > 80:
         return jsonify({'error': 'season and team are required'}), 400
+    from utility.analytics import profile
+    with query_connection() as connection:
+        kenpom = archive.latest_kenpom(connection, season, team)
+        context = _booklet_context(connection, season)
     with closing(archive.connect()) as connection:
         summary = archive.team_summary(connection, season, team)
-    with query_connection() as connection:
-        summary['kenpom'] = archive.latest_kenpom(connection, season, team)
+        summary['profile'] = profile.team_profile(connection, season, team, kenpom=kenpom, **context)
+    summary['kenpom'] = kenpom
     return jsonify(summary)
+
+
+_BOOKLET_CONTEXT = {}
+
+
+def _booklet_context(connection, season):
+    """D-I membership, name resolver and current KenPom ranks for profiles; cached ten minutes (an export asks 365 times)."""
+    import time
+    from utility.analytics import archive
+    from utility.game_assessment_context import _resolver
+    cached = _BOOKLET_CONTEXT.get(season)
+    if cached and time.monotonic() - cached[0] < 600:
+        return cached[1]
+    context = dict(division_one=archive.division_one_teams(connection, season) or None, resolve=_resolver(connection, season),
+                   ranks=archive.kenpom_ranks(connection, season))
+    _BOOKLET_CONTEXT[season] = (time.monotonic(), context)
+    return context
 
 
 BOOK_DIR = Path(__file__).resolve().parent / '.local' / 'booklets'
@@ -1262,6 +1283,11 @@ def _book_paths(season, letter=None):
         return None
     suffix = f'-{letter}' if letter else ''
     return BOOK_DIR / f'analytics-booklet-{season}{suffix}.pdf', BOOK_DIR / f'export-{season}{suffix}.json'
+
+
+def _book_folder(season):
+    """The full book is a folder of letter books in the user's Downloads."""
+    return Path.home() / 'Downloads' / f'Courtside Analytics booklet {season}'
 
 
 def _book_letter(value):
@@ -1284,7 +1310,14 @@ def _book_status(season, letter=None):
         except (OSError, ValueError):
             if status.get('state') != 'starting' or not status.get('pid'):
                 status = dict(status, state='failed', error='The export stopped before it finished. Start it again.')
-    status['file_ready'] = pdf.exists() and status.get('state') == 'done'
+    done = status.get('state') == 'done'
+    if letter:
+        status['file_ready'] = pdf.exists() and done
+    else:
+        folder = _book_folder(season)
+        status['folder_ready'] = done and status.get('folder') == str(folder) and folder.is_dir()
+        status['folder'] = str(folder)
+        status['file_ready'] = False
     status['letter'] = letter
     return status
 
@@ -1303,7 +1336,7 @@ def _book_busy():
 
 @app.post('/api/booklet/export')
 def booklet_export_start():
-    """Export the full book, or a letter book, as one PDF in the background."""
+    """Export a letter book as one PDF, or the full book as a Downloads folder of letter books, in the background."""
     import subprocess
     payload = request.get_json(silent=True) or {}
     season, letter = (payload.get('season') or '').strip(), _book_letter(payload.get('letter'))
@@ -1317,9 +1350,8 @@ def booklet_export_start():
     BOOK_DIR.mkdir(parents=True, exist_ok=True)
     frontend = Path(__file__).resolve().parent / 'frontend'
     api_base = f"http://127.0.0.1:{request.environ.get('SERVER_PORT') or os.getenv('PORT', '4000')}/api"
-    command = ['node', 'scripts/export-book.mjs', '--season', season, '--api', api_base, '--out', str(pdf), '--progress', str(status_file)]
-    if letter:
-        command += ['--letter', letter]
+    command = ['node', 'scripts/export-book.mjs', '--season', season, '--api', api_base, '--progress', str(status_file)]
+    command += ['--letter', letter, '--out', str(pdf)] if letter else ['--split-dir', str(_book_folder(season))]
     log = open(status_file.with_suffix('.log'), 'w')
     process = subprocess.Popen(command, cwd=frontend, stdout=log, stderr=log, start_new_session=True)
     status_file.write_text(json.dumps({'state': 'starting', 'season': season, 'pid': process.pid}))
@@ -1343,6 +1375,22 @@ def booklet_export_file():
         return jsonify({'error': 'No exported book for this choice yet'}), 404
     name = f"Courtside Analytics booklet {season}{f' - Teams {letter}' if letter else ''}.pdf"
     return send_file(paths[0], mimetype='application/pdf', as_attachment=True, download_name=name)
+
+
+@app.post('/api/booklet/export/reveal')
+def booklet_export_reveal():
+    """Open the full book's Downloads folder in Finder."""
+    import subprocess
+    import sys
+    season = ((request.get_json(silent=True) or {}).get('season') or '').strip()
+    if not _book_paths(season):
+        return jsonify({'error': 'season must look like 2026-27'}), 400
+    folder = _book_folder(season)
+    if not folder.is_dir():
+        return jsonify({'error': 'The book folder is not there yet. Export the full book first.'}), 404
+    if sys.platform == 'darwin':
+        subprocess.Popen(['open', str(folder)])
+    return jsonify({'folder': str(folder)})
 
 
 @app.get('/api/booklet/page/<gameid>')

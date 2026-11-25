@@ -1,7 +1,7 @@
-import ChapterSummary from "./ChapterSummary";
 import { Fragment } from "react";
 import GameSheet from "./GameSheet";
 import GameSheetCharts from "./GameSheetCharts";
+import TeamProfile from "./TeamProfile";
 import { formatDate } from "../../lib/api";
 
 /*
@@ -22,6 +22,10 @@ export function BookCover({ season, letter, chapters, pages, builtAt }) {
         <h1 className="mt-3 text-[44px] font-semibold leading-tight tracking-[-0.02em] text-slate-100">Analytics booklet</h1>
         <p className="mt-2 text-[24px] text-slate-300">{season} season{letter ? ` · Teams ${letter}` : ""}</p>
         <p className="mt-10 text-[14px] leading-6 text-slate-400">{chapters} team chapters · {pages} games, two pages each · every game in both teams’ chapters</p>
+        <div className="mt-8 max-w-[5.6in] space-y-2 text-[12.5px] leading-5 text-slate-300">
+            <p><span className="font-semibold text-slate-100">How to read it.</span> Each chapter opens with the team’s season profile: its identity, where it ranks against Division I, the March checklist, what its best games have in common, its résumé and who carries it.</p>
+            <p>Each game follows on two pages, told from the chapter team’s side. The headline and the numbered keys are the storylines worth the most points; the margin ledger splits the final margin exactly into shot-making, the turnover battle, the offensive glass and the rest. Tables are ordered by what mattered most in that game, and ▸ marks the rows behind the headline.</p>
+        </div>
         <p className="text-[13px] text-slate-500">Built {builtAt}</p>
     </section>;
 }
@@ -38,7 +42,7 @@ export function BookToc({ pages }) {
             {columns.map((column, columnIndex) => <ol key={columnIndex} className="text-[12.5px] leading-6">
                 {column.map((entry) => <li key={entry.team} data-toc-entry={entry.index} className="flex items-baseline gap-2">
                     <span className="text-slate-100">{entry.team}</span>
-                    <span className="text-slate-500">{entry.record}</span>
+                    <span className="text-slate-500">{entry.record}{entry.rank ? ` · #${entry.rank}` : ""}</span>
                     <span className="min-w-4 flex-1 border-b border-dotted border-line-strong" />
                     <span className="tabular-nums text-slate-300">{entry.page}</span>
                 </li>)}
@@ -47,15 +51,10 @@ export function BookToc({ pages }) {
     </section>)}</>;
 }
 
-/** One team's chapter: its season summary, then two pages for every game it played (the sheet, then players and lineups). */
-export function BookChapter({ chapter, summary, pages }) {
+/** One team's chapter: its one-page season profile, then two pages for every game it played (the sheet, then players and lineups). */
+export function BookChapter({ chapter, summary, pages, season }) {
     return <article className="book-chapter">
-        <div className="book-chapter-title mb-5">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Chapter</p>
-            <h2 className="text-[32px] font-semibold tracking-[-0.02em] text-slate-100">{chapter.team}</h2>
-            <p className="mt-1 text-[14px] text-slate-400">{chapter.wins}-{chapter.losses} in these games · {chapter.games.length} {chapter.games.length === 1 ? "game" : "games"}</p>
-        </div>
-        <ChapterSummary data={summary} />
+        <TeamProfile chapter={chapter} data={summary} season={season} />
         {chapter.games.map((game) => {
             const page = pages[game.gameid];
             // Every game takes exactly two pages (the sheet, then players and lineups), so page numbers stay predictable.
