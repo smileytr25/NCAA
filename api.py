@@ -1178,7 +1178,10 @@ def assessment_spend():
 
 @app.post('/api/assessments')
 def create_assessment():
-    """Create or reuse a background assessment job for one completed game."""
+    """Ask Pivot a question about one completed game (a background job, answered read-only from the game's evidence).
+
+    A question is required: Pivot answers questions; each game's report is built automatically for the booklet.
+    """
     from utility import assessment_jobs
     from utility.claude_provider import BudgetExceeded
     from utility.game_assessment import ContextUnavailable
@@ -1189,13 +1192,12 @@ def create_assessment():
     gameid, question = payload.get('gameid'), payload.get('question')
     if not isinstance(gameid, (str, int)) or not str(gameid).strip() or len(str(gameid)) > 120:
         return jsonify({'error': 'gameid is required'}), 400
-    if question is not None and not isinstance(question, str):
-        return jsonify({'error': 'question must be text'}), 400
+    if not isinstance(question, str) or not question.strip():
+        return jsonify({'error': 'Ask Pivot a question about this game.', 'code': 'question_required'}), 400
     with query_connection() as connection:
         try:
             job, created = assessment_jobs.create_or_reuse(connection, str(gameid), question,
-                                                           regenerate=payload.get('regenerate') is True,
-                                                           deep=payload.get('deep') is True)
+                                                           regenerate=payload.get('regenerate') is True, deep=False)
         except BudgetExceeded as error:
             connection.rollback()
             return jsonify({'error': error.message, 'code': error.code}), 429
@@ -1235,8 +1237,11 @@ def booklet_index():
     with query_connection() as connection:
         division_one = archive.division_one_teams(connection, season) or None
         resolve = _resolver(connection, season)
+    from utility.booklet_worker import enabled, interval_seconds, read_status
     with closing(archive.connect()) as connection:
-        return jsonify(archive.index(connection, season, division_one, resolve))
+        book = archive.index(connection, season, division_one, resolve)
+    book['auto_build'] = dict(enabled=enabled(), every_minutes=interval_seconds() // 60, last_run=read_status(season))
+    return jsonify(book)
 
 
 @app.get('/api/booklet/team')
@@ -1395,8 +1400,7 @@ def booklet_export_reveal():
 
 @app.get('/api/booklet/page/<gameid>')
 def booklet_page(gameid):
-    """One saved Analytics page, with the game's latest finished report if there is one."""
-    from utility import assessment_jobs
+    """One game's automatic report (its saved Analytics page). Pivot's answers are read-only and are not part of it."""
     from utility.analytics import archive
     with closing(archive.connect()) as connection:
         page = archive.page(connection, gameid)
@@ -1417,13 +1421,7 @@ def booklet_page(gameid):
                                  source_url=listing.get('source_url'))
     except Exception:  # noqa: BLE001 - watch info is optional on a booklet page
         app.logger.exception('Could not load watch info for %s', gameid)
-    report = None
-    if not _assessments_ready():
-        with query_connection() as connection:
-            row = assessment_jobs._fetch(connection, """SELECT * FROM game_assessment_jobs WHERE gameid=%s
-                AND status='complete' ORDER BY completed_at DESC LIMIT 1""", (str(gameid),), one=True)
-            report = assessment_jobs.public_job(row) if row else None
-    return jsonify(dict(page, report=report))
+    return jsonify(dict(page, report=None))
 
 
 @app.get('/api/assessments/<job_id>')
@@ -2314,11 +2312,161 @@ def _bracketing_context(season, cutoff):
     return {"meetings": meetings, "played": played, "results": results}
 
 
+def _program_history(season):
+    """Each team's school and coach NCAA tournament record before `season`, from coach_seasons."""
+    from scraper.roster_scraper import team_resolver
+    from utility.program_history import end_year_of, team_history
+    tables = _query("SELECT to_regclass('coach_seasons') AS coach_seasons", one=True)
+    if not tables["coach_seasons"]:
+        return {}
+    records = _query("""SELECT season, school_slug, school, coach_slug, coach, since, games, ncaa_result, ncaa_wins,
+        career_ncaa, career_sweet_16, career_final_four, career_titles FROM coach_seasons""")
+    with closing(get_db_connection()) as connection:
+        resolve = team_resolver(connection, season)
+    return team_history(records, end_year_of(season), resolve)
+
+
+def _preseason_ap_votes(season):
+    """{site team: votes} in the season's first AP poll (top 25), the preseason term of the tournament model."""
+    rows = _query("""SELECT a.team, a.points FROM ap_polls a
+        WHERE a.poll_id = (SELECT poll_id FROM ap_polls WHERE season=%s ORDER BY poll_date::date, poll_id LIMIT 1)""", (season,))
+    if not rows:
+        return {}
+    aliases = {row["source_name"]: row["canonical_name"] for row in
+               _query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type='team' AND source='ap'")}
+    return {aliases.get(row["team"], row["team"].replace("–", "-")): float(row["points"] or 0) for row in rows}
+
+
+def _season_inputs(season, cutoff, ranked, kenpom_by_team):
+    """What the projected season and the field simulation start from: every team's rating, results through the
+    cutoff, the games left, and each league's conference schedule length (last season's)."""
+    from statistics import median
+    start = int(season[:4]) - 1
+    previous = f"{start}-{str(start + 1)[2:]}"
+    played = _query("""SELECT date, home_team, away_team, home_points, away_points FROM games
+        WHERE season=%s AND date<=%s AND home_points IS NOT NULL AND away_points IS NOT NULL""", (season, cutoff))
+    # Every scheduled game without a result through the cutoff is still to be played, including ones dated on or
+    # before the cutoff whose result has not come in (today's slate, late scores).
+    remaining = _query("""SELECT s.date, s.team, s.opponent FROM schedule s
+        WHERE s.season=%s AND s.location='home' AND NOT EXISTS (
+            SELECT 1 FROM games g WHERE g.season=s.season AND g.gameid=s.gameid AND g.date<=%s
+              AND g.home_points IS NOT NULL AND g.away_points IS NOT NULL)""", (season, cutoff))
+    league = _query("""SELECT c.conference, s.team, COUNT(*) AS games FROM schedule s
+        JOIN conferences c ON c.team=s.team AND c.season=s.season
+        JOIN conferences o ON o.team=s.opponent AND o.season=s.season AND o.conference=c.conference
+        WHERE s.season=%s GROUP BY c.conference, s.team""", (previous,))
+    # Last season's league games per team, less its conference tournament games (q teams play q - 1 games, two
+    # teams each), under this season's league names.
+    from utility.conference_tournaments import plan
+    renamed = {"MAAC": "Metro", "WAC": "UAC"}
+    counts = {}
+    for row in league:
+        counts.setdefault(renamed.get(row["conference"], row["conference"]), []).append(row["games"])
+    per_conference = {}
+    for conference, games in counts.items():
+        bracket = plan(conference, len(games))
+        per_conference[conference] = [g - 2 * (bracket["qualifiers"] - 1) / len(games) for g in games]
+    teams = []
+    for name, row in ranked.items():
+        kenpom = kenpom_by_team.get(name) or {}
+        teams.append({"team": name, "conference": row.get("conference"), "rating": kenpom.get("net_rating"), "tempo": kenpom.get("tempo")})
+    # The schedule and results spell some schools differently from the rankings ("Louisiana–Monroe", "UC Irvine"):
+    # a name the rankings use stands; otherwise dashes are normalized and the site's name mappings applied.
+    aliases = {row["source_name"]: row["canonical_name"] for row in
+               _query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type='team'")}
+
+    def canon(name):
+        for candidate in (name, name.replace("–", "-")):
+            if candidate in ranked:
+                return candidate
+        for candidate in (name, name.replace("–", "-")):
+            if aliases.get(candidate) in ranked:
+                return aliases[candidate]
+        return name.replace("–", "-")
+
+    # Some games are stored twice: once under each team's game id, sometimes a day apart (sources in different time
+    # zones). Two teams never meet on consecutive days, so one game per pair within a day is kept, and a game already
+    # played never counts again as still to play.
+    from datetime import date as _date
+    met = {}
+
+    def unique(rows, home, away):
+        out = []
+        for row in rows:
+            a, b = canon(row[home]), canon(row[away])
+            day = row["date"] if isinstance(row["date"], _date) else _date.fromisoformat(str(row["date"])[:10])
+            pair = frozenset((a, b))
+            if any(abs((day - other).days) <= 1 for other in met.get(pair, ())):
+                continue
+            met.setdefault(pair, []).append(day)
+            out.append((a, b, row))
+        return out
+    return {"teams": teams,
+            "played": [(a, b, row["home_points"] > row["away_points"]) for a, b, row in unique(played, "home_team", "away_team")],
+            "remaining": [(a, b) for a, b, row in unique(remaining, "team", "opponent")],
+            "conference_games": {conf: round(median(counts)) for conf, counts in per_conference.items()}}
+
+
+def _field_simulation(inputs, season, champions):
+    """Every team's chance at an automatic bid, an at-large bid, the field and the round of 64 (utility.field_odds)."""
+    from utility.bracket_projection import OPENING_GAMES, field_format
+    from utility.field_odds import simulate_field
+    from utility.tournament import load_calibration
+    form = field_format(season)
+    return simulate_field(**inputs, champions=champions, selection=load_calibration().get("selection"),
+                          field={"size": form["size"], "at_large_slots": form["at_large_slots"], "opening": OPENING_GAMES[form["size"]]})
+
+
+def _conference_brackets(ranked, season_projection, field_sim, p_win):
+    """Each conference tournament as the projected season plays it: seeded by projected standings, the likelier team
+    winning every game. Its champions are the national bracket's automatic bids. Odds come from the simulation."""
+    from utility.conference_tournaments import SOURCE
+    logos = {name: row.get("logo_url") for name, row in ranked.items()}
+    profiles = season_projection["teams"]
+    out = []
+    for conference, league in sorted(season_projection["conferences"].items()):
+        bracket, rounds = league["plan"], league["rounds"]
+        seed_of = {name: k + 1 for k, name in enumerate(league["standings"][:bracket["qualifiers"]])}
+        games = []
+        for number, round_ in enumerate(rounds, 1):
+            for slot, game in enumerate(round_["games"]):
+                teams = [{"team": name, "seed": seed, "logo_url": logos.get(name)} for seed, name in game["teams"]]
+                home = (1 if teams[0]["seed"] < teams[1]["seed"] else -1) if game["campus"] else 0
+                p = p_win(teams[0]["team"], teams[1]["team"], home)
+                teams[0]["win_prob"], teams[1]["win_prob"] = round(p, 3), round(1 - p, 3)
+                winner = next(t for t in teams if t["team"] == game["winner"])
+                games.append({"id": f"{conference}-{number}-{slot}", "round": number, "round_name": round_["name"], "slot": slot,
+                              "teams": teams, "winner": winner, "win_probability": winner["win_prob"],
+                              "upset": winner["seed"] > min(t["seed"] for t in teams), "campus": game["campus"], "played": False, "gameid": None})
+        kind = {"standard": "Byes for the top seeds", "stepladder": "Stepladder", "tiers": "Tiered byes"}[bracket["type"]]
+        entries = [f"{piece} enter {name.lower()}" for r, name in enumerate(x["name"] for x in rounds) if r > 0 for piece in _seed_range(bracket, r)]
+        standings = [{"team": name, "finish": k + 1, "seed": seed_of.get(name), "logo_url": logos.get(name),
+                      "conference_record": profiles[name]["conference_record"], "record": profiles[name]["regular_season_record"]}
+                     for k, name in enumerate(league["standings"])]
+        out.append({"conference": conference, "members": len(league["standings"]), "qualifiers": bracket["qualifiers"], "format": kind,
+                    "entries": entries, "site": bracket["site"], "reseeded": bracket["reseed"], "campus_rounds": bracket["campus_rounds"],
+                    "note": ("2026 format no longer fits this league's size; a standard bracket is used" if bracket["fallback"] else bracket["note"]),
+                    "champion": league["champion"], "champion_recorded": league["recorded"], "round_names": [x["name"] for x in rounds],
+                    "games": games, "standings": standings,
+                    "odds": sorted(({"team": name, "seed": seed_of.get(name), "logo_url": logos.get(name),
+                                     "champion": round((field_sim.get(name) or {}).get("auto_bid", 0.0), 4)} for name in league["standings"]),
+                                   key=lambda row: -row["champion"]),
+                    "source": SOURCE})
+    return out
+
+
+def _seed_range(bracket, round_index):
+    """Seeds that enter the bracket in a round, as "1-4" style text pieces."""
+    from utility.conference_tournaments import _entrants
+    seeds = _entrants(bracket, round_index)
+    return [f"{seeds[0]}-{seeds[-1]}" if len(seeds) > 1 else str(seeds[0])] if seeds else []
+
+
 def _tournament_payload():
     from utility.bracket_projection import build_projection, field_format
-    from utility.tournament import MODEL_VERSION, actual_as_of, simulate_projection
+    from utility.tournament import MODEL_VERSION, _sigmoid, actual_as_of, load_calibration, preseason_margin, simulate_projection
     from modeling.form_projection import estimate_matchup
-    from modeling.adjusted_efficiency import AdjustedEfficiencyModel
+    from modeling.adjusted_efficiency import AdjustedEfficiencyModel, TOURNAMENT_SETTINGS
     from modeling.data import load_history
 
     as_of = _as_of_arg() or date.today()
@@ -2369,15 +2517,47 @@ def _tournament_payload():
     winners = _query("SELECT conference,team FROM conference_tournament_winners WHERE season=%s AND tournament_date<=%s",
                      (int(season[:4]) + 1, cutoff))
     try:
-        field = build_projection(list(ranked.values()), {row["conference"]: row["team"] for row in winners},
-                                 size=field_format(season)["size"], context=_bracketing_context(season, cutoff))
+        kenpom_by_team = {row["team"]: row for row in _watch_kenpom(cutoff)}
+        recorded = {row["conference"]: row["team"] for row in winners}
+        season_inputs = _season_inputs(season, cutoff, ranked, kenpom_by_team)
+        # The projected season: every remaining game, projected standings, conference tournaments in their own
+        # formats, and each team's Selection Sunday profile. Its champions take the automatic bids and its profile
+        # ranking orders the at-large pool and the seed list. With too few rated teams, today's rankings stand in.
+        season_projection = None
+        if sum(1 for team in season_inputs["teams"] if team["rating"] is not None) >= 0.8 * len(ranked):
+            from utility.field_odds import project_season
+            # Simulated seasons first: their conference title odds decide how many leagues the projection hands to a
+            # team other than the No. 1 seed (top seeds win about a third of conference tournaments).
+            field_sim = _field_simulation(season_inputs, season, recorded)
+            season_projection = project_season(**season_inputs, champions=recorded, selection=load_calibration().get("selection"),
+                                               title_odds={name: odds["auto_bid"] for name, odds in field_sim.items()})
+        if season_projection:
+            profiles = season_projection["teams"]
+            field_rows = [{**row, "selection_rank": profiles[name]["selection_rank"], "ranking_basis": "projected season"}
+                          for name, row in ranked.items()]
+            field_champions = {conf: league["champion"] for conf, league in season_projection["conferences"].items()}
+        else:
+            field_rows, field_champions = list(ranked.values()), recorded
+        field = build_projection(field_rows, field_champions, size=field_format(season)["size"], context=_bracketing_context(season, cutoff))
+        recorded_teams = set(recorded.values())
+
+        def relabel(node):
+            # Champions the projection predicted, not ones already crowned.
+            if isinstance(node, dict):
+                if node.get("bid_source") == "recorded" and node.get("team") not in recorded_teams:
+                    node["bid_source"] = "projected champion"
+                for value in node.values():
+                    relabel(value)
+            elif isinstance(node, list):
+                for value in node:
+                    relabel(value)
+        relabel(field)
         with closing(get_db_connection()) as connection:
             history = load_history(connection, cutoff, season, inclusive=True)
-        adjusted_model = AdjustedEfficiencyModel(history, season)
+        adjusted_model = AdjustedEfficiencyModel(history, season, **TOURNAMENT_SETTINGS)
         rank_points = {row["team"]: 68.0 + max(0, len(ranked) + 1 - (row.get("selection_rank") or row.get("net_rank") or len(ranked))) * 0.08
                        for row in ranked.values()}
         used_rank_fallback = [False]
-        kenpom_by_team = {row["team"]: row for row in _watch_kenpom(cutoff)}
 
         def kenpom_margin(team, opponent):
             """KenPom's projected neutral-court margin (adjusted efficiency gap x pace), when both teams are rated."""
@@ -2402,7 +2582,111 @@ def _tournament_payload():
                     return 70 + kenpom / 2, 70 - kenpom / 2, None, 0, kenpom
                 used_rank_fallback[0] = True
                 return rank_points.get(team, 70.0), rank_points.get(opponent, 70.0), None, 0, None
-        result = simulate_projection(field, predict, uncertainty={})
+        preseason_votes = _preseason_ap_votes(season)
+        preseason_weight = (load_calibration().get("preseason") or {}).get("points_per_sqrt_vote")
+        uncertainty = {}
+        if preseason_votes and preseason_weight:
+            uncertainty["preseason_margin"] = lambda a, b: preseason_margin(preseason_votes.get(a, 0.0), preseason_votes.get(b, 0.0), preseason_weight)
+        # Every team's chance to make the field, and where a team outside the projected field would likely land.
+        if not season_projection:
+            field_sim = _field_simulation(season_inputs, season, recorded)
+        slope = load_calibration()["logistic_slope"]
+        by_seed = {}
+        for region in field["regions"]:
+            for entry in region["games"]:
+                for side in (entry["top"], entry["bottom"]):
+                    if not side["play_in"]:
+                        by_seed.setdefault(side["seed"], []).append(side["teams"][0]["team"])
+        projected = {team for names in by_seed.values() for team in names} | {
+            team["team"] for region in field["regions"] for entry in region["games"] for side in (entry["top"], entry["bottom"]) for team in side["teams"]}
+        rating_of = lambda team: (kenpom_by_team.get(team) or {}).get("net_rating") or -10.0
+
+        def outsider_win(team):
+            def p_win(rival):
+                margin = kenpom_margin(team, rival)
+                if margin is None:
+                    margin = (rating_of(team) - rating_of(rival)) * 0.68
+                if uncertainty.get("preseason_margin"):
+                    margin += uncertainty["preseason_margin"](team, rival)
+                return _sigmoid(slope * margin)
+            return p_win
+        path_requests = {}
+        for name, odds in field_sim.items():
+            if name in projected or odds["round_of_64"] < 1e-4 or odds["expected_seed"] is None:
+                continue
+            line = min(16, max(1, round(odds["expected_seed"])))
+            line = next(l for l in sorted(by_seed, key=lambda l: abs(l - line)) if by_seed[l])
+            slot = min(by_seed[line], key=lambda team: abs(rating_of(team) - rating_of(name)))
+            path_requests[name] = (slot, outsider_win(name))
+        uncertainty["path_odds"] = path_requests
+        result = simulate_projection(field, predict, uncertainty=uncertainty)
+        field_teams = {team["team"] for game in result["games"] for team in game["teams"]}
+        result["preseason_ap_votes"] = {team: preseason_votes[team] for team in sorted(field_teams) if team in preseason_votes}
+        # Every Division I team's chance to reach each round: its chance to reach the round of 64 (simulated season,
+        # conference tournament, at-large selection, Opening Round) times its chance to advance from its likely slot,
+        # scaled so each round's chances add up to the teams it holds.
+        odds_by_team = {row["team"]: row for row in result["odds"]}
+        keys = ("second_round", "sweet_16", "elite_8", "final_four", "title_game", "champion")
+        totals = {"round_of_64": 64, "second_round": 32, "sweet_16": 16, "elite_8": 8, "final_four": 4, "title_game": 2, "champion": 1}
+        rows = []
+        for name, row in ranked.items():
+            sim = field_sim.get(name) or {}
+            odds = odds_by_team.get(name)
+            if odds:
+                start = odds["opening_round"] if odds.get("opening_round") is not None else 1.0
+                conditional = {key: odds[key] / start if start else 0.0 for key in keys}
+            else:
+                path = result.get("path_odds", {}).get(name, {})
+                conditional = {key: path.get(number, 0.0) for number, key in enumerate(keys, 1)}
+            r64 = sim.get("round_of_64", 0.0)
+            rows.append({"team": name, "conference": row.get("conference"), "rank": row.get("selection_rank") or row.get("net_rank"),
+                         "logo_url": (odds or {}).get("logo_url") or row.get("logo_url"), "seed": (odds or {}).get("seed"), "in_field": odds is not None,
+                         "make_field": sim.get("field", 0.0), "auto_bid": sim.get("auto_bid", 0.0), "at_large": sim.get("at_large", 0.0),
+                         "opening_round": sim.get("opening_round", 0.0), "round_of_64": r64, **{key: r64 * conditional[key] for key in keys},
+                         **({"projected_record": season_projection["teams"][name]["record"], "projected_wab": season_projection["teams"][name]["wab"],
+                             "conference_finish": season_projection["teams"][name]["conference_finish"],
+                             "projected_champion": season_projection["teams"][name]["conference_champion"]}
+                            if season_projection and name in season_projection["teams"] else {})})
+        previous = None
+        for key, total in totals.items():
+            # Scale to the round's total. A team can never be likelier to reach a round than the one before it, so it
+            # stops at its previous-round chance and the rest absorb the difference.
+            cap = {id(r): (r[previous] if previous else 1.0) for r in rows}
+            for r in rows:
+                r[key] = min(r[key], cap[id(r)])
+            for _ in range(50):
+                free = [r for r in rows if r[key] < cap[id(r)] - 1e-12]
+                need = total - sum(r[key] for r in rows if r not in free)
+                have = sum(r[key] for r in free)
+                if not free or have <= 0 or abs(need - have) < 1e-9:
+                    break
+                for r in free:
+                    r[key] = min(cap[id(r)], r[key] * need / have)
+            previous = key
+        for r in rows:
+            for key in totals:
+                r[key] = round(r[key], 5)
+        for r in rows:
+            r["round_of_32"] = r.pop("second_round")
+            for key in ("make_field", "auto_bid", "at_large", "opening_round"):
+                r[key] = round(r[key], 5)
+        result["team_odds"] = rows
+        result.pop("path_odds", None)
+        if season_projection:
+            from utility.field_odds import GAME_SLOPE, HOME_COURT
+
+            def conference_p_win(a, b, home):
+                margin = kenpom_margin(a, b)
+                if margin is None:
+                    margin = (rating_of(a) - rating_of(b)) * 0.68
+                return float(_sigmoid(GAME_SLOPE * (margin + home * HOME_COURT)))
+            result["conference_tournaments"] = _conference_brackets(ranked, season_projection, field_sim, conference_p_win)
+            result["season_projection_method"] = ("Every remaining game is played at its expected result, conference tournaments are seeded by "
+                                                   "the projected standings and won by the likelier team in each game, and the field is selected "
+                                                   "and seeded from each team's projected Selection Sunday profile.")
+        # School history is shown for context; it is not part of the margin (it did not hold up out of sample).
+        history_by_team = _program_history(season)
+        result["program_history"] = {team: history_by_team[team] for team in sorted(field_teams) if team in history_by_team}
     except ValueError as error:
         payload["projection_message"] = str(error)
         return payload
@@ -2410,10 +2694,15 @@ def _tournament_payload():
                   ranking_source=ranking_source, has_net=has_net,
                   model_method="Pre-tournament opponent-adjusted model" if tournament else "Opponent-adjusted model",
                   model_version=MODEL_VERSION,
-                  model_note=("Teams are ordered by KenPom and the AP poll, which lead the blend; record and schedule strength only break ties. " +
-                  ("The published NET and Quadrant results refine that order. " if has_net else "NET is not yet published, so it is not used. ")) +
+                  model_note=(("The field comes from a projected season: every remaining game at its expected result, projected conference "
+                               "standings seeding each conference tournament in its own format, the likelier team winning each of those games "
+                               "(its champion takes the automatic bid), and the at-large pool and seed list ordered by each team's projected "
+                               "Selection Sunday profile (wins above bubble and quality, weighted as the committee has since 2013). ")
+                              if season_projection else
+                              ("Teams are ordered by KenPom and the AP poll, which lead the blend; record and schedule strength only break ties. " +
+                               ("The published NET and Quadrant results refine that order. " if has_net else "NET is not yet published, so it is not used. "))) +
                   ("Rank-based estimates fill sparse early-season teams until the adjusted model has enough games. " if used_rank_fallback[0] else "") +
-                  "Each game's margin blends this site's opponent-adjusted model (ratings fitted jointly across the opponent network, with schedule strength and shrinkage for small samples) with KenPom's, trusting KenPom more until teams have played more games; both use only data through the cutoff, on neutral courts. Win probabilities and upset thresholds are calibrated to every NCAA tournament game since 2008.")
+                  "Each game's margin blends this site's opponent-adjusted model (ratings fitted jointly across the opponent network, with schedule strength and shrinkage for small samples) with KenPom's, trusting KenPom more until teams have played more games; both use only data through the cutoff, on neutral courts. A preseason AP poll term adds points for teams ranked before the season, and win probabilities are calibrated to every NCAA tournament game since 2008. Both brackets are built a round at a time to look like a real March: each round's seed total (the round-of-32 field, the Sweet 16, and so on to the champion) is held to what real tournaments since 2008 have produced, the middle half of years for the Best bracket and the wilder half for the Ambitious one, and within that the likeliest results in the games actually played are picked.")
     payload["projection"] = result
     payload["projection_message"] = None
     if tables["simulations"]:
@@ -2483,6 +2772,9 @@ except Exception:
 
 start_espn_poller()
 start_repo_sync()
+# Every finished game's report (its Analytics page) is built automatically for the booklet; no AI involved.
+from utility.booklet_worker import start as start_booklet_worker
+start_booklet_worker()
 if ASSESSMENTS_READY:
     assessment_jobs.start()
 if MODEL_ARCHIVE_READY:
