@@ -16,7 +16,7 @@ function Stars({ count }) {
 function TeamLink({ team, logo, children, className = "" }) {
     const content = <><TeamMark name={team} src={logo} size="h-8 w-8" />{children}</>;
     return team
-        ? <Link to={`/teams/${encodeURIComponent(team)}`} className={`flex items-center gap-2.5 transition-colors hover:text-accent ${className}`}>{content}</Link>
+        ? <Link to={`/teams/${encodeURIComponent(team)}`} aria-label={children ? undefined : team} title={children ? undefined : team} className={`flex items-center gap-2.5 transition-colors hover:text-accent ${className}`}>{content}</Link>
         : <span className={`flex items-center gap-2.5 ${className}`}>{content}</span>;
 }
 
@@ -37,7 +37,7 @@ function Recruits({ classYear, onClass }) {
         <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={!loading && !rows.length ? "Recruiting rankings haven’t been imported yet." : null}>
             <ol className="card divide-y divide-line overflow-hidden">{rows.map((row) => <li key={row.espn_id} className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
                 <span className="w-7 shrink-0 text-right text-[15px] font-semibold tabular-nums text-slate-300">{row.national_rank}</span>
-                <PlayerPortrait name={row.player} src={null} size="h-11 w-11" />
+                <PlayerPortrait name={row.player} src={row.photo_url} size="h-11 w-11" />
                 <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><a href={row.source_url} target="_blank" rel="noreferrer" className="truncate text-[15px] font-semibold text-slate-100 hover:text-accent">{row.player}</a><Stars count={row.stars} /></p>
                     <p className="mt-0.5 truncate text-[13px] text-slate-400">{[row.hometown, row.high_school].filter(Boolean).join(" · ")}</p>
@@ -46,7 +46,7 @@ function Recruits({ classYear, onClass }) {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 text-right">
                     {row.committed_team
-                        ? <TeamLink team={row.committed_team} logo={row.team_logo_url} className="flex-row-reverse text-[13px] font-medium text-slate-200"><span className="hidden sm:inline">{row.committed_team}</span></TeamLink>
+                        ? <TeamLink team={row.committed_team} logo={row.team_logo_url} />
                         : <span className="text-[13px] text-slate-500">Uncommitted</span>}
                     {row.committed_team && row.status && <span className={`text-[11px] font-medium ${row.status === "Signed" ? "text-positive" : "text-slate-500"}`}>{row.status}</span>}
                 </div>

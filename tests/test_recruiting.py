@@ -5,7 +5,7 @@ from unittest import mock
 from scraper import recruiting_scraper
 from scraper.recruiting_scraper import SourceError, parse_class_rankings, parse_mock_draft, parse_recruit, stars_for
 from utility.player_identity import repair_mojibake, roster_resolver
-from utility.recruiting import freshman_class_year, match_recruits
+from utility.recruiting import attach_roster_photos, freshman_class_year, match_recruits
 
 
 def recruit(rank, espn_id, schools=(), **athlete):
@@ -107,6 +107,22 @@ class MatchRecruitsTests(unittest.TestCase):
         players = match_recruits([{"player": "Jordan Smith"}, {"player": "Tyran Stokes"}, {"player": "Walk On"}],
                                  recruits, lambda team: team == "Arkansas")
         self.assertEqual([p["recruiting"] and p["recruiting"]["national_rank"] for p in players], [2, 1, None])
+
+
+    def test_roster_photos_prefer_the_committed_team_then_a_unique_name(self):
+        roster = [{"team": "Kansas", "player": "Tyran Stokes", "player_id": "tyran-stokes-1"},
+                  {"team": "Duke", "player": "Jordan Smith", "player_id": "jordan-smith-9"},
+                  {"team": "Arkansas", "player": "Jordan Smith Jr", "player_id": "jordan-smith-12"},
+                  {"team": "Maryland", "player": "Baba Oladotun", "player_id": "baba-oladotun-1"},
+                  {"team": "Maryland", "player": "Derik Queen", "player_id": "derik-queen-1"}]
+        recruits = attach_roster_photos([{"player": "Tyran Stokes", "committed_team": "Kentucky"},
+                                         {"player": "Jordan Smith", "committed_team": "Arkansas"},
+                                         {"player": "Jordan Smith", "committed_team": "Texas"},
+                                         {"player": "Beckham Black", "committed_team": None},
+                                         {"player": "Babatunde Oladotun", "committed_team": "Maryland"},
+                                         {"player": "Marcus Queen", "committed_team": "Maryland"}],
+                                        roster, lambda player_id: f"/{player_id}.jpg")
+        self.assertEqual([row["photo_url"] for row in recruits], ["/tyran-stokes-1.jpg", "/jordan-smith-12.jpg", None, None, "/baba-oladotun-1.jpg", None])
 
 
 if __name__ == "__main__":

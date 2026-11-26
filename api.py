@@ -41,9 +41,9 @@ from utility.db import get_db_connection
 from utility.march_lab_cache import SnapshotCache
 from utility.api_db import query_connection, close_query_connection, commit_query_connection
 from utility.util import get_season, arizona_today
-from utility.rosters import PHOTO_BASE_URL
+from utility.rosters import PHOTO_BASE_URL, photo_url
 from utility.season_transition import STAT_LABELS, build_transition, previous_season
-from utility.recruiting import freshman_class_year, match_recruits
+from utility.recruiting import attach_roster_photos, freshman_class_year, match_recruits
 from utility.team_analytics import FACTOR_STATS, concentration, factor_profile, resilience
 from utility.conference_standings import (
     get_conference_standings,
@@ -1635,6 +1635,10 @@ def scouting_recruits():
         SELECT r.*, COALESCE({_logo_sql('r.committed_team')}, r.committed_logo_url) AS team_logo_url
         FROM recruits r WHERE r.class_year = %s AND r.national_rank IS NOT NULL ORDER BY r.national_rank
     """, (class_year,))
+    # A class that has enrolled is on college rosters, which carry Sports Reference photo IDs.
+    roster = _query("SELECT team, player, player_id FROM team_season_roster WHERE season = %s",
+                    (f"{class_year}-{str(class_year + 1)[-2:]}",))
+    attach_roster_photos(rows, roster, photo_url)
     return jsonify({"class_year": class_year, "classes": classes, "recruits": rows,
                     "fetched_at": max((row["fetched_at"] or "" for row in rows), default=None)})
 

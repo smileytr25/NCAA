@@ -87,3 +87,39 @@ def match_recruits(players, recruits, team_matches):
             "class_year", "national_rank", "position_rank", "state_rank", "region_rank",
             "position", "state", "stars", "grade", "hometown", "high_school")}
     return players
+
+
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
+
+
+def _name_key(name):
+    return tuple(part for part in identity_key(name) if part not in SUFFIXES)
+
+
+def attach_roster_photos(recruits, roster, photo_url):
+    """Give enrolled recruits their roster photo.
+
+    Suffixes are ignored ("Jordan Smith" is "Jordan Smith Jr" on a roster). On
+    the committed team the full name matches first, then a unique last name with
+    the same first initial ("Babatunde" listed as "Baba"). Elsewhere a name must
+    appear on exactly one roster, since some players end up somewhere other than
+    their commitment.
+    """
+    by_team, by_name, by_initial = {}, {}, {}
+    for row in roster:
+        key = _name_key(row["player"])
+        if not key:
+            continue
+        by_team.setdefault((row["team"], key), set()).add(row["player_id"])
+        by_name.setdefault(key, set()).add(row["player_id"])
+        by_initial.setdefault((row["team"], key[-1]), []).append((key[0][0], row["player_id"]))
+    for recruit in recruits:
+        key, team = _name_key(recruit["player"]), recruit.get("committed_team")
+        ids = by_team.get((team, key)) or set()
+        if not ids and key:
+            same_last = by_initial.get((team, key[-1]), [])
+            if len(same_last) == 1 and same_last[0][0] == key[0][0]:
+                ids = {same_last[0][1]}
+        ids = ids or by_name.get(key, set())
+        recruit["photo_url"] = photo_url(next(iter(ids))) if len(ids) == 1 else None
+    return recruits
