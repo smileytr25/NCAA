@@ -6,6 +6,7 @@ import { ThemeContext } from "../context/theme";
 import { TEAM_THEMES } from "../lib/teamTheme";
 import { PageHeading, PageShell, TeamMark } from "../components/ui";
 import SearchPicker from "../components/SearchPicker";
+import { UpdatesCard } from "../components/AppUpdates";
 
 function money(value, digits = 2) {
     return value == null ? "—" : `$${Number(value).toFixed(digits)}`;
@@ -86,6 +87,7 @@ export default function Settings() {
                     <p className="text-[12px] leading-5 text-slate-500">Team colors come from ESPN’s college team directory and are adjusted for contrast.</p>
                 </div>
             </section>
+            <UpdatesCard />
             <PivotSpend />
         </div>
     </PageShell>;

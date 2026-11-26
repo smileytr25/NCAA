@@ -36,3 +36,6 @@ frontend/.agents/
 .vite/
 .pytest_cache/
 artifacts/
+
+# Desktop app build output
+desktop/build/

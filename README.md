@@ -164,6 +164,28 @@ Vite forwards `/api` to Flask. If Flask runs on a different port, set
 `VITE_API_PROXY_TARGET`. For Pivot's reports, add `ANTHROPIC_API_KEY` to
 `.env`.
 
+### Desktop app (macOS)
+
+`Courtside.app` runs the API and shows the site in its own window, with no
+browser or Vite dev server needed:
+
+```sh
+desktop/build.sh --install    # builds the app and copies it to /Applications
+```
+
+On launch the app runs `python -m utility.desktop serve`. That command
+installs `requirements.txt` if it changed, rebuilds `frontend/dist` if the
+frontend changed, then starts the API on http://127.0.0.1:4310. The API serves
+the built site as well. Quitting the app stops the API. The log is in
+`~/Library/Logs/Courtside/api.log`, and **Courtside → Show API Log** opens it.
+
+**Settings → Updates** shows commits waiting on GitHub. It has **Check now**,
+**Update now**, and a switch for installing updates automatically. Data-only
+updates apply without a restart. A code update rebuilds the site, restarts
+the API and reloads the window. The app records this folder's path, so run
+`desktop/build.sh` again if you move the repository or change
+`desktop/Courtside.swift`.
+
 Tests:
 
 ```sh
@@ -186,8 +208,10 @@ request, and your personal data in `.local/personal.sqlite` stays untouched.
 While running, the API also:
 - refreshes ESPN scores every two minutes;
 - saves pregame forecasts before tipoff;
-- pulls new commits by itself and restarts, as long as you have no local
-  changes. Set `NCAA_REPO_SYNC_ENABLED=0` to turn this off.
+- pulls new commits by itself, as long as you have no local changes. It
+  restarts only when the pull changed more than the data snapshot. Turn
+  automatic installs off under **Settings → Updates** (it still checks), or
+  set `NCAA_REPO_SYNC_ENABLED=0` to stop syncing entirely.
 
 ## Further reading
 

@@ -1,7 +1,16 @@
-"""Keep a running API process aligned with its tracked Git branch."""
+"""Keep a running API process aligned with its tracked Git branch.
+
+A background thread fetches the upstream branch on an interval. When the
+"auto update" preference is on (the default), it fast-forwards and restarts
+the API; otherwise it only records that updates are waiting so Settings can
+offer them. Pulls that only touch the committed SQLite snapshot do not need a
+restart, because the API reloads the snapshot on its next request.
+"""
 import atexit
+import json
 import logging
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 import shlex
 import subprocess
@@ -10,11 +19,17 @@ import threading
 
 LOGGER = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
+SETTINGS_PATH = ROOT / ".local" / "app-settings.json"
 DEFAULT_INTERVAL = 300
 DEFAULT_STARTUP_DELAY = 10
 COMMAND_TIMEOUT = 60
+# Paths the running API picks up without a restart.
+HOT_RELOAD_PREFIXES = ("data/sqlite/",)
 _thread = None
 _stop = threading.Event()
+_sync_lock = threading.Lock()
+_state_lock = threading.Lock()
+_state = {"checked_at": None, "error": None, "updating": False, "last_update": None}
 
 
 def _run_git(*args):
@@ -28,18 +43,124 @@ def _run_git(*args):
     )
 
 
-def _clean_worktree():
-    return not _run_git("status", "--porcelain", "--untracked-files=normal").stdout.strip()
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def sync_once(restart=None):
+def _set_state(**values):
+    with _state_lock:
+        _state.update(values)
+
+
+def _dirty_files():
+    output = _run_git("status", "--porcelain", "--untracked-files=normal").stdout
+    return [line[3:] for line in output.splitlines() if line.strip()]
+
+
+def env_enabled():
+    return os.getenv("NCAA_REPO_SYNC_ENABLED", "1").lower() not in {"0", "false", "no", "off"}
+
+
+def load_settings():
+    try:
+        data = json.loads(SETTINGS_PATH.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def auto_update_enabled():
+    return env_enabled() and bool(load_settings().get("auto_update", True))
+
+
+def set_auto_update(enabled):
+    settings = load_settings()
+    settings["auto_update"] = bool(enabled)
+    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary = SETTINGS_PATH.with_suffix(".tmp")
+    temporary.write_text(json.dumps(settings, indent=2) + "\n")
+    temporary.replace(SETTINGS_PATH)
+    return auto_update_enabled()
+
+
+def needs_restart(changed_files):
+    """Restart unless every changed path is one the API reloads by itself."""
+    if not changed_files:
+        return True
+    return not all(path.startswith(HOT_RELOAD_PREFIXES) for path in changed_files)
+
+
+def _pending_commits(upstream, limit=30):
+    output = _run_git(
+        "log", f"--max-count={limit}", "--format=%H%x1f%h%x1f%s%x1f%an%x1f%cI", f"HEAD..{upstream}"
+    ).stdout
+    commits = []
+    for line in output.splitlines():
+        parts = line.split("\x1f")
+        if len(parts) == 5:
+            sha, short, subject, author, committed = parts
+            commits.append({"sha": sha, "short": short, "subject": subject, "author": author, "date": committed})
+    return commits
+
+
+def status(fetch=False):
+    """Describe how the local checkout compares with its upstream branch."""
+    with _state_lock:
+        result = dict(_state)
+    result.update({"auto_update": auto_update_enabled(), "sync_enabled": env_enabled()})
+    try:
+        if fetch:
+            with _sync_lock:
+                _run_git("fetch", "--quiet", "--prune")
+            _set_state(checked_at=_now(), error=None)
+            result.update(checked_at=_state["checked_at"], error=None)
+        head = _run_git("rev-parse", "HEAD").stdout.strip()
+        branch = _run_git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        result.update(head=head, branch=branch, dirty_files=_dirty_files()[:20])
+        try:
+            upstream = _run_git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}").stdout.strip()
+        except subprocess.CalledProcessError:
+            upstream = ""
+        if not upstream:
+            result.update(upstream=None, ahead=0, behind=0, commits=[], code_update=False,
+                          blocked="This branch doesn't track a remote branch.")
+            return result
+        ahead, behind = (int(value) for value in _run_git(
+            "rev-list", "--left-right", "--count", f"HEAD...{upstream}"
+        ).stdout.split())
+        changed = _run_git("diff", "--name-only", f"HEAD...{upstream}").stdout.split() if behind else []
+        blocked = None
+        if result["dirty_files"]:
+            blocked = "Local changes in the project folder. Commit or discard them to update."
+        elif ahead and behind:
+            blocked = f"This copy has {ahead} commit{'s' if ahead != 1 else ''} that aren't on {upstream}."
+        result.update(
+            upstream=upstream,
+            ahead=ahead,
+            behind=behind,
+            commits=_pending_commits(upstream) if behind else [],
+            code_update=bool(behind) and needs_restart(changed),
+            blocked=blocked,
+        )
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        message = getattr(error, "stderr", None) or str(error)
+        _set_state(error=message.strip())
+        result["error"] = message.strip()
+    return result
+
+
+def sync_once(restart=None, fetch=True, wait=False):
     """Fetch and fast-forward the tracked branch when it is strictly behind.
 
     Local edits, detached HEADs, divergent branches, and Git/network failures
     are all left untouched. Returns ``True`` only after a pull completed.
     """
+    acquired = _sync_lock.acquire(timeout=COMMAND_TIMEOUT * 2) if wait else _sync_lock.acquire(blocking=False)
+    if not acquired:
+        LOGGER.info("Repository sync skipped: another sync is running")
+        return False
     try:
-        if not _clean_worktree():
+        if _dirty_files():
             LOGGER.warning("Repository sync skipped: working tree is not clean")
             return False
 
@@ -48,7 +169,9 @@ def sync_once(restart=None):
             LOGGER.info("Repository sync skipped: current branch has no upstream")
             return False
 
-        _run_git("fetch", "--quiet", "--prune")
+        if fetch:
+            _run_git("fetch", "--quiet", "--prune")
+            _set_state(checked_at=_now(), error=None)
         ahead, behind = (int(value) for value in _run_git(
             "rev-list", "--left-right", "--count", f"HEAD...{upstream}"
         ).stdout.split())
@@ -57,13 +180,38 @@ def sync_once(restart=None):
                 LOGGER.warning("Repository sync skipped: branch diverged from %s", upstream)
             return False
 
+        before = _run_git("rev-parse", "HEAD").stdout.strip()
+        _set_state(updating=True)
         _run_git("pull", "--ff-only", "--quiet")
-        LOGGER.warning("Repository updated from %s; restarting API", upstream)
-        (restart or restart_process)()
+        changed = _run_git("diff", "--name-only", f"{before}..HEAD").stdout.split()
+        _set_state(updating=False, last_update={"at": _now(), "from": before, "commits": behind})
+        if needs_restart(changed):
+            LOGGER.warning("Repository updated from %s; restarting API", upstream)
+            (restart or restart_process)()
+        else:
+            LOGGER.warning("Repository data updated from %s; no restart needed", upstream)
         return True
     except (OSError, subprocess.SubprocessError, ValueError) as error:
-        LOGGER.warning("Repository sync failed; API will continue unchanged: %s", error)
+        message = (getattr(error, "stderr", None) or str(error)).strip()
+        _set_state(updating=False, error=message)
+        LOGGER.warning("Repository sync failed; API will continue unchanged: %s", message)
         return False
+    finally:
+        _sync_lock.release()
+
+
+def update_in_background():
+    """Start a pull now, whatever the auto-update preference. Returns False if one is running."""
+    if _sync_lock.locked():
+        return False
+    _set_state(updating=True, error=None)
+    def run():
+        try:
+            sync_once(wait=True)
+        finally:
+            _set_state(updating=False)
+    threading.Thread(target=run, name="repository-update", daemon=True).start()
+    return True
 
 
 def restart_process():
@@ -88,14 +236,17 @@ def _run():
     if _stop.wait(_interval("NCAA_REPO_SYNC_STARTUP_DELAY", DEFAULT_STARTUP_DELAY)):
         return
     while not _stop.is_set():
-        sync_once()
+        if auto_update_enabled():
+            sync_once()
+        else:
+            # Still fetch, so Settings can say updates are waiting.
+            status(fetch=True)
         _stop.wait(_interval("NCAA_REPO_SYNC_INTERVAL", DEFAULT_INTERVAL))
 
 
 def start():
     global _thread
-    enabled = os.getenv("NCAA_REPO_SYNC_ENABLED", "1").lower() not in {"0", "false", "no", "off"}
-    if not enabled or (_thread is not None and _thread.is_alive()):
+    if not env_enabled() or (_thread is not None and _thread.is_alive()):
         return
     _thread = threading.Thread(target=_run, name="repository-sync", daemon=True)
     _thread.start()

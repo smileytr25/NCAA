@@ -141,6 +141,10 @@ app = Flask(__name__)
 CORS(app)
 app.teardown_appcontext(close_query_connection)
 
+# Version and update controls; also serves frontend/dist when NCAA_SERVE_FRONTEND=1 (the desktop app).
+from utility.desktop_api import register as register_desktop_routes
+register_desktop_routes(app)
+
 from utility.sqlite_sync import SNAPSHOTS
 from modeling.model_prediction import MODEL_DIR, load_models
 _snapshot_refresh_lock = threading.Lock()
