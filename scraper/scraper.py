@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from utility.db import get_db_connection
 from utility.util import arizona_today, get_season
 from utility.rate_limiter import RateLimiter
+from utility.player_identity import repair_mojibake
 
 load_dotenv()
 
@@ -22,11 +23,7 @@ def normalize_name(s):
     if s is None:
         return None
 
-    try:
-        s = s.encode("latin1").decode("utf-8")
-    except (UnicodeEncodeError, UnicodeDecodeError):
-        pass
-
+    s = repair_mojibake(s)
     s = unicodedata.normalize("NFKC", s)
     s = s.replace("’", "'").replace("‘", "'")
 
@@ -45,7 +42,9 @@ def get_game_box_score(game_link: str, date: str, gameID: str) -> pd.DataFrame:
         time.sleep(int(r.headers['Retry-After']))
         SPORTS_REFERENCE_RATE_LIMITER.acquire()
         r = requests.get(box_score_url)
-    
+    # Sports Reference serves UTF-8 without a charset header; requests would guess Latin-1.
+    r.encoding = "utf-8"
+
     soup = BeautifulSoup(r.text, "html.parser")
     comments = soup.find_all(string=lambda s: isinstance(s, Comment))
 
@@ -100,6 +99,7 @@ def get_day_games(date: str):
         time.sleep(int(r.headers['Retry-After']))
         SPORTS_REFERENCE_RATE_LIMITER.acquire()
         r = requests.get(day_scores_url.format(month, day, year))
+    r.encoding = "utf-8"
 
     soup = BeautifulSoup(r.text, "html.parser")
     summaries = soup.find("div", class_="game_summaries")

@@ -1,11 +1,11 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight, BookmarkCheck, BookmarkPlus, ChevronRight, Play } from "lucide-react";
+import { ArrowUpRight, BookmarkCheck, BookmarkPlus, Play } from "lucide-react";
 import { TeamMark } from "../ui";
 import EvidenceBrief from "./EvidenceBrief";
 import WatchOptions from "../WatchOptions";
 import AssessButton from "../companion/AssessButton";
-import { formatDate, formatNumber } from "../../lib/api";
-import { gameEntry, teamEntry } from "../../lib/marchNotebook";
+import { formatDate } from "../../lib/api";
+import { gameEntry } from "../../lib/marchNotebook";
 
 function PlayingStyle({ style }) {
     if (!style?.labels?.length) return null;
@@ -19,29 +19,6 @@ function SaveButton({ saved, onClick, children }) {
     return <button type="button" onClick={onClick} aria-pressed={saved} className={`btn btn-sm ${saved ? "btn-secondary text-accent" : "btn-secondary"}`}>
         {saved ? <BookmarkCheck aria-hidden="true" size={15} strokeWidth={2} /> : <BookmarkPlus aria-hidden="true" size={15} strokeWidth={2} />}{saved ? "Saved" : children}
     </button>;
-}
-
-export function TeamStudyCard({ team, saved, onSave, onFilm, onTrapezoid, onDiscard }) {
-    return <article className="card flex min-w-0 flex-col p-5">
-        <div className="flex items-center justify-between gap-3 text-[13px] text-slate-500"><span className="truncate">{team.conference}</span><span className="shrink-0 tabular-nums">{team.wins}–{team.losses}</span></div>
-        <Link to={`/teams/${encodeURIComponent(team.team)}`} className="group mt-3 flex items-center gap-3">
-            <TeamMark name={team.team} src={team.logo_url} size="h-11 w-11" />
-            <div className="min-w-0"><h3 className="truncate text-[19px] font-semibold tracking-[-0.015em] text-slate-100 transition-colors group-hover:text-accent">{team.team}</h3><p className="text-[13px] font-medium text-accent">{team.kenpom_rank ? `KenPom #${team.kenpom_rank}` : "KenPom unavailable"}</p></div>
-        </Link>
-        <PlayingStyle style={team.style} />
-        <dl className="stat-grid my-5 grid-cols-3 !bg-canvas">{[["Adj. offense", team.off_rating], ["Adj. defense", team.def_rating], ["Tempo", team.tempo]].map(([label, value]) => <div key={label} className="px-3 py-2.5 text-center"><dt className="text-[11px] text-slate-500">{label}</dt><dd className="mt-0.5 text-[15px] font-semibold tabular-nums text-slate-100">{formatNumber(value)}</dd></div>)}</dl>
-        <EvidenceBrief brief={team.brief} />
-        {team.next_test && <div className="mt-5 border-t border-line pt-4"><p className="text-[12px] text-slate-500">Next on the calendar</p><p className="mt-0.5 text-[13px] leading-5 text-slate-300">{formatDate(team.next_test.date)} · {team.next_test.opponent}{team.next_test.opponent_rank ? ` · KP #${team.next_test.opponent_rank}` : ""}</p></div>}
-        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-5">
-            <SaveButton saved={saved} onClick={() => onSave(teamEntry(team))}>Track team</SaveButton>
-            <button type="button" onClick={() => onFilm(team.team)} className="btn btn-accent-ghost btn-sm gap-0.5 pr-2">See games<ChevronRight aria-hidden="true" size={15} strokeWidth={2} /></button>
-            <div className="ml-auto flex items-center">
-                <button type="button" onClick={() => onTrapezoid(team.team)} className="btn btn-ghost btn-sm px-2.5">Trapezoid</button>
-                <Link to={`/teams/${encodeURIComponent(team.team)}/analytics`} className="btn btn-ghost btn-sm px-2.5">Analytics</Link>
-                {onDiscard && <button type="button" onClick={() => onDiscard(team)} aria-label={`Discard ${team.team} from team radar`} className="btn btn-danger-ghost btn-sm px-2.5">Discard</button>}
-            </div>
-        </div>
-    </article>;
 }
 
 export function FilmStudyCard({ game, index, showScores, saved, watched, onSave, onDiscard }) {

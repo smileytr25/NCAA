@@ -32,9 +32,9 @@ def observations(row):
 class ScoutingEvidenceTests(unittest.TestCase):
     def test_selection_totals_match_ordering(self):
         result = build([box()])
-        for row, score in [(result['radar'][0], 'radar_score'), (result['games'][0], 'study_score')]:
-            self.assertAlmostEqual(sum(p['points'] for p in row['selection']['components']), row[score])
-            self.assertEqual(row[score], row['brief']['selection']['total'])
+        row = result['games'][0]
+        self.assertAlmostEqual(sum(p['points'] for p in row['selection']['components']), row['study_score'])
+        self.assertEqual(row['study_score'], row['brief']['selection']['total'])
 
     def test_game_baseline_excludes_same_day_and_future(self):
         previous = [box(f'old{i}', f'2026-11-0{i+1}', team_fg3m=4, team_fg3a=20) for i in range(3)]
@@ -113,7 +113,8 @@ class ScoutingEvidenceTests(unittest.TestCase):
 
     def test_briefs_have_plain_observations_and_film_team_profiles(self):
         result = build([box()])
-        for row in (result['radar'][0], result['games'][0]):
+        sleeper = next(row for row in result['teams'] if row['team'] == 'Sleeper')
+        for row in (sleeper, result['games'][0]):
             self.assertTrue(row['brief']['observations'])
             self.assertNotIn('cases', row['brief'])
             self.assertTrue(all('question' not in n and 'lenses' not in n for n in row['brief']['observations']))

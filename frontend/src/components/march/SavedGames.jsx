@@ -1,23 +1,32 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, Eye, Trash2 } from "lucide-react";
+import { ArrowDownUp, ChevronRight, Eye, Trash2 } from "lucide-react";
 import { formatDate } from "../../lib/api";
 import { activeNotebook, gameTeams, notebookEntryMatches } from "../../lib/marchNotebook";
 import { FilmGameDetails } from "./StudyCards";
 import EvidenceBrief from "./EvidenceBrief";
-import { SearchField, SectionHeading } from "../ui";
+import { SearchField, SectionHeading, Segmented } from "../ui";
+import { sortSaved } from "../../lib/gameSort";
+
+const SORTS = [["marquee", "Marquee"], ["date", "Date"], ["team", "Team"]];
 
 // Saved film assignments and tracked teams. A game leaves this list when it is marked watched.
 export default function SavedGames({ entries, update, remove, onExplore, onWatched }) {
     const [query, setQuery] = useState("");
+    const [sort, setSort] = useState("marquee");
+    const [reverse, setReverse] = useState(false);
     const allItems = Object.values(activeNotebook(entries));
-    const items = allItems.filter((item) => notebookEntryMatches(item, query));
+    const items = sortSaved(allItems.filter((item) => notebookEntryMatches(item, query)), sort, reverse);
     const watched = Object.values(entries).filter((item) => item.kind === "game" && item.watched).length;
     const markWatched = (item) => update(item.id, { watched: true, watched_at: new Date().toISOString() });
     return <section aria-label="Saved games">
-        <SectionHeading title="Saved games" caption="Film you saved from the film room, and teams you’re tracking. Mark a game watched when you’ve seen it. Saved in this browser, by season."
+        <SectionHeading title="Saved games"
             action={watched > 0 ? <button type="button" onClick={onWatched} className="inline-flex h-8 items-center gap-0.5 text-sm font-medium text-accent hover:text-accent-hover">{watched} watched<ChevronRight aria-hidden="true" size={16} strokeWidth={2} /></button> : null} />
-        {allItems.length > 0 && <div className="mb-5 flex flex-wrap items-center gap-3"><SearchField aria-label="Search saved games" value={query} onChange={setQuery} placeholder="Search teams or conferences" className="w-full sm:max-w-sm" />{query.trim() && <p role="status" className="text-[13px] text-slate-400">{items.length} of {allItems.length} · <button type="button" onClick={() => setQuery("")} className="link">Clear</button></p>}</div>}
+        {allItems.length > 0 && <div className="mb-5 flex flex-wrap items-center gap-3"><SearchField aria-label="Search saved games" value={query} onChange={setQuery} placeholder="Search teams or conferences" className="w-full sm:max-w-sm" />{query.trim() && <p role="status" className="text-[13px] text-slate-400">{items.length} of {allItems.length} · <button type="button" onClick={() => setQuery("")} className="link">Clear</button></p>}
+            <div className="flex items-center gap-2 sm:ml-auto">
+                <Segmented size="sm" label="Sort saved games" value={sort} onChange={setSort} options={SORTS} />
+                <button type="button" onClick={() => setReverse((value) => !value)} aria-pressed={reverse} aria-label="Reverse sort order" title="Reverse sort order" className={`icon-btn h-8 w-8 ${reverse ? "!text-accent" : ""}`}><ArrowDownUp aria-hidden="true" size={15} strokeWidth={2} /></button>
+            </div></div>}
         {allItems.length > 0 && !items.length && <p className="rounded-2xl px-6 py-10 text-center text-sm text-slate-400" style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}>Nothing saved matches “{query.trim()}”.</p>}
         {!allItems.length && <div className="flex flex-col items-center rounded-2xl px-6 py-14 text-center" style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}><p className="text-base font-semibold text-slate-100">No saved games right now.</p><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">Save a film assignment or track a team to see it here. Games you’ve watched are in the Watched list.</p><button type="button" onClick={onExplore} className="btn btn-primary mt-5">Find a team to study</button></div>}
         {[["game", "Games to watch"], ["team", "Teams I’m tracking"]].map(([kind, title]) => {

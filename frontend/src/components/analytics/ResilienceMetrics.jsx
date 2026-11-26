@@ -9,7 +9,7 @@ export default function ResilienceMetrics({ data }) {
     return <>
         <StatGrid className="grid-cols-2 lg:grid-cols-3">
             {cards.map(([label, record, detail]) => <Metric key={label} label={label} value={record.games ? `${record.wins}–${record.games - record.wins}` : "—"} detail={`${detail} · ${record.games} games${record.games ? ` · ${percent(record.win_pct)}` : ""}`} />)}
-            <Metric label="Margin variability" value={formatNumber(data.margin_sd)} detail={`Std. deviation over ${data.games} games · lower is steadier`} />
+            <Metric label="Margin variability" value={formatNumber(data.margin_sd)} detail={`Std. deviation over ${data.games} games`} />
         </StatGrid>
         <div className="card mt-4 p-5 sm:p-6">
             <div className="mb-5 flex flex-wrap justify-between gap-3 text-[13px] text-slate-400"><span>Average margin <span className="font-semibold tabular-nums text-slate-100">{signed(data.average_margin)}</span></span><span>20+ point wins <span className="font-semibold text-positive">{data.blowout_wins}</span> · losses <span className="font-semibold text-negative">{data.blowout_losses}</span></span></div>
@@ -19,6 +19,5 @@ export default function ResilienceMetrics({ data }) {
                 <span className={`text-right font-semibold tabular-nums ${game.margin > 0 ? "text-positive" : "text-negative"}`}>{signed(game.margin)}</span>
             </Link>)}</div>
         </div>
-        <p className="mt-3 text-[12px] leading-5 text-slate-500">Close-game records describe final scores, not late-game possessions. These are separate signals with sample sizes shown, not a composite resilience rating. Venue splits depend on the stored location labels.</p>
     </>;
 }

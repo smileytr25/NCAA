@@ -6,10 +6,9 @@ from urllib.parse import urlencode
 from utility.game_broadcasts import name_key
 from utility.standings import team_resolver
 from utility.team_analytics import ratio
-from utility.scouting import VERSION, game_brief, game_selection, team_brief, team_selection, playing_style
+from utility.scouting import VERSION, game_brief, game_selection, team_brief, playing_style
 from utility.team_analytics import four_factors
 
-POWER_CONFERENCES = {'ACC', 'SEC', 'B10', 'B1G', 'B12', 'BE', 'Big Ten', 'Big 12', 'Big East'}
 
 
 def _number(value):
@@ -103,12 +102,10 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
              for key in ('efg', 'ball_security', 'rebounding', 'defense', 'three_rate')}
 
     styles = {name: playing_style(rating, profiles.get(name, {}), kp) for name, rating in kp.items()}
-    radar, teams = [], []
+    teams = []
     for name, record in members.items():
         rating = kp.get(name, {})
         rank = _rank(rating)
-        # Top-15 predictive teams are already obvious, even without an AP poll.
-        eligible = rank is not None and 16 <= rank <= 100 and (poll.get(name, {}).get('rank') or 999) > 25
         profile = profiles.get(name, _profile([]))
         signals, toolkit = [], []
         for key, label, high in (('efg', 'Efficient shooting', True), ('ball_security', 'Ball security', False),
@@ -120,7 +117,7 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
             toolkit.append(dict(key=key, label=label, value=value, percentile=percentile, cohort_size=len(pool)))
             if percentile is not None and percentile >= 75:
                 signals.append(dict(label=label, detail=f'{value:.1f}% · {percentile}th percentile in the stored D-I sample'))
-        quality_wins, road_wins = 0, 0
+        quality_wins = 0
         results = []
         for game in completed:
             if name not in (game['away_team'], game['home_team']):
@@ -130,13 +127,9 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
             won = game['away_points'] > game['home_points'] if away else game['home_points'] > game['away_points']
             opponent_rank = _rank(kp.get(opponent, {}))
             quality_wins += int(won and opponent_rank is not None and opponent_rank <= 75)
-            road_wins += int(won and away and game.get('neutral_site') is False)
             results.append(dict(gameid=game['gameid'], date=str(game['date'])[:10], opponent=opponent,
                 opponent_rank=opponent_rank, won=won,
                 margin=game['away_points']-game['home_points'] if away else game['home_points']-game['away_points']))
-        box_strengths = [metric['label'] for metric in toolkit if metric['key'] != 'three_rate'
-                         and metric['percentile'] is not None and metric['percentile'] >= 75
-                         and metric['cohort_size'] >= 8]
         offense_rank, defense_rank = rating.get('off_rating_rank'), rating.get('def_rating_rank')
         if offense_rank is not None and offense_rank <= min(defense_rank or 999, 75):
             signals.append(dict(label='Offensive ceiling', detail=f'KenPom offense #{offense_rank}; a ratings lead to test on film'))
@@ -164,32 +157,11 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
                    style=styles.get(name) or playing_style({}, profile, kp),
                    sample_games=profile['games'], signals=signals[:3], toolkit=toolkit,
                    next_test=next_test, quality_wins=quality_wins)
-        row['selection'] = (team_selection(row, quality_wins, road_wins, len(box_strengths),
-            record['conference'] not in POWER_CONFERENCES, bool(poll)) if eligible else
-            dict(total=0, components=[], eligibility='Available through team search; outside the curated radar criteria.', curation='Search includes every team in the selected season.'))
-        row['radar_score'] = row['selection']['total']
         row['brief'] = team_brief(row, profile, rating, toolkit, results, next_test, cutoff,
                                  str(rating.get('ranking_date') or cutoff)[:10], profiles)
         row['question'] = row['brief']['observations'][0]['text'] if row['brief']['observations'] else row['brief']['summary']
         row['caution'] = row['brief']['coverage']
         teams.append(row)
-        if eligible:
-            radar.append(row)
-    radar.sort(key=lambda r: (-r['radar_score'], r['kenpom_rank'], r['team']))
-    # Keep the radar useful beyond the highest-ranked power-conference leftovers.
-    selected, conference_counts = [], Counter()
-    smaller = [row for row in radar if row['conference'] not in POWER_CONFERENCES]
-    for pool, target in ((smaller, 9), (radar, 18)):
-        for row in pool:
-            if len(selected) >= target:
-                break
-            if row in selected or conference_counts[row['conference']] >= 3:
-                continue
-            selected.append(row)
-            conference_counts[row['conference']] += 1
-    selected.sort(key=lambda r: (r['conference'] in POWER_CONFERENCES, -r['radar_score'], r['team']))
-    radar_lookup = {row['team']: row for row in selected}
-    radar_names = set(radar_lookup)
     film, reserve_film, searched_film = [], [], []
     search_terms = [name_key(word) for word in film_search.split() if name_key(word)]
     search_team = resolve(film_team) if film_team else None
@@ -199,7 +171,6 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
         ar, hr = _rank(a), _rank(h)
         if ar is None or hr is None or not (1 <= ar <= 150 and 1 <= hr <= 150):
             continue
-        on_radar = [name for name in (away, home) if name in radar_names]
         both_good = ar is not None and hr is not None and max(ar, hr) <= 100
         curated_candidate = away in members and home in members
         searchable_text = name_key(f'{away} vs {home} {str(game["date"])[:10]}')
@@ -221,14 +192,12 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
         for name in (away, home):
             earlier = [row for row in by_team.get(name, []) if str(row['date'])[:10] < str(game['date'])[:10]]
             baselines[name] = _profile(earlier)
-        selection = game_selection(game, on_radar, (ar, hr), tempo_gap, actual, baselines)
+        selection = game_selection(game, (ar, hr), tempo_gap, actual, baselines)
         if not curated_candidate:
             selection['eligibility'] = 'Additional completed season game; outside the curated film criteria.'
-        brief = game_brief(game, (a, h), actual, baselines, on_radar, selection, cutoff,
+        brief = game_brief(game, (a, h), actual, baselines, selection, cutoff,
                            str(a.get('ranking_date') or h.get('ranking_date') or 'unavailable')[:10], profiles)
         tags = []
-        if on_radar:
-            tags.append('Radar test')
         if next(p['points'] for p in selection['components'] if p['id'] == 'upset'):
             tags.append('Upset anatomy')
         if margin <= 6:
@@ -245,7 +214,7 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
         query = f"{away} vs {home} {str(game['date'])[:10]} college basketball full game replay"
         card = dict(game, date=str(game['date'])[:10], tags=tags, brief=brief, selection=selection,
                          team_profiles={name: dict(kp.get(name, {}), style=styles.get(name)) for name in (away, home)},
-                         away_kenpom_rank=ar, home_kenpom_rank=hr, radar_teams=on_radar,
+                         away_kenpom_rank=ar, home_kenpom_rank=hr,
                          away_logo=members.get(away, {}).get('logo_url') or a.get('logo_url'),
                          home_logo=members.get(home, {}).get('logo_url') or h.get('logo_url'),
                          study_score=selection['total'], evidence=evidence,
@@ -284,13 +253,12 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
             logo_url=members[name].get('logo_url') or rating.get('logo_url'),
             kenpom_rank=_rank(rating), ap_rank=poll.get(name, {}).get('rank'),
             tempo=tempo, net_rating=round(net, 3), off_rating=offense, def_rating=defense,
-            wins=members[name]['wins'], losses=members[name]['losses'], on_radar=name in radar_names,
+            wins=members[name]['wins'], losses=members[name]['losses'],
             sample_games=profiles.get(name, {}).get('games', 0),
             off_rating_rank=rating.get('off_rating_rank'), def_rating_rank=rating.get('def_rating_rank'), style=styles.get(name)))
     trapezoid_points.sort(key=lambda r: (r['kenpom_rank'] or 999, r['team']))
-    return dict(season=season, as_of=cutoff, radar=selected, teams=sorted(teams, key=lambda r: r["team"]), games=queue,
-                queue_version=3,
-                radar_candidate_names=[row['team'] for row in radar],
+    return dict(season=season, as_of=cutoff, teams=sorted(teams, key=lambda r: r["team"]), games=queue,
+                queue_version=4,
                 # Shared profiles avoid repeating large KenPom/style objects for every reserve.
                 film_profiles={name: dict(rating, style=styles.get(name)) for name, rating in kp.items()},
                 film_candidates=[{key: value for key, value in row.items() if key != 'team_profiles'} for row in film + reserve_film],
@@ -298,7 +266,7 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
                 trapezoid=dict(points=trapezoid_points, version='hammer-2025-reconstruction-v1'),
                 game_watch=[dict(date=str(g["date"])[:10], away_team=g["away_team"], home_team=g["home_team"],
                                  watch=g.get("watch"), espn_scheduled_at=g.get("espn_scheduled_at")) for g in completed],
-                completed_games=len(completed), eligible_radar_teams=len(radar),
+                completed_games=len(completed),
                 kenpom_date=max((str(r['ranking_date'])[:10] for r in kp.values()), default=None),
                 poll_date=max((str(r['poll_date'])[:10] for r in poll.values()), default=None),
                 box_score_teams=sum(r['games'] >= 3 for r in profiles.values()))

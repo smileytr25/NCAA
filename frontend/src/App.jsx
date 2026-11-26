@@ -9,6 +9,7 @@ import Stats from "./pages/Stats";
 import Rankings from "./pages/Rankings";
 import Bracketology from "./pages/Bracketology";
 import Watchlists from "./pages/Watchlists";
+import Scouting from "./pages/Scouting";
 import TeamDetail from "./pages/TeamDetail";
 import TeamTransition from "./pages/TeamTransition";
 import TeamAnalytics from "./pages/TeamAnalytics";
@@ -53,6 +54,7 @@ function App() {
               <Route path="/rankings" element={<Rankings />} />
               <Route path="/bracketology" element={<Bracketology />} />
               <Route path="/march-lab" element={<Suspense fallback={<PageShell><DataState loading skeleton={<SkeletonCards count={6} />} /></PageShell>}><MarchLab /></Suspense>} />
+              <Route path="/scouting" element={<Scouting />} />
               <Route path="/watchlists" element={<Watchlists />} />
               <Route path="/booklet" element={<Suspense fallback={<PageShell><DataState loading skeleton={<SkeletonCards count={4} />} /></PageShell>}><Booklet /></Suspense>} />
               <Route path="/model-evaluation" element={<ModelEvaluation />} />

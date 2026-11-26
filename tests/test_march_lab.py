@@ -19,6 +19,10 @@ def ranking(team, rank, **kwargs):
                 off_rating=110, def_rating=100, tempo=kwargs.pop('tempo', 68), **kwargs)
 
 
+def team_row(result, name='Sleeper'):
+    return next(row for row in result['teams'] if row['team'] == name)
+
+
 def game(away='Sleeper', home='Elite', **kwargs):
     row = dict(gameid='one', season=SEASON, date='2026-11-04', away_team=away,
                home_team=home, away_points=76, home_points=73)
@@ -32,9 +36,11 @@ class MarchLabTests(unittest.TestCase):
                     ap=[], upcoming=[], mappings=[], season=SEASON, cutoff=CUTOFF)
         return build_march_lab(**dict(args, **overrides))
 
-    def test_focuses_on_less_obvious_teams_and_surfaces_useful_film(self):
+    def test_surfaces_useful_film_without_a_radar_list(self):
         result = self.build()
-        self.assertEqual([r['team'] for r in result['radar']], ['Sleeper'])
+        self.assertNotIn('radar', result)
+        self.assertNotIn('Radar test', result['games'][0]['tags'])
+        self.assertNotIn('radar', {part['id'] for part in result['games'][0]['selection']['components']})
         film = result['games'][0]
         self.assertIn('Upset anatomy', film['tags'])
         self.assertIn('Style clash', film['tags'])
@@ -42,12 +48,12 @@ class MarchLabTests(unittest.TestCase):
         query = parse_qs(urlparse(film['replay_search_url']).query)['search_query'][0]
         self.assertIn('Sleeper vs Elite 2026-11-04', query)
         self.assertIn('full game replay', query)
-        self.assertIn('0 box-score games', result['radar'][0]['caution'])
-        self.assertIn('AP poll unavailable', result['radar'][0]['signals'][0]['detail'])
+        self.assertIn('0 box-score games', team_row(result)['caution'])
+        self.assertIn('AP poll unavailable', team_row(result)['signals'][0]['detail'])
 
     def test_early_season_ratings_supply_observations_without_box_claims(self):
         result = self.build(kenpom=[ranking('Sleeper', 40, off_rating_rank=18, def_rating_rank=100), ranking('Elite', 3)])
-        row = result['radar'][0]
+        row = team_row(result)
         self.assertTrue(any('#18 on offense' in n['text'] for n in row['brief']['observations']))
         self.assertIn('Sleeper (KP #40)', result['games'][0]['brief']['summary'])
         self.assertEqual(row['sample_games'], 0)
@@ -57,7 +63,6 @@ class MarchLabTests(unittest.TestCase):
         result = self.build(standings=[member('Sleeper'), member('Elite'), member('Longshot'), member('Unrated')],
             kenpom=[ranking('Sleeper', 40), ranking('Elite', 3), ranking('Longshot', 250)],
             ap=[dict(team='Elite', rank=1, season=SEASON, poll_date='2026-11-02')])
-        self.assertEqual([r['team'] for r in result['radar']], ['Sleeper'])
         teams = {r['team']: r for r in result['teams']}
         self.assertEqual(set(teams), {'Sleeper', 'Elite', 'Longshot', 'Unrated'})
         self.assertEqual(teams['Elite']['kenpom_rank'], 3)
@@ -65,7 +70,6 @@ class MarchLabTests(unittest.TestCase):
         self.assertIsNone(teams['Unrated']['kenpom_rank'])
         self.assertIn('no same-season KenPom', teams['Unrated']['brief']['summary'])
         self.assertTrue(all('brief' in row and 'style' in row for row in teams.values()))
-        self.assertEqual({p['team'] for p in result['trapezoid']['points'] if p['on_radar']}, {'Sleeper'})
 
     def test_film_search_includes_games_outside_curated_criteria_and_caps(self):
         games = [game('Longshot', 'Unrated', gameid=str(i), date=f'2026-11-0{i+1}') for i in range(6)]
@@ -101,11 +105,6 @@ class MarchLabTests(unittest.TestCase):
         self.assertEqual(uncurated['games'], [])
         self.assertEqual(uncurated['game_watch'][0]['watch'], watch)
 
-    def test_poll_ranked_and_top_15_teams_are_excluded(self):
-        poll = [dict(team='Sleeper', rank=22, season=SEASON, poll_date='2026-11-02')]
-        self.assertEqual(self.build(ap=poll)['radar'], [])
-        self.assertEqual(self.build(kenpom=[ranking('Sleeper', 15)])['radar'], [])
-
     def test_future_and_prior_season_results_ratings_and_polls_do_not_leak(self):
         future_poll = dict(team='Sleeper', rank=10, season=SEASON, poll_date='2026-11-09')
         old_poll = dict(future_poll, season='2025-26', poll_date='2026-03-01')
@@ -114,10 +113,10 @@ class MarchLabTests(unittest.TestCase):
                             kenpom=[ranking('Sleeper', 40), ranking('Elite', 3)])
         self.assertEqual(result['completed_games'], 0)
         self.assertEqual(result['poll_date'], None)
-        self.assertEqual(len(result['radar']), 1)
+        self.assertEqual(team_row(result)['kenpom_rank'], 40)
         old = dict(ranking('Sleeper', 40), season='2025-26')
         future = dict(ranking('Sleeper', 40), ranking_date='2026-11-08')
-        self.assertEqual(self.build(kenpom=[old, future])['radar'], [])
+        self.assertIsNone(team_row(self.build(kenpom=[old, future]))['kenpom_rank'])
 
     def test_espn_finals_fill_gaps_without_duplicate_or_live_games(self):
         mappings = [dict(source_name='S', canonical_name='Sleeper')]
@@ -137,22 +136,19 @@ class MarchLabTests(unittest.TestCase):
                    team_ftm=15, team_tov=8, team_orb=10, team_drb=20,
                    opponent_fgm=20, opponent_fg3m=5, opponent_fga=60, opponent_fg3a=20,
                    opponent_fta=15, opponent_ftm=10, opponent_tov=12, opponent_orb=8, opponent_drb=20)
-        sparse = self.build(boxes=[box])['radar'][0]
+        sparse = team_row(self.build(boxes=[box]))
         self.assertTrue(all(r['percentile'] is None for r in sparse['toolkit']))
         self.assertIn('1 box-score game', sparse['caution'])
-        full = self.build(boxes=[dict(box, gameid=str(i)) for i in range(3)])['radar'][0]
+        full = team_row(self.build(boxes=[dict(box, gameid=str(i)) for i in range(3)]))
         shooting = next(r for r in full['toolkit'] if r['key'] == 'efg')
         self.assertEqual(shooting['value'], 50)
         self.assertEqual(shooting['percentile'], 50)
 
-    def test_radar_spreads_across_conferences_and_film_caps_team_repeats(self):
+    def test_film_caps_team_repeats(self):
         members = [member('Elite', 'ACC')] + [member(f'Sleeper{i}', f'Conf{i // 5}') for i in range(20)]
         kp = [ranking('Elite', 3)] + [ranking(f'Sleeper{i}', 20+i) for i in range(20)]
         games = [game(f'Sleeper{i}', 'Elite', gameid=str(i)) for i in range(20)]
         result = self.build(standings=members, kenpom=kp, games=games)
-        confs = [r['conference'] for r in result['radar']]
-        self.assertTrue(all(confs.count(conf) <= 3 for conf in set(confs)))
-        self.assertGreater(len(result['radar_candidate_names']), len(result['radar']))
         self.assertLessEqual(sum('Elite' in (g['away_team'], g['home_team']) for g in result['games']), 4)
 
     def test_season_reserves_include_games_outside_curated_ratings(self):
@@ -174,7 +170,7 @@ class MarchLabTests(unittest.TestCase):
         self.assertEqual(len(snapshot['film_candidates']), 45)
         self.assertTrue(all('team_profiles' not in row for row in snapshot['film_candidates']))
         self.assertEqual(len(snapshot['film_profiles']), 90)
-        self.assertEqual(snapshot['queue_version'], 3)
+        self.assertEqual(snapshot['queue_version'], 4)
         def notebook_id(row):
             return f"game:{row['date']}:{'|'.join(sorted((row['away_team'], row['home_team'])))}"
         saved = [notebook_id(row) for row in first[:6]]
@@ -202,8 +198,7 @@ class MarchLabTests(unittest.TestCase):
         points = {point['team']: point for point in result['trapezoid']['points']}
         self.assertEqual(set(points), {'Sleeper', 'Elite'})
         self.assertEqual(points['Sleeper']['net_rating'], 10)
-        self.assertTrue(points['Sleeper']['on_radar'])
-        self.assertFalse(points['Elite']['on_radar'])
+        self.assertNotIn('on_radar', points['Sleeper'])
         self.assertEqual(points['Sleeper']['tempo'], 68)
 
     def test_trapezoid_rejects_missing_nonfinite_and_wrong_season_metrics(self):
@@ -215,7 +210,7 @@ class MarchLabTests(unittest.TestCase):
 
     def test_empty_season_is_an_honest_empty_state(self):
         result = self.build(standings=[], games=[], kenpom=[])
-        self.assertEqual(result['radar'], [])
+        self.assertEqual(result['teams'], [])
         self.assertEqual(result['games'], [])
         self.assertEqual(result['kenpom_date'], None)
 

@@ -18,6 +18,5 @@ export default function ProductionConcentration({ data }) {
                 <div className="meter"><span style={{ width: `${player.share}%`, animationDelay: `${Math.min(i, 10) * 35}ms` }} /></div>
             </div>
         </div>)}{!selected?.players.length && <p className="text-sm text-slate-500">No player production available.</p>}</div>
-        <p className="mt-6 text-[12px] leading-5 text-slate-500">Shares use all stored player totals for this team. Effective contributors = 1 / sum of squared shares: five equal contributors gives 5; one player producing everything gives 1. Concentration describes dependence, not player quality.</p>
     </div>;
 }

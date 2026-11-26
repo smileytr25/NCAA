@@ -7,10 +7,14 @@ import { Skeleton } from "../ui/Skeleton";
 
 export function TransitionMetrics({ data }) {
     const retained = (stat) => data.retention.find((row) => row.stat === stat)?.percent;
-    return <div className="stat-grid grid-cols-2 sm:grid-cols-4">
-        {[["Returning minutes", percent(retained("mp"))], ["Returning points", percent(retained("pts"))],
-            ["Roster continuity", percent(data.roster_retention_percent)], ["Experience change", signed(data.experience.change)]].map(([label, value]) =>
-            <div key={label} className="stat"><p className="stat-label">{label}</p><p className="stat-value">{value}</p></div>)}
+    const recruiting = data.recruiting_class;
+    const tiles = [["Returning minutes", percent(retained("mp"))], ["Returning points", percent(retained("pts"))],
+        ["Roster continuity", percent(data.roster_retention_percent)], ["Experience change", signed(data.experience.change)]];
+    if (recruiting) tiles.push([`${recruiting.class_year} recruiting class`, recruiting.rank ? `No. ${recruiting.rank}` : "Unranked",
+        recruiting.rank ? `ESPN top ${recruiting.ranked_teams}` : recruiting.espn_100_commits ? `${recruiting.espn_100_commits} SC Next 100 signee${recruiting.espn_100_commits === 1 ? "" : "s"}` : "Outside ESPN’s top 25"]);
+    return <div className={`stat-grid grid-cols-2 ${tiles.length > 4 ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-4"}`}>
+        {tiles.map(([label, value, detail]) =>
+            <div key={label} className="stat"><p className="stat-label">{label}</p><p className="stat-value">{value}</p>{detail && <p className="mt-1 text-[12px] text-slate-500">{detail}</p>}</div>)}
     </div>;
 }
 

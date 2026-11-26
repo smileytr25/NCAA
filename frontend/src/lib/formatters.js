@@ -27,3 +27,10 @@ export function formatShortDate(value) {
     if (!Number.isFinite(date.getTime())) return String(value);
     return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date);
 }
+
+/** Short date of a tip-off timestamp in the same zone formatGameTime uses, so date and time agree. */
+export function formatGameDate(value) {
+    const date = new Date(value);
+    if (!value || !Number.isFinite(date.getTime())) return null;
+    return new Intl.DateTimeFormat("en-US", { timeZone: "America/Phoenix", month: "short", day: "numeric" }).format(date);
+}

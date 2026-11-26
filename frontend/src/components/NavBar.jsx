@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { ThemeContext } from "../context/theme";
 import { createPortal } from "react-dom";
 import { NavLink, useLocation } from "react-router-dom";
-import { ArrowLeftRight, BarChart3, Bookmark, CalendarDays, ChevronDown, House, LayoutGrid, ListOrdered, Menu, NotebookPen, Settings, Shield, Target, Trophy, Users, X, BookOpen } from "lucide-react";
+import { ArrowLeftRight, BarChart3, Binoculars, Bookmark, CalendarDays, ChevronDown, House, LayoutGrid, ListOrdered, Menu, NotebookPen, Settings, Shield, Target, Trophy, Users, X, BookOpen } from "lucide-react";
 import { PRIMARY_NAV, SECONDARY_NAV } from "../config/navigation";
 import TimepointSelector from "./TimepointSelector";
 import { useTimepoint } from "../hooks/useTimepoint";
@@ -14,7 +14,7 @@ import { usePopover } from "./ui/usePopover";
 const ICONS = {
     "/": House, "/today": CalendarDays, "/teams": Shield, "/players": Users, "/stats": BarChart3,
     "/rankings": ListOrdered, "/bracketology": Trophy, "/march-lab": NotebookPen, "/conferences": LayoutGrid,
-    "/matchup": ArrowLeftRight, "/watchlists": Bookmark, "/booklet": BookOpen, "/model-evaluation": Target, "/settings": Settings,
+    "/matchup": ArrowLeftRight, "/scouting": Binoculars, "/watchlists": Bookmark, "/booklet": BookOpen, "/model-evaluation": Target, "/settings": Settings,
 };
 
 function shortDate(value) {

@@ -78,18 +78,15 @@ overwritten by the next data snapshot.
 
 ### March Lab
 `/march-lab` is a workspace for studying teams before the tournament.
-- **Under the radar**: up to 18 teams ranked KenPom 16–100 that are outside the
-  AP Top 25. Each card explains its evidence, the sample-size limits, a question
-  to answer on film, and a next test. Search finds any team.
 - **Film room**: up to 36 completed games worth watching, where both teams are
-  in the KenPom top 150. Games are ranked by radar relevance, opponent strength,
+  in the KenPom top 150. Games are ranked by opponent strength,
   upsets, close finishes, tempo contrasts and neutral sites. Scores stay hidden
   until you reveal them, and each game has a YouTube replay search.
 - **Trapezoid**: every team plotted by adjusted tempo against adjusted margin,
   with an adjustable version of Ryan Hammer's "trapezoid of excellence".
-- **Notebook**: teams you track and games you save, with notes per team, a
-  scouting read, and saved study questions. Search filters by team or
-  conference.
+- **Saved games**: games you save from the film room and teams you track from the
+  Trapezoid, with saved study questions. Search by team or conference, and sort
+  by marquee (combined KenPom rank), date or team, in either direction.
 - **Team notes**: once you mark a game studied, its notes are grouped under
   each team. Search filters by team or opponent.
 

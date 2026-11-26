@@ -10,7 +10,7 @@ import { gameEntry } from '../src/lib/marchNotebook.js';
 test('film and saved games show original streaming listing and the shared source link', async () => {
     const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, ws: false }, appType: 'custom' });
     try {
-        const { FilmStudyCard, TeamStudyCard } = await server.ssrLoadModule('/src/components/march/StudyCards.jsx');
+        const { FilmStudyCard } = await server.ssrLoadModule('/src/components/march/StudyCards.jsx');
         const { default: Notebook } = await server.ssrLoadModule('/src/components/march/SavedGames.jsx');
         const game = { date: '2026-11-04', away_team: 'VCU', home_team: 'Duke', away_points: 70, home_points: 75,
             away_kenpom_rank: 40, home_kenpom_rank: 3, neutral_site: true,
@@ -24,10 +24,6 @@ test('film and saved games show original streaming listing and the shared source
         const filmHtml = renderToStaticMarkup(React.createElement(MemoryRouter, null,
             React.createElement(FilmStudyCard, { game, index: 0, onDiscard() {} })));
         assert.match(filmHtml, /aria-label="Discard VCU vs Duke from film room"/);
-        const teamHtml = renderToStaticMarkup(React.createElement(MemoryRouter, null,
-            React.createElement(TeamStudyCard, { team: { team: 'VCU', conference: 'Atlantic 10' }, onDiscard() {} })));
-        assert.match(teamHtml, /aria-label="Discard VCU from team radar"/);
-        assert.match(teamHtml, />Discard<\/button>/);
         assert.match(filmHtml, />Discard<\/button>/);
         const notebookHtml = renderToStaticMarkup(React.createElement(MemoryRouter, null,
             React.createElement(Notebook, { entries: { [entry.id]: entry } })));

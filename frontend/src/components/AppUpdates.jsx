@@ -115,10 +115,8 @@ export function UpdatesCard() {
 
         {status && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
             <label className="flex cursor-pointer items-center gap-3 text-[14px] text-slate-300">
-                <button type="button" role="switch" aria-checked={status.auto_update} disabled={!status.sync_enabled} onClick={toggleAuto}
-                    className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${status.auto_update ? "bg-accent" : "bg-white/15"}`}>
-                    <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${status.auto_update ? "translate-x-5" : "translate-x-0.5"}`} />
-                </button>
+                <input type="checkbox" role="switch" className="switch disabled:cursor-not-allowed disabled:opacity-40"
+                    checked={Boolean(status.auto_update)} disabled={!status.sync_enabled} onChange={toggleAuto} />
                 Install updates automatically
             </label>
             <p className="text-[12px] text-slate-500">

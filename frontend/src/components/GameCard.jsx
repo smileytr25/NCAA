@@ -5,7 +5,7 @@ import WatchOptions from "./WatchOptions";
 import WatchlistControl from "./WatchlistControl";
 import KenPomBadge from "./KenPomBadge";
 import GamePredictionPanel from "./GamePredictionPanel";
-import { formatGameTime, formatShortDate } from "../lib/api";
+import { formatGameDate, formatGameTime, formatShortDate } from "../lib/api";
 import { TeamMark } from "./ui/Media";
 import { liveGameStatus } from "../lib/liveGameStatus";
 
@@ -66,6 +66,8 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
     const awayDim = final && Number(away_points) < Number(home_points);
     const homeDim = final && Number(home_points) < Number(away_points);
     const time = gamePayload.espn_scheduled_at ? formatGameTime(gamePayload.espn_scheduled_at) : null;
+    // The schedule files late West Coast and Hawaii tips under the Eastern date; take the date from the tip-off itself.
+    const day = formatGameDate(gamePayload.espn_scheduled_at) || formatShortDate(gamePayload.date);
 
     return (
         <article className="game-card card card-interactive flex min-w-0 flex-col">
@@ -76,7 +78,7 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
                         <span className={live ? "font-semibold tabular-nums text-[#ff8a82]" : "font-medium text-slate-400"}>{status}</span>
                         {isUpset && <span className="badge badge-accent">Upset</span>}
                         {isMarquee && <span className="badge">Marquee</span>}
-                        <span className="ml-auto truncate text-[12px] tabular-nums text-slate-500">{formatShortDate(gamePayload.date)}{time ? ` · ${time}` : ""}</span>
+                        <span className="ml-auto truncate text-[12px] tabular-nums text-slate-500">{day}{time ? ` · ${time}` : ""}</span>
                     </div>
                     <div className="mt-2.5 space-y-1.5">
                         <TeamRow name={away_team} logo={gamePayload.away_logo} rank={gamePayload.away_rank} score={away_points} dim={awayDim} />

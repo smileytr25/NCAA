@@ -38,6 +38,17 @@ NET_TEAM_MAPPINGS = {
     "Mississippi Val.": "Mississippi Valley State",
 }
 
+# Sports Reference school-index names (used by the roster import) that differ
+# from the names the rest of the site uses.
+SPORTS_REFERENCE_TEAM_MAPPINGS = {
+    "Brigham Young": "BYU", "Central Connecticut State": "Central Connecticut",
+    "Illinois–Chicago": "UIC", "Long Island University": "LIU", "Louisiana State": "LSU",
+    "Massachusetts–Lowell": "UMass-Lowell", "Nevada–Las Vegas": "UNLV", "Pennsylvania": "Penn",
+    "South Carolina Upstate": "USC Upstate", "Southern Methodist": "SMU",
+    "Southern Mississippi": "Southern Miss", "TAMUCC": "Texas A&M-Corpus Christi",
+    "Tennessee–Martin": "UT-Martin", "Texas Christian": "TCU", "Virginia Commonwealth": "VCU",
+}
+
 LOGO_TEAM_MAPPINGS = {
     "SIU Edwardsville": "SIU-Edwardsville",
     "Sacremento State": "Sacramento State",
@@ -122,6 +133,7 @@ def mapping_rows():
     rows.extend(("team", "logo", source, canonical) for source, canonical in LOGO_TEAM_MAPPINGS.items())
     rows.extend(("team", "kenpom", source, canonical) for source, canonical in KENPOM_TEAM_MAPPINGS.items())
     rows.extend(("team", "ap", source, canonical) for source, canonical in AP_TEAM_MAPPINGS.items())
+    rows.extend(("team", "sports-reference", source, canonical) for source, canonical in SPORTS_REFERENCE_TEAM_MAPPINGS.items())
     rows.extend(("conference", "kenpom", source, canonical) for source, canonical in KENPOM_CONFERENCE_MAPPINGS.items())
     return rows
 

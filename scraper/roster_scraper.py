@@ -12,6 +12,7 @@ from utility.sqlite_compat import execute_values
 from utility.db import get_db_connection
 from utility.rate_limiter import RateLimiter
 from utility.rosters import ROSTER_SCHEMA_SQL
+from utility.seed_name_mappings import SPORTS_REFERENCE_TEAM_MAPPINGS
 from utility.util import get_season
 
 
@@ -108,7 +109,7 @@ def team_resolver(connection, season):
             WHERE mapping_type = 'team'
         """)
         aliases = {}
-        for source, canonical in cursor.fetchall():
+        for source, canonical in [*cursor.fetchall(), *SPORTS_REFERENCE_TEAM_MAPPINGS.items()]:
             if team_key(canonical) in known:
                 aliases.setdefault(team_key(source), set()).add(known[team_key(canonical)])
             if team_key(source) in known:
@@ -124,6 +125,34 @@ def team_resolver(connection, season):
         return next(iter(candidates)) if candidates else name
 
     return resolve
+
+
+def canonicalize_roster_teams(connection):
+    """Record the Sports Reference aliases and rename rosters stored under them.
+
+    Earlier imports kept names like "Texas Christian", which box scores, team
+    pages and transfer lookups know as "TCU".
+    """
+    with connection.cursor() as cursor:
+        renamed = 0
+        for source, canonical in SPORTS_REFERENCE_TEAM_MAPPINGS.items():
+            cursor.execute("""
+                INSERT INTO name_mappings (mapping_type, source, source_name, canonical_name)
+                VALUES ('team', 'sports-reference', %s, %s)
+                ON CONFLICT (mapping_type, source, source_name) DO UPDATE SET canonical_name = EXCLUDED.canonical_name
+            """, (source, canonical))
+            for name in {source, source.replace("–", "-")}:
+                cursor.execute("""
+                    UPDATE team_season_roster SET team = %s
+                    WHERE team = %s AND NOT EXISTS (
+                        SELECT 1 FROM team_season_roster existing
+                        WHERE existing.season = team_season_roster.season
+                          AND existing.team = %s AND existing.player_id = team_season_roster.player_id)
+                """, (canonical, name, canonical))
+                renamed += max(cursor.rowcount or 0, 0)
+    connection.commit()
+    if renamed:
+        print(f"Renamed {renamed} roster rows to site team names", flush=True)
 
 
 def main():
@@ -145,6 +174,7 @@ def main():
             with connection.cursor() as cursor:
                 cursor.execute(ROSTER_SCHEMA_SQL)
             connection.commit()
+            canonicalize_roster_teams(connection)
         if args.migrate_only:
             print("Roster schema ready", flush=True)
             return

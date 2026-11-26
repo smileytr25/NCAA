@@ -43,6 +43,7 @@ from utility.api_db import query_connection, close_query_connection, commit_quer
 from utility.util import get_season, arizona_today
 from utility.rosters import PHOTO_BASE_URL
 from utility.season_transition import STAT_LABELS, build_transition, previous_season
+from utility.recruiting import freshman_class_year, match_recruits
 from utility.team_analytics import FACTOR_STATS, concentration, factor_profile, resilience
 from utility.conference_standings import (
     get_conference_standings,
@@ -1596,8 +1597,83 @@ def team_season_transition(team):
         [row for row in rosters if row["season"] == season],
         [row for row in rosters if row["season"] == prior], prior_stats,
         [(row["source_name"], row["canonical_name"]) for row in aliases])
-    result.update(profile=profile, as_of=as_of.isoformat())
+    result.update(profile=profile, as_of=as_of.isoformat(), recruiting_class=None)
+    if _query("SELECT to_regclass('recruits') AS recruits", one=True)["recruits"]:
+        class_year = freshman_class_year(season)
+        recruits = _query("SELECT * FROM recruits WHERE class_year = %s", (class_year,))
+        # The importer stores commitments under the site's team names.
+        match_recruits(result["freshmen"], recruits, lambda team: team == profile["team"])
+        ranked = _query(f"""
+            SELECT k.rank, k.source_url, (SELECT COUNT(*) FROM recruiting_class_ranks n WHERE n.class_year = k.class_year) AS ranked_teams
+            FROM recruiting_class_ranks k CROSS JOIN (SELECT %s::text AS team) requested
+            WHERE k.class_year = %s AND {_conference_team_match_sql('k', 'requested.team')} LIMIT 1
+        """, (profile["team"], class_year), one=True)
+        result["recruiting_class"] = {"class_year": class_year, "rank": ranked["rank"] if ranked else None,
+                                      "ranked_teams": ranked["ranked_teams"] if ranked else None,
+                                      "source_url": ranked["source_url"] if ranked else None,
+                                      "espn_100_commits": sum(row.get("committed_team") == profile["team"] for row in recruits)}
     return jsonify(result)
+
+
+def _scouting_tables():
+    return _query("""SELECT to_regclass('recruits') AS recruits, to_regclass('recruiting_class_ranks') AS classes,
+        to_regclass('nba_mock_draft') AS mock""", one=True)
+
+
+def _recruiting_class_arg():
+    classes = [row["class_year"] for row in _query("SELECT DISTINCT class_year FROM recruits ORDER BY class_year DESC")]
+    requested = request.args.get("class", type=int)
+    return (requested if requested in classes else classes[0] if classes else None), classes
+
+
+@app.get("/api/scouting/recruits")
+def scouting_recruits():
+    if not _scouting_tables()["recruits"]:
+        return jsonify({"class_year": None, "classes": [], "recruits": []})
+    class_year, classes = _recruiting_class_arg()
+    rows = _query(f"""
+        SELECT r.*, COALESCE({_logo_sql('r.committed_team')}, r.committed_logo_url) AS team_logo_url
+        FROM recruits r WHERE r.class_year = %s ORDER BY r.national_rank
+    """, (class_year,))
+    return jsonify({"class_year": class_year, "classes": classes, "recruits": rows,
+                    "fetched_at": max((row["fetched_at"] or "" for row in rows), default=None)})
+
+
+@app.get("/api/scouting/classes")
+def scouting_classes():
+    tables = _scouting_tables()
+    if not tables["recruits"] or not tables["classes"]:
+        return jsonify({"class_year": None, "classes": [], "teams": []})
+    class_year, classes = _recruiting_class_arg()
+    teams = _query(f"""
+        SELECT k.rank, k.team, k.source_url, k.fetched_at,
+               COALESCE({_logo_sql('k.team')}, k.logo_url) AS logo_url,
+               (SELECT c.conference FROM conferences c WHERE c.season = {_conference_season_sql()} AND c.team = k.team LIMIT 1) AS conference
+        FROM recruiting_class_ranks k WHERE k.class_year = %s ORDER BY k.rank
+    """, (class_year,))
+    recruits = _query("SELECT player, national_rank, position, stars, committed_team FROM recruits WHERE class_year = %s ORDER BY national_rank", (class_year,))
+    for team in teams:
+        team["commits"] = [row for row in recruits if row["committed_team"] == team["team"]]
+    return jsonify({"class_year": class_year, "classes": classes, "teams": teams,
+                    "source_url": teams[0]["source_url"] if teams else None})
+
+
+@app.get("/api/scouting/mock-draft")
+def scouting_mock_draft():
+    if not _scouting_tables()["mock"]:
+        return jsonify({"picks": []})
+    season = get_season(date.today())
+    picks = _query(f"""
+        SELECT m.*, {_logo_sql('m.college_team')} AS college_logo_url,
+               {_player_photo_sql('m.player', 'm.college_team', "'" + season + "'")} AS photo_url
+        FROM nba_mock_draft m WHERE m.source = 'tankathon' ORDER BY m.pick
+    """)
+    for pick in picks:
+        stats = pick.get("stats")
+        pick["stats"] = json.loads(stats) if isinstance(stats, str) else stats or {}
+    return jsonify({"picks": picks, "draft_year": picks[0]["draft_year"] if picks else None,
+                    "source_updated_at": picks[0]["source_updated_at"] if picks else None,
+                    "source_url": "https://www.tankathon.com/mock_draft"})
 
 
 @app.get("/api/teams/<path:team>")

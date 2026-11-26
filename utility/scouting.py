@@ -106,34 +106,14 @@ def playing_style(rating, profile, ratings):
                 sample_games=profile.get('games', 0), early_sample=profile.get('games', 0) < 3)
 
 
-def team_selection(team, quality_wins, road_wins, strengths, small_conference, poll_available):
-    rank = team['kenpom_rank']
-    parts = [dict(id='rating', label='Predictive strength', points=101-rank,
-                  detail=f'101 − KenPom rank {rank}'),
-             dict(id='quality', label='Top-75 wins', points=8*quality_wins,
-                  detail=f'{quality_wins} wins × 8; opponents use current-at-cutoff KenPom ranks'),
-             dict(id='road', label='Confirmed road wins', points=2*min(road_wins, 5),
-                  detail=f'{road_wins} wins at confirmed non-neutral away venues; 2 each, capped at 10'),
-             dict(id='traits', label='Strong box-score traits', points=3*strengths,
-                  detail=f'{strengths} four-factor traits at or above the favorable 75th percentile across 8+ comparison teams × 3'),
-             dict(id='discovery', label='Smaller-conference discovery', points=16 if small_conference else 0,
-                  detail='16 discovery points outside the five major conferences')]
-    return dict(total=round(sum(p['points'] for p in parts), 1), components=parts,
-                eligibility=f'KenPom #{rank} is in the 16–100 radar range. ' +
-                    ('The team is outside the same-season AP Top 25.' if poll_available else 'No same-season AP poll is available, so poll visibility is unknown.'),
-                curation='Nine places are reserved outside the major conferences when available; at most three teams per league. Smaller-conference leads appear first.')
-
-
-def game_selection(game, radar_names, ranks, tempo_gap, actual=None, baselines=None):
+def game_selection(game, ranks, tempo_gap, actual=None, baselines=None):
     ar, hr = ranks
     margin = abs(game['away_points']-game['home_points'])
     winner_rank, loser_rank = (ar, hr) if game['away_points'] > game['home_points'] else (hr, ar)
     upset = winner_rank is not None and loser_rank is not None and winner_rank-loser_rank >= 25
     both = ar is not None and hr is not None and max(ar, hr) <= 100
     best = min(ar or 999, hr or 999)
-    parts = [dict(id='radar', label='Radar team involved', points=30 if radar_names else 0,
-                  detail=', '.join(radar_names) if radar_names else 'Neither team is in the current radar file'),
-             dict(id='opposition', label='Two Top-100 teams', points=20 if both else 0,
+    parts = [dict(id='opposition', label='Two Top-100 teams', points=20 if both else 0,
                   detail=f'Current-at-cutoff KenPom: {game["away_team"]} #{ar or "unavailable"}, {game["home_team"]} #{hr or "unavailable"}'),
              dict(id='upset', label='Ranking-gap result', points=18 if upset else 0,
                   detail=f'Winner #{winner_rank}, opponent #{loser_rank}; 25+ places needed', result_sensitive=True),
@@ -165,7 +145,7 @@ def game_selection(game, radar_names, ranks, tempo_gap, actual=None, baselines=N
              detail=f'{baseline_count} teams have at least three box scores strictly before this game; 2 each'),
     ])
     return dict(total=round(sum(p['points'] for p in parts), 1), components=parts,
-                eligibility='A radar team is involved or both teams are in the current KenPom Top 100.',
+                eligibility='Both teams are in the current KenPom top 150.',
                 curation='Games are ordered by study priority, with no team appearing more than four times. Result-based signals are retrospective, not pregame upset probabilities.')
 
 
@@ -199,17 +179,14 @@ def team_brief(team, profile, rating, toolkit, results, next_test, cutoff, ranki
         notes.append(dict(id='recent-margin', text=f'{name}’s last-three average margin is {recent:+.1f}, compared with {earlier:+.1f} in its earlier games.',
             salience=min(.8, abs(recent-earlier)/25), family='results', source=f'Finals through {cutoff}; unadjusted for opposition', result_sensitive=False))
     return dict(version=VERSION, as_of=cutoff, summary=summary, observations=_ranked(notes),
-        coverage=f'{_sample(profile)} through {cutoff}. ' + ('Early sample.' if profile.get('games', 0) < 3 else 'Raw rates are not opponent adjusted.'),
-        selection=team['selection'])
+        coverage=f'{_sample(profile)} through {cutoff}. ' + ('Early sample.' if profile.get('games', 0) < 3 else 'Raw rates are not opponent adjusted.'))
 
 
-def game_brief(game, ratings, actual, baselines, radar_names, selection, cutoff, ranking_date, comparisons=None):
+def game_brief(game, ratings, actual, baselines, selection, cutoff, ranking_date, comparisons=None):
     away, home = game['away_team'], game['home_team']
     a, h = ratings
     source = f'KenPom {ranking_date}; current at cutoff {cutoff}'
     summary = f'{away} (KP #{a.get("kenpom_rank") or "unavailable"}) vs {home} (#{h.get("kenpom_rank") or "unavailable"}).'
-    if radar_names:
-        summary += f' {", ".join(radar_names)} {"is" if len(radar_names) == 1 else "are"} on the radar.'
     notes = []
     ta, th = a.get('tempo'), h.get('tempo')
     if ta is not None and th is not None:

@@ -4,12 +4,12 @@
 locally without LLM calls, API keys, inference charges, or new dependencies.
 Every team in the selected season gets a card in the searchable `teams` catalog,
 including AP favorites, lower-ranked teams, and teams with missing KenPom coverage.
-The empty search shows only the curated `radar` list; searching names or conferences
-opens the full catalog. Missing ratings remain explicitly unavailable.
+The Trapezoid reads each team's brief from this catalog. Missing ratings remain
+explicitly unavailable.
 Film defaults to the curated queue. A team, matchup, or date search requests
 `film_search_results` from the API across all completed season games through the
-cutoff, without radar eligibility or appearance caps. Team-card “See games” uses
-the same full-season search. Results are newest first, retain final deduplication,
+cutoff, without appearance caps. The Trapezoid's film link uses the same
+full-season search. Results are newest first, retain final deduplication,
 and include full briefs. Search is debounced; full-season game briefs are not
 shipped in the default response.
 Team and film cards have one explanation, with extra numbers and sources under
@@ -53,18 +53,12 @@ A unit-rank difference of 35 places supplies an offense-led or defense-led label
 Up to four labels appear. They describe numbers, not an observed tactical scheme.
 Early shot-mix samples are identified.
 
-## Selecting teams and games
+## Selecting games
 
 Stat discovery orders the observations within cards. Editorial selection scores
 order the cards independently. Their component inputs remain in the API.
 
-Team selection uses `101 - KP rank`, plus 8 per current Top-75 win, 2 per confirmed
-road win (up to five), 3 per favorable four-factor trait (three games and eight
-peers), and 16 outside the five major conferences. Eligibility remains KP 16–100
-outside the AP Top 25 when a poll exists. Nine smaller-conference places are
-reserved when available; no league gets more than three teams.
-
-Film selection rewards radar involvement, Top-100 opposition, ranking-gap
+Film selection rewards Top-100 opposition, ranking-gap
 results, close margins, tempo differences, confirmed neutral floors, measured
 factor contrasts, and earlier comparison samples. No team appears more than
 four times. These are study priorities, not calibrated tournament probabilities.

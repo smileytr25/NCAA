@@ -47,4 +47,4 @@ Data comes only from the selected season's KenPom snapshot on/before the site
 cutoff. Adjusted margin is AdjO minus AdjD; NCAA NET ordinal rank and raw point
 margin are not substituted. Nonfinite or missing metrics are omitted. Early
 placements can reflect preseason information and sparse box-score coverage.
-Trapezoid inclusion never changes radar eligibility or the site's forecast odds.
+Trapezoid inclusion never changes film ordering or the site's forecast odds.
