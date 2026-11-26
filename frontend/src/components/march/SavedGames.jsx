@@ -4,7 +4,6 @@ import { ArrowDownUp, ChevronRight, Eye, Trash2 } from "lucide-react";
 import { formatDate } from "../../lib/api";
 import { activeNotebook, gameTeams, notebookEntryMatches } from "../../lib/marchNotebook";
 import { FilmGameDetails } from "./StudyCards";
-import EvidenceBrief from "./EvidenceBrief";
 import { SearchField, SectionHeading, Segmented } from "../ui";
 import { sortSaved } from "../../lib/gameSort";
 
@@ -37,7 +36,7 @@ export default function SavedGames({ entries, update, remove, onExplore, onWatch
                     const teams = kind === "game" ? gameTeams(item) : [];
                     return <article key={item.id} className={`card min-w-0 p-5 sm:p-6 ${kind === "game" ? "lg:col-span-2" : ""}`}>
                         <div className="flex items-start justify-between gap-4"><div className="min-w-0"><h4 className="text-[17px] font-semibold text-slate-100">{item.title}</h4><p className="mt-0.5 text-[13px] text-slate-500">{kind === "team" ? item.conference : formatDate(item.date)}</p></div><button type="button" onClick={() => remove(item.id)} aria-label={`Remove ${item.title} from saved games`} title="Remove" className="icon-btn h-8 w-8 hover:!text-negative"><Trash2 aria-hidden="true" size={15} strokeWidth={2} /></button></div>
-                        {kind === "game" && <div className="mt-5 grid gap-8 lg:grid-cols-2"><div><FilmGameDetails game={{ ...item, away_team: teams[0], home_team: teams[1] }} showScores={false} /></div><div><p className="mb-3 text-[13px] font-medium text-slate-400">Worth a watch</p>{item.brief ? <EvidenceBrief brief={item.brief} showResults={false} limit={4} /> : <p className="text-[14px] leading-6 text-slate-400">{item.question}</p>}</div></div>}
+                        {kind === "game" && <div className="mt-5"><FilmGameDetails game={{ ...item, away_team: teams[0], home_team: teams[1] }} showScores={false} /></div>}
                         {kind === "team" && <p className="mt-4 text-[14px] leading-6 text-slate-400">{item.question}</p>}
                         {item.study_prompts?.length > 0 && <div className="mt-5 space-y-2"><p className="text-[13px] font-medium text-slate-400">Saved study questions</p>{item.study_prompts.map((prompt) => <details key={prompt.id} className="disclosure inset-panel p-3.5"><summary className="!w-full text-[14px]">{prompt.title} <span className="font-normal text-slate-500">· {prompt.as_of}</span></summary><div><p className="mt-3 text-[14px] leading-6 text-slate-200">{prompt.question}</p><p className="mt-2 text-[13px] leading-5 text-slate-400">{prompt.observation}</p><dl className="mt-3 space-y-2">{prompt.facts.map((fact, index) => <div key={`${fact.label}-${index}`} className="text-[12px] leading-5"><dt className="text-slate-300">{fact.label}: {fact.value}</dt><dd className="text-slate-500">{fact.source}</dd></div>)}</dl><button type="button" onClick={() => update(item.id, { study_prompts: item.study_prompts.filter((entry) => entry.id !== prompt.id) })} className="btn btn-danger-ghost btn-sm -ml-3 mt-2">Remove this question</button></div></details>)}</div>}
                         <div className="mt-5 flex flex-wrap items-center justify-end gap-3">

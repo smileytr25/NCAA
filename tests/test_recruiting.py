@@ -5,7 +5,7 @@ from unittest import mock
 from scraper import recruiting_scraper
 from scraper.recruiting_scraper import SourceError, parse_class_rankings, parse_mock_draft, parse_recruit, stars_for
 from utility.player_identity import repair_mojibake, roster_resolver
-from utility.recruiting import attach_roster_photos, freshman_class_year, match_recruits
+from utility.recruiting import attach_roster_photos, freshman_class_year, match_recruits, rank_classes, recruit_points
 
 
 def recruit(rank, espn_id, schools=(), **athlete):
@@ -94,6 +94,30 @@ class RecruitingParserTests(unittest.TestCase):
         self.assertEqual((first["round"], first["school"], first["position"], first["age"], first["stats"]["pts"]), (1, "Kansas", "SF", 19.7, 15.3))
         self.assertEqual(first["nba_logo_url"], "https://a.espncdn.com/i/teamlogos/nba/500/utah.png")
         self.assertEqual(picks[30]["round"], 2)
+
+
+class ClassRankingTests(unittest.TestCase):
+    def test_recruit_points_scale_with_grade_and_ignore_ungraded(self):
+        self.assertEqual([recruit_points(grade) for grade in (95, 80, 70, 0, None)], [250, 100, 0, 0, 0])
+
+    def test_quality_beats_quantity_and_conferences_rank_separately(self):
+        conferences = {"Duke": "ACC", "UNC": "ACC", "Kansas": "Big 12"}
+        recruits = [{"player": "A", "grade": 95, "committed_team": "Duke"}, {"player": "B", "grade": 94, "committed_team": "Duke"},
+                    *({"player": f"K{i}", "grade": 80, "committed_team": "Kansas"} for i in range(6)),
+                    {"player": "C", "grade": 82, "committed_team": "UNC"}, {"player": "D", "grade": 0, "committed_team": "Elon"},
+                    {"player": "E", "grade": 90, "committed_team": None}]
+        teams = rank_classes(recruits, conferences.get)
+        self.assertEqual([(t["team"], t["rank"], t["conference_rank"]) for t in teams],
+                         [("Duke", 1, 1), ("Kansas", 2, 1), ("UNC", 3, 2)])
+        # Second commit is weighted e^(-1/16): 250 + 240 * 0.9394.
+        self.assertEqual(teams[0]["points"], 475.5)
+        self.assertEqual(teams[0]["conference_teams"], 2)
+
+    def test_equal_points_share_a_rank(self):
+        teams = rank_classes([{"player": "A", "grade": 88, "committed_team": "X"}, {"player": "B", "grade": 88, "committed_team": "Y"},
+                              {"player": "C", "grade": 85, "committed_team": "Z"}], lambda team: None)
+        self.assertEqual([t["rank"] for t in teams], [1, 1, 3])
+        self.assertEqual([t["conference_rank"] for t in teams], [None, None, None])
 
 
 class MatchRecruitsTests(unittest.TestCase):

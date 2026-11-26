@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../hooks/useApi";
 import { NOTEBOOK_CHANGED, activeNotebook, availableFilm, gameEntry, gameId, readDiscardedFilms, readNotebook, refreshNotebook, updateNotebookEntry } from "../lib/marchNotebook";
 import { ChevronRight, CircleAlert, Info, RefreshCw } from "lucide-react";
-import { DataState, Disclosure, EmptyState, ErrorState, Metric, PageShell, SearchField, SkeletonCards, StatGrid, Tabs } from "../components/ui";
+import { DataState, EmptyState, ErrorState, Metric, PageShell, SearchField, SkeletonCards, StatGrid, Tabs } from "../components/ui";
 import { FilmStudyCard } from "../components/march/StudyCards";
 import SavedGames from "../components/march/SavedGames";
 import WatchedGames from "../components/march/WatchedGames";
@@ -47,7 +47,7 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
     };
     const update = (id, changes) => {
         commit((current) => updateNotebookEntry(current, id, changes));
-        if (changes.watched === true) setStudyMessage("Game moved to Watched. Its full report is in the booklet once the game is final.");
+        if (changes.watched === true) setStudyMessage("Game moved to Watched.");
         else if (changes.watched === false) setStudyMessage("Game moved back to Saved games.");
     };
     const remove = (id) => commit((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
@@ -76,6 +76,11 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
         window.addEventListener(NOTEBOOK_CHANGED, companionSave);
         return () => { window.removeEventListener("storage", sync); window.removeEventListener(NOTEBOOK_CHANGED, companionSave); };
     }, [storageKey, discardKey]);
+    useEffect(() => {
+        if (!studyMessage) return;
+        const timer = setTimeout(() => setStudyMessage(""), 4000);
+        return () => clearTimeout(timer);
+    }, [studyMessage]);
     const [filmQuery, setFilmQuery] = useState("");
     useEffect(() => {
         const timer = setTimeout(() => setFilmQuery(query.trim()), 250);
@@ -110,21 +115,15 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
         <div key={tab} style={{ animation: "fade-rise 320ms var(--ease-arrive) both" }}>
         {tab === "trapezoid" && <TrapezoidPanel data={data} config={trapConfig} setConfig={setTrapConfig} entries={entries} onSave={save} onFilm={studyTeam} />}
         {tab === "film" && <section aria-labelledby="film-title">
-            <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><h2 id="film-title" className="text-2xl font-semibold tracking-[-0.02em] text-slate-100">Film room</h2><p className="mt-2 max-w-2xl text-[15px] leading-6 text-slate-400">Interesting teams against meaningful opposition. Compare their playing styles, KenPom profiles, and the numbers that stood out.</p></div><label className="flex shrink-0 cursor-pointer items-center gap-3 text-[14px] text-slate-300"><input type="checkbox" role="switch" checked={showScores} onChange={(event) => setShowScores(event.target.checked)} className="switch" />Show final scores and stats</label></div>
+            <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><h2 id="film-title" className="text-2xl font-semibold tracking-[-0.02em] text-slate-100">Film room</h2><label className="flex shrink-0 cursor-pointer items-center gap-3 text-[14px] text-slate-300"><input type="checkbox" role="switch" checked={showScores} onChange={(event) => setShowScores(event.target.checked)} className="switch" />Show final scores and stats</label></div>
             <div className="mb-3 flex flex-wrap items-center gap-2"><SearchField aria-label="Search film matchups" value={query} onChange={(value) => { setQuery(value); setLimit(8); }} placeholder="Search by team, matchup, or date" className="min-w-0 flex-1 sm:max-w-sm" />{teamFilter && <button type="button" onClick={() => setTeamFilter("")} aria-label={`Clear ${teamFilter} filter`} className="chip" data-active="true">{teamFilter} ×</button>}<button type="button" onClick={onRefresh} disabled={refreshing} className="btn btn-ghost btn-sm sm:ml-auto"><RefreshCw aria-hidden="true" size={14} strokeWidth={2} className={refreshing ? "animate-spin" : ""} />{refreshing ? "Loading new games…" : "Refresh games"}</button></div>
-            <p className="mb-3 text-[13px] text-slate-500">Both teams must be KenPom top 150. Up to 36 qualifying games are available at a time.</p>
             {dataError && <p role="alert" className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-negative"><CircleAlert aria-hidden="true" size={14} strokeWidth={2} />Games could not refresh. Try again when the data service is available.</p>}
-            <p className="mb-6 text-[13px] leading-5 text-slate-500">{waitingForFilm ? "Searching this season…" : `${film.length} ${searchingFilm ? "games found across the season" : "available picks"}`}{searchingFilm && !waitingForFilm ? <> · <button type="button" onClick={() => { setQuery(""); setTeamFilter(""); setLimit(8); }} className="link">Back to curated games</button></> : null} · “Find replay” searches YouTube for the exact matchup and date; full-game availability isn’t verified.</p>
-            <DataState loading={waitingForFilm} skeleton={<SkeletonCards count={2} className="grid gap-3" />} error={searchingFilm ? filmError : null} empty={!film.length ? searchingFilm ? "No available games match this search at the selected date. Try another team or matchup." : "You’ve gone through all available film with both teams in the KenPom top 150. As more qualifying games finish, refresh to refill your queue up to 36." : null}><div className="grid gap-3">{film.slice(0, limit).map((game, index) => <FilmStudyCard key={`${game.date}-${game.gameid}`} game={game} index={index} showScores={showScores} saved={Boolean(entries[gameEntry(game).id])} watched={entries[gameEntry(game).id]?.watched} onSave={save} onDiscard={discard} />)}</div>{film.length > limit && <div className="mt-6 flex justify-center"><button type="button" onClick={() => setLimit((value) => value + 8)} className="btn btn-secondary">Load more assignments <span className="font-normal text-slate-400">· {film.length - limit} remaining</span></button></div>}</DataState>
+            <p className="mb-6 text-[13px] leading-5 text-slate-500">{waitingForFilm ? "Searching this season…" : `${film.length} ${searchingFilm ? "games found across the season" : "available picks"}`}{searchingFilm && !waitingForFilm ? <> · <button type="button" onClick={() => { setQuery(""); setTeamFilter(""); setLimit(8); }} className="link">Back to curated games</button></> : null}</p>
+            <DataState loading={waitingForFilm} skeleton={<SkeletonCards count={2} className="grid gap-3" />} error={searchingFilm ? filmError : null} empty={!film.length ? searchingFilm ? "No available games match this search at the selected date. Try another team or matchup." : "You’ve gone through all available film with both teams in the KenPom top 150. As more qualifying games finish, refresh to refill your queue up to 36." : null}><div className="grid gap-3">{film.slice(0, limit).map((game) => <FilmStudyCard key={`${game.date}-${game.gameid}`} game={game} showScores={showScores} saved={Boolean(entries[gameEntry(game).id])} watched={entries[gameEntry(game).id]?.watched} onSave={save} onDiscard={discard} />)}</div>{film.length > limit && <div className="mt-6 flex justify-center"><button type="button" onClick={() => setLimit((value) => value + 8)} className="btn btn-secondary">Load more assignments <span className="font-normal text-slate-400">· {film.length - limit} remaining</span></button></div>}</DataState>
         </section>}
         {tab === "saved" && <SavedGames entries={refreshNotebook(entries, [...notebookGames, ...(filmData?.film_search_results || [])], data.game_watch || [])} update={update} remove={remove} onExplore={() => switchTab("film")} onWatched={() => switchTab("watched")} />}
         {tab === "watched" && <WatchedGames entries={entries} update={update} onSaved={() => switchTab("saved")} />}
         </div>
-        <Disclosure summary="How the study list is built" className="mt-14 border-t border-line pt-6"><div className="grid gap-4 sm:grid-cols-2">
-            <p>Film prioritizes two Top-100 teams (+20), a winner ranked at least 25 places below its opponent (+18), a close finish (up to +12), a tempo gap of at least five (+10), neutral floors (+5), opponent strength (up to +10), measured game-factor learning opportunities (up to +15), and earlier comparison samples (up to +4). The default list keeps up to 36 unsaved games. Only games with both teams in the KenPom top 150 qualify; no other games fill empty slots. Each team is initially limited to four appearances, then the limit relaxes to fill open places; saving or discarding a game finds the next eligible replacement. Discarded games stay hidden in this browser for the season. Search covers qualifying completed games through the selected date. Rankings are current at the selected cutoff, even for an earlier game. Finals and box scores come from this season through that date; ESPN fills gaps until canonical scores arrive.</p>
-            <p>Notable numbers are selected from 19 shooting, passing, possession, rebounding, foul, steal, and block rates. Both high and low extremes matter. Short samples receive less weight; published percentiles require three team games and eight comparison teams. Raw box-score traits are not adjusted for opponent strength. Rating and poll dates may lag the selected date; early-season leads need more evidence.</p>
-            <p>Playing-style labels describe observed pace, shot mix, and statistical tendencies. They do not identify a specific offensive or defensive scheme. The Trapezoid reference does not change game ordering. A regular-season result does not establish March eligibility, health, a seed, or replay availability. Your saved, watched and discarded teams and games stay in this browser for {data.season}; clearing browser storage removes them. Each finished game’s report is built automatically in the booklet; Ask Pivot answers questions about a game and doesn’t change it.</p>
-        </div></Disclosure>
     </>;
 }
 

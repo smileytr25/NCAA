@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { gameEntry } from '../src/lib/marchNotebook.js';
 
-test('film and saved games show original streaming listing and the shared source link', async () => {
+test('film and saved games show the listed broadcast and the shared source link', async () => {
     const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, ws: false }, appType: 'custom' });
     try {
         const { FilmStudyCard } = await server.ssrLoadModule('/src/components/march/StudyCards.jsx');
@@ -22,7 +22,7 @@ test('film and saved games show original streaming listing and the shared source
             watch: { broadcasts: [{ name: 'ESPN+', type: 'Streaming', market: 'National' }], source_url: 'https://www.espn.com/game/123' } };
         const entry = gameEntry(game);
         const filmHtml = renderToStaticMarkup(React.createElement(MemoryRouter, null,
-            React.createElement(FilmStudyCard, { game, index: 0, onDiscard() {} })));
+            React.createElement(FilmStudyCard, { game, onDiscard() {} })));
         assert.match(filmHtml, /aria-label="Discard VCU vs Duke from film room"/);
         assert.match(filmHtml, />Discard<\/button>/);
         const notebookHtml = renderToStaticMarkup(React.createElement(MemoryRouter, null,
@@ -33,11 +33,10 @@ test('film and saved games show original streaming listing and the shared source
         assert.match(notebookHtml, />Watched<\/button>/);
         assert.doesNotMatch(notebookHtml, /<textarea|My read|notes for/);
         const revealedFilm = renderToStaticMarkup(React.createElement(MemoryRouter, null,
-            React.createElement(FilmStudyCard, { game, index: 0, showScores: true })));
+            React.createElement(FilmStudyCard, { game, showScores: true })));
         assert.match(revealedFilm, />70</);
         assert.match(revealedFilm, />75</);
-        assert.match(revealedFilm, /Duke shot 48% from three/);
-        for (const component of [React.createElement(FilmStudyCard, { game, index: 0, showScores: true, onDiscard() {} }),
+        for (const component of [React.createElement(FilmStudyCard, { game, showScores: true, onDiscard() {} }),
             React.createElement(Notebook, { entries: { [entry.id]: entry } })]) {
             const html = renderToStaticMarkup(React.createElement(MemoryRouter, null, component));
             assert.match(html, /KenPom #40/);
@@ -47,16 +46,10 @@ test('film and saved games show original streaming listing and the shared source
             assert.match(html, /Pushes the tempo/);
             assert.match(html, /Neutral floor/);
 
-            assert.match(html, /A test of contrasting styles/);
-            assert.match(html, /VCU plays at 77 tempo/);
-
-            assert.match(html, /KenPom 2026-11-07/);
-
-            assert.match(html, /Three-game sample/);
             assert.match(html, /Listed broadcast/);
             assert.match(html, /ESPN\+/);
             assert.match(html, /href="https:\/\/www.espn.com\/game\/123"/);
-            assert.match(html, /Original listing; replay availability varies/);
+            assert.doesNotMatch(html, /Original listing|Worth a watch|Film 0|A test of contrasting styles|Three-game sample/);
         }
     } finally { await server.close(); }
 });

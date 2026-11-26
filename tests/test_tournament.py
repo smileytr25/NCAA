@@ -6,7 +6,7 @@ import numpy as np
 from utility.tournament import actual_as_of, parse_tournament, simulate_projection
 from itertools import combinations
 
-from utility.bracket_projection import build_projection, meeting_round
+from utility.bracket_projection import REGIONS, build_projection, meeting_round
 
 
 class TournamentTests(unittest.TestCase):
@@ -106,6 +106,17 @@ class ExpandedFieldTests(unittest.TestCase):
         self.assertEqual(sorted(t["selection_rank"] for t in top), [1, 2, 3, 4])
         self.assertTrue(all(t["selection_rank"] <= 8 for t in field["field"] if t["seed"] <= 2))
 
+    def test_the_seed_list_follows_the_seed_score_when_there_is_one(self):
+        # Selection order 1..; the seed-list model prefers team 8 over teams 1-7 (a committee-style resume).
+        rankings = self.rankings()
+        for row in rankings:
+            row["seed_score"] = -row["selection_rank"]
+        next(row for row in rankings if row["selection_rank"] == 8)["seed_score"] = 10
+        field = build_projection(rankings, {}, size=76)
+        first = min(field["field"], key=lambda t: t["seed_list"])
+        self.assertEqual(first["selection_rank"], 8)
+        self.assertEqual(first["seed"], 1)
+
     def test_recorded_champion_keeps_its_bid_and_simulation_plays_75_games(self):
         rankings = self.rankings()
         field = build_projection(rankings, {"C12": "Team 300"}, size=76)
@@ -180,6 +191,27 @@ class BracketingRuleTests(unittest.TestCase):
         field = build_projection(rankings, {}, size=76)
         regions = [team["region"] for team in field["field"] if team["conference"] == "Big" and team["seed"] <= 4]
         self.assertEqual(len(regions), len(set(regions)))
+
+    def test_crowded_top_lines_change_regions_before_anyone_leaves_their_line(self):
+        # The 2026-27 forecast's top 16: four SEC and four Big Ten teams, three Big 12, two ACC, two Big East and one
+        # more. Every conference rule can be met with all 16 on their true lines (several regions must change at once),
+        # so the ACC's second team must not drop a line, as it did when only two-team swaps were tried.
+        top = ["B12", "B10", "SEC", "B12", "SEC", "BE", "ACC", "B12", "B10", "SEC", "B10", "WCC", "ACC", "BE", "B10", "SEC"]
+        rankings = self.rankings(lambda i: top[i - 1] if i <= 16 else f"C{i % 26}")
+        field = build_projection(rankings, {}, size=76)
+        top_lines = [team for team in field["field"] if team["selection_rank"] <= 16]
+        self.assertTrue(all(team["seed"] == team["true_seed"] for team in top_lines))
+        for a, b in combinations(top_lines, 2):
+            if a["conference"] == b["conference"]:
+                self.assertNotEqual(a["region"], b["region"], (a["team"], b["team"]))
+
+    def test_conference_mates_never_meet_in_the_first_round(self):
+        field = build_projection(self.rankings(lambda i: f"P{i % 6}" if i < 120 else f"M{i % 26}"), {}, size=76)
+        for region in REGIONS:
+            for seed in range(1, 9):
+                for top in [t for t in field["field"] if t["region"] == region and t["seed"] == seed]:
+                    for bottom in [t for t in field["field"] if t["region"] == region and t["seed"] == 17 - seed]:
+                        self.assertNotEqual(top["conference"], bottom["conference"], (top["team"], bottom["team"]))
 
     def test_conference_mates_cannot_meet_before_the_rules_allow(self):
         # A deep conference: ten teams across the field, each pair scheduled to meet twice.

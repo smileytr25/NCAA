@@ -188,15 +188,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // MARK: Startup
 
-    func launch(target: URL? = nil) {
+    func launch(target: URL? = nil, message: String? = nil) {
         showingSite = false
-        showStatus(title: "Starting Courtside", detail: "Checking for changes and starting the local API. The first launch builds the site and can take a minute or two.")
+        showSplash(message: message)
+        let shownAt = Date()
         startTail()
         Task {
             do {
                 try await server.start()
                 if await server.waitUntilReady() {
                     stopTail()
+                    // Let the intro finish (a fast restart would otherwise flash it), then fade it out.
+                    let wait = max(0, 1.9 - Date().timeIntervalSince(shownAt))
+                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                    _ = try? await webView.evaluateJavaScript("window.finish && finish()")
+                    try? await Task.sleep(nanoseconds: 480_000_000)
                     showingSite = true
                     webView.load(URLRequest(url: target ?? pendingURL ?? config.base))
                     pendingURL = nil
@@ -218,8 +224,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func startTail() {
         tailTimer?.invalidate()
-        tailTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.setLog(logTail(lines: 6)) }
+        tailTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.setLog(logTail(lines: 40)) }
         }
     }
 
@@ -260,6 +266,128 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         const post = (action) => window.webkit.messageHandlers.courtside.postMessage({ action });
         window.setLog = (text) => { const el = document.getElementById("log"); el.textContent = text; el.scrollTop = el.scrollHeight; };
         </script></main></body></html>
+        """
+        webView.loadHTMLString(html, baseURL: nil)
+    }
+
+    /// The branded launch screen: the Courtside ball draws in over faint court lines, the wordmark rises, and a slim
+    /// progress line runs while plain-language stages (read from the API log, never shown raw) say what is happening.
+    func showSplash(message: String? = nil) {
+        let initial = (try? JSONEncoder().encode(message ?? "")).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        let letters = Array("Courtside").enumerated().map { "<span style=\"--i:\($0.offset)\">\($0.element)</span>" }.joined()
+        let html = """
+        <!doctype html><html><head><meta charset="utf-8"><style>
+        :root { color-scheme: dark; --accent: #ff8a3d; --bg: #0a0a0c; --ease: cubic-bezier(.22, 1, .36, 1); }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; height: 100%; background: var(--bg); color: #f5f5f7; overflow: hidden;
+                     font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; -webkit-user-select: none; cursor: default; }
+        body { display: grid; place-items: center; }
+        .court { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; animation: fade 1.6s .2s var(--ease) forwards;
+                 -webkit-mask-image: radial-gradient(ellipse 34% 42% at 50% 50%, transparent 35%, #000 100%); }
+        .court path, .court circle, .court line { fill: none; stroke: rgb(255 255 255 / .055); stroke-width: 1.5; vector-effect: non-scaling-stroke;
+                     stroke-dasharray: 3000; stroke-dashoffset: 3000; animation: draw 2.4s .25s var(--ease) forwards; }
+        .glow { position: fixed; left: 50%; top: 46%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%;
+                background: radial-gradient(circle, rgb(255 138 61 / .20), rgb(255 138 61 / .05) 42%, transparent 68%);
+                opacity: 0; transform: scale(.7); animation: glow-in 1.4s var(--ease) forwards, breathe 4.2s 1.4s ease-in-out infinite; }
+        main { position: relative; display: flex; flex-direction: column; align-items: center; transition: opacity .42s ease, transform .42s var(--ease), filter .42s ease; }
+        main.out { opacity: 0; transform: scale(1.04); filter: blur(6px); }
+        .mark { position: relative; width: 108px; height: 108px; margin-bottom: 30px; }
+        .float { animation: float 3.2s 1.5s ease-in-out infinite; }
+        .ball { width: 108px; height: 108px; display: block; opacity: 0; transform: scale(.55); filter: blur(8px);
+                animation: pop .9s .05s var(--ease) forwards; }
+        .spin { transform-origin: 60px 60px; animation: spin 14s 1.4s linear infinite; }
+        .seam { fill: none; stroke: #141417; stroke-width: 4.2; stroke-linecap: round; stroke-dasharray: 200; stroke-dashoffset: 200;
+                animation: draw 1s var(--ease) forwards; }
+        .seam:nth-of-type(1) { animation-delay: .45s } .seam:nth-of-type(2) { animation-delay: .55s }
+        .seam:nth-of-type(3) { animation-delay: .65s } .seam:nth-of-type(4) { animation-delay: .75s }
+        .shadow { position: absolute; left: 50%; bottom: -22px; width: 70px; height: 10px; margin-left: -35px; border-radius: 50%;
+                  background: radial-gradient(rgb(0 0 0 / .55), transparent 70%); opacity: 0; animation: fade .8s .5s forwards, shadow 3.2s 1.5s ease-in-out infinite; }
+        h1 { margin: 0; font-size: 40px; font-weight: 650; letter-spacing: -0.035em; line-height: 1; display: flex; overflow: hidden; padding-bottom: 4px; }
+        h1 span { display: inline-block; opacity: 0; transform: translateY(105%); animation: rise .8s calc(.75s + var(--i) * 45ms) var(--ease) forwards; }
+        .tag { margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: rgb(255 255 255 / .38);
+               opacity: 0; animation: fade .9s 1.3s var(--ease) forwards; }
+        .progress { position: relative; width: 168px; height: 2px; margin-top: 44px; border-radius: 2px; background: rgb(255 255 255 / .07); overflow: hidden;
+                    opacity: 0; animation: fade .8s 1.45s var(--ease) forwards; }
+        .progress::after { content: ""; position: absolute; inset: 0; width: 42%; border-radius: inherit;
+                           background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: sweep 1.5s ease-in-out infinite; }
+        .stage { position: relative; height: 20px; margin-top: 16px; width: 320px; text-align: center; font-size: 13px; color: rgb(255 255 255 / .55);
+                 opacity: 0; animation: fade .8s 1.55s var(--ease) forwards; }
+        .stage span { position: absolute; inset: 0; transition: opacity .45s ease, transform .45s var(--ease); }
+        .stage span.leave { opacity: 0; transform: translateY(-8px); }
+        .stage span.enter { opacity: 0; transform: translateY(8px); }
+        .hint { position: fixed; bottom: 36px; left: 0; right: 0; text-align: center; font-size: 12px; color: rgb(255 255 255 / .32);
+                opacity: 0; transition: opacity 1s ease; }
+        .hint.show { opacity: 1; }
+        @keyframes draw { to { stroke-dashoffset: 0; } }
+        @keyframes fade { to { opacity: 1; } }
+        @keyframes pop { to { opacity: 1; transform: scale(1); filter: blur(0); } }
+        @keyframes rise { to { opacity: 1; transform: translateY(0); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes float { 50% { transform: translateY(-7px); } }
+        @keyframes shadow { 50% { transform: scale(.78); opacity: .55; } }
+        @keyframes glow-in { to { opacity: 1; transform: scale(1); } }
+        @keyframes breathe { 50% { transform: scale(1.08); opacity: .8; } }
+        @keyframes sweep { from { transform: translateX(-110%); } to { transform: translateX(250%); } }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+          .progress::after { left: 29%; }
+        }
+        </style></head><body>
+        <svg class="court" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <line x1="0" y1="450" x2="1440" y2="450"/><circle cx="720" cy="450" r="120"/><circle cx="720" cy="450" r="36"/>
+          <path d="M0 210 H190 V690 H0"/><path d="M190 330 A120 120 0 0 1 190 570"/><path d="M0 70 H90 A380 380 0 0 1 90 830 H0"/>
+          <path d="M1440 210 H1250 V690 H1440"/><path d="M1250 330 A120 120 0 0 0 1250 570"/><path d="M1440 70 H1350 A380 380 0 0 0 1350 830 H1440"/>
+        </svg>
+        <div class="glow"></div>
+        <main id="main">
+          <div class="mark"><div class="float">
+            <svg class="ball" viewBox="0 0 120 120" aria-hidden="true">
+              <defs><clipPath id="clip"><circle cx="60" cy="60" r="50"/></clipPath>
+                <radialGradient id="shade" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffb07a"/><stop offset=".55" stop-color="#ff8a3d"/><stop offset="1" stop-color="#e0661f"/></radialGradient></defs>
+              <g class="spin"><circle cx="60" cy="60" r="50" fill="url(#shade)"/>
+                <g clip-path="url(#clip)">
+                  <path class="seam" d="M60 10 V110"/><path class="seam" d="M10 60 H110"/>
+                  <path class="seam" d="M-22.7 2.3 A57.7 57.7 0 0 1 -22.7 117.7"/><path class="seam" d="M142.7 2.3 A57.7 57.7 0 0 0 142.7 117.7"/>
+                </g></g>
+            </svg></div><div class="shadow"></div></div>
+          <h1 aria-label="Courtside">\(letters)</h1>
+          <p class="tag">College basketball, studied</p>
+          <div class="progress" role="progressbar" aria-label="Starting Courtside"></div>
+          <div class="stage" aria-live="polite"><span id="stage">Warming up</span></div>
+        </main>
+        <p class="hint" id="hint">The first launch builds everything and can take a minute or two.</p>
+        <script>
+        // Plain-language stages, matched against the startup log (latest stage wins; it never goes backwards).
+        const stages = [
+          [/Python requirements changed|pip install/, "Updating packages"],
+          [/Installing frontend packages|npm (ci|install)/, "Installing packages"],
+          [/Building the frontend|npm run build|vite/i, "Building the app"],
+          [/Starting the API/, "Starting the engine"],
+          [/Serving Flask app|Running on|read_sql/, "Loading the season"],
+          [/GET \\/api/, "Almost ready"],
+        ];
+        let reached = -1, current = "Warming up";
+        function say(text) {
+          if (!text || text === current) return;
+          current = text;
+          const old = document.getElementById("stage");
+          const next = document.createElement("span");
+          next.className = "enter"; next.textContent = text;
+          old.removeAttribute("id"); old.classList.add("leave");
+          old.parentNode.appendChild(next);
+          requestAnimationFrame(() => requestAnimationFrame(() => { next.classList.remove("enter"); next.id = "stage"; }));
+          setTimeout(() => old.remove(), 500);
+        }
+        window.setLog = (text) => {
+          stages.forEach(([pattern, label], index) => { if (index > reached && pattern.test(text)) { reached = index; } });
+          if (reached >= 0) say(stages[reached][1]);
+          if (reached >= 0 && reached <= 2) document.getElementById("hint").classList.add("show");
+        };
+        window.finish = () => document.getElementById("main").classList.add("out");
+        const initial = \(initial);
+        if (initial) say(initial);
+        setTimeout(() => document.getElementById("hint").classList.add("show"), 12000);
+        </script></body></html>
         """
         webView.loadHTMLString(html, baseURL: nil)
     }
@@ -413,11 +541,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
               [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut].contains(nsError.code) else { return }
         let target = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL) ?? webView.url
         showingSite = false
-        showStatus(title: "Restarting Courtside", detail: "The local API is restarting, usually to finish an update.")
-        startTail()
+        // The splash keeps its restart message: the log here is the old run's, so it is not tailed for stages.
+        showSplash(message: "Restarting to finish an update")
         Task {
             if await server.waitUntilReady() {
-                stopTail()
+                _ = try? await webView.evaluateJavaScript("window.finish && finish()")
+                try? await Task.sleep(nanoseconds: 480_000_000)
                 showingSite = true
                 webView.load(URLRequest(url: target ?? config.base))
             } else {

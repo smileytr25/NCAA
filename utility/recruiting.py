@@ -1,4 +1,5 @@
-"""Recruiting rankings storage and roster matching."""
+"""Recruiting rankings storage, class rankings, and roster matching."""
+import math
 
 from utility.player_identity import identity_key
 
@@ -62,6 +63,54 @@ CREATE TABLE IF NOT EXISTS nba_mock_draft (
     PRIMARY KEY (source, pick)
 );
 """
+
+
+# Team class points, in the spirit of 247Sports' composite team rankings: each
+# commit is worth more the higher ESPN grades him, and every additional commit
+# counts for less (a Gaussian falloff), so a few elite recruits outscore a
+# large class of lower-rated ones. Grades run 60-100; ungraded commits add nothing.
+GRADE_BASELINE = 70
+POINTS_PER_GRADE = 10
+DEPTH_FALLOFF = 4
+
+
+def recruit_points(grade):
+    return max(0, (grade or 0) - GRADE_BASELINE) * POINTS_PER_GRADE
+
+
+def rank_classes(recruits, conference_of):
+    """National and conference class rankings from committed recruits.
+
+    `conference_of(team)` returns a team's conference or None. Returns teams
+    with at least one graded commit, best class first; equal points share a rank.
+    """
+    by_team = {}
+    for recruit in recruits:
+        if recruit.get("committed_team"):
+            by_team.setdefault(recruit["committed_team"], []).append(recruit)
+    teams = []
+    for team, commits in by_team.items():
+        commits.sort(key=lambda row: (-(row.get("grade") or 0), row.get("national_rank") or 10**6, row.get("player") or ""))
+        points = sum(recruit_points(row.get("grade")) * math.exp(-(index / DEPTH_FALLOFF) ** 2) for index, row in enumerate(commits))
+        if points > 0:
+            teams.append({"team": team, "conference": conference_of(team), "points": round(points, 1), "commits": commits})
+    teams.sort(key=lambda row: (-row["points"], row["team"]))
+    _assign_ranks(teams, "rank")
+    by_conference = {}
+    for row in teams:
+        if row["conference"]:
+            by_conference.setdefault(row["conference"], []).append(row)
+    for rows in by_conference.values():
+        _assign_ranks(rows, "conference_rank")
+    for row in teams:
+        row.setdefault("conference_rank", None)
+        row["conference_teams"] = len(by_conference.get(row["conference"], [])) or None
+    return teams
+
+
+def _assign_ranks(rows, key):
+    for index, row in enumerate(rows):
+        row[key] = rows[index - 1][key] if index and rows[index - 1]["points"] == row["points"] else index + 1
 
 
 def freshman_class_year(season):

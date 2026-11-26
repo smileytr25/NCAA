@@ -26,7 +26,6 @@ export default function FourFactorRadar({ data, games }) {
                 <thead><tr><th className="!pl-0">Factor</th><th className="num">Team</th><th className="num !pr-0">Opponents</th></tr></thead>
                 <tbody>{data.factors.map((factor) => <tr key={factor.key} className="hover:!bg-transparent"><td className="!pl-0 text-slate-300">{LABELS[factor.key]}</td><td className="num font-semibold !text-accent">{percent(factor.offense)}</td><td className="num !pr-0 font-semibold !text-chart-1">{percent(factor.defense)}</td></tr>)}</tbody>
             </table>
-            <p className="mt-5 text-[12px] leading-5 text-slate-500">Compared with {data.cohort_size} D-I teams with 3+ games through the selected date. Lower turnovers and lower opponent shooting, rebounding, and free-throw rates score higher.</p>
         </div>
     </div>;
 }

@@ -36,17 +36,30 @@ REGULAR_SEASON_GAMES = 30     # a full Division I regular season; missing non-co
 MAX_REGULAR_SEASON_GAMES = 31 # the Division I limit (with an exempt early-season event); added non-conference games never pass it
 # At-large model (overwritten by the calibration file): logit = intercept + wab x WAB + log_rank x ln(quality rank).
 DEFAULT_SELECTION = {"intercept": 5.899, "wab": 1.446, "log_rank": -1.735}
+# Seed-list model (overwritten by the calibration file's "seeding" entry; see modeling.tournament_history.seeding_model):
+# a higher score is a better seed.
+DEFAULT_SEEDING = {"wab": 0.2723, "log_quality_rank": -2.7594, "log_sor_rank": -3.2685, "q1_wins": 0.2272,
+                   "q12_wins": 0.147, "auto_bid": -0.9194}
+# NET rank estimate (overwritten by the calibration file's "net_estimate"; see modeling.tournament_history.net_estimate_model):
+# rank of intercept + quality_rank x efficiency rank + wab_rank x wins-above-bubble rank + win_pct x winning percentage.
+# Fit on every team's Selection Sunday NET in 2025-26; it misses a top-100 team's NET by about 5 places.
+DEFAULT_NET_ESTIMATE = {"intercept": 20.271, "quality_rank": 0.807, "wab_rank": 0.171, "win_pct": -29.667}
+ELITE_RANK = 25               # strength of record measures a record against what a top-25 team would do
+# NET quadrants by opponent rank and venue (home, neutral, away): the upper rank of quadrants 1 and 2.
+QUADRANT_LIMITS = {1: (30, 50, 75), 2: (75, 100, 135)}
 
 
 def _sigmoid(x):
     return 1 / (1 + np.exp(-x))
 
 
-def _season(teams, played, remaining, conference_games, rng):
+def _season(teams, played, remaining, conference_games, rng, neutral=None):
     """Everything both the simulation and the single projected season start from: ratings, the bubble, results so far
     (wins above bubble, records), and the games left. Unposted conference games are added against league rivals, and
     unposted non-conference games against opponents like the team's scheduled ones, up to REGULAR_SEASON_GAMES.
-    Added games are (team, opponent, home sign, counts in the league standings)."""
+    Added games are (team, opponent, home sign, counts in the league standings). `neutral` holds (home, away) pairs
+    played or scheduled on a neutral floor; they get no home court."""
+    neutral = neutral or set()
     names = [t["team"] for t in teams]
     index = {name: i for i, name in enumerate(names)}
     n = len(names)
@@ -68,11 +81,14 @@ def _season(teams, played, remaining, conference_games, rng):
 
     wab = np.zeros(n)
     wins, losses, conf_wins, conf_games = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(n)
+    results = []                                        # (team i, opponent j or -1, venue sign for i, won) per team-game
     for home, away, home_won in played:
-        for team, opp, sign, won in ((home, away, 1, home_won), (away, home, -1, not home_won)):
+        venue = 0 if (home, away) in neutral else 1
+        for team, opp, sign, won in ((home, away, venue, home_won), (away, home, -venue, not home_won)):
             i = index.get(team)
             if i is None:
                 continue
+            results.append((i, index.get(opp, -1), sign, float(won)))
             wins[i] += won
             losses[i] += not won
             wab[i] += won - bubble_win(*opponent(opp), sign)
@@ -88,13 +104,14 @@ def _season(teams, played, remaining, conference_games, rng):
         i, j = index.get(home), index.get(away)
         if i is None and j is None:
             continue
+        venue = 0 if (home, away) in neutral else 1
         if i is not None and j is not None:
-            games.append((i, j, 1))
+            games.append((i, j, venue))
             if conference[i] and conference[i] == conference[j]:
                 scheduled_conf[i] += 1
                 scheduled_conf[j] += 1
         else:
-            games.append((i, -1, 1) if i is not None else (j, -1, -1))
+            games.append((i, -1, venue) if i is not None else (j, -1, -venue))
     members = defaultdict(list)
     for i, conf in enumerate(conference):
         if conf:
@@ -140,11 +157,11 @@ def _season(teams, played, remaining, conference_games, rng):
         left[i] += 1
     return {"names": names, "index": index, "n": n, "rating": rating, "tempo": tempo, "conference": conference, "members": members,
             "bubble_win": bubble_win, "wab": wab, "wins": wins, "losses": losses, "conf_wins": conf_wins, "conf_games": conf_games,
-            "games": games, "imputed": imputed, "left": left, "scheduled_conf": scheduled_conf}
+            "games": games, "imputed": imputed, "left": left, "scheduled_conf": scheduled_conf, "results": results}
 
 
 def simulate_field(teams, played, remaining, conference_games=None, champions=None, field=None, selection=None,
-                   simulations=SIMULATIONS, seed=0):
+                   simulations=SIMULATIONS, seed=0, neutral=None):
     """Chance of an automatic bid, an at-large bid, the field, the Opening Round, and the round of 64, per team.
 
     teams: [{"team", "conference", "rating" (KenPom adjusted margin), "tempo"}] for every Division I team.
@@ -158,7 +175,7 @@ def simulate_field(teams, played, remaining, conference_games=None, champions=No
     selection = {**DEFAULT_SELECTION, **(selection or {})}
     field = field or {"at_large_slots": 44, "opening": {"at-large": 6, "auto": 6}}
     champions = champions or {}
-    season = _season(teams, played, remaining, conference_games, rng)
+    season = _season(teams, played, remaining, conference_games, rng, neutral)
     names, index, n = season["names"], season["index"], season["n"]
     rating, tempo, conference, members = season["rating"], season["tempo"], season["conference"], season["members"]
     bubble_win, wab, conf_wins, conf_games = season["bubble_win"], season["wab"], season["conf_wins"], season["conf_games"]
@@ -286,7 +303,22 @@ def _balanced_champions(leagues, champions, index, title_odds):
     return {open_leagues[r]: candidates[open_leagues[r]][slots[c]] for r, c in zip(rows, cols)}
 
 
-def project_season(teams, played, remaining, conference_games=None, champions=None, selection=None, seed=0, title_odds=None):
+def _rank(values, descending=True):
+    """1 for the best value."""
+    return np.argsort(np.argsort(-values if descending else values, kind="stable"), kind="stable") + 1
+
+
+def net_estimate(quality_rank, wab, wins, losses, weights=None):
+    """Estimated NET rank for every team from its efficiency rank, wins above bubble and record."""
+    w = {**DEFAULT_NET_ESTIMATE, **(weights or {})}
+    games = wins + losses
+    win_pct = np.where(games > 0, wins / np.maximum(games, 1e-9), 0.5)
+    score = w["intercept"] + w["quality_rank"] * quality_rank + w["wab_rank"] * _rank(wab) + w["win_pct"] * win_pct
+    return _rank(score, descending=False)
+
+
+def project_season(teams, played, remaining, conference_games=None, champions=None, selection=None, seed=0, title_odds=None,
+                   neutral=None, seeding=None, net=None, net_weights=None):
     """One projected season, from today's ratings to Selection Sunday.
 
     1. Every remaining game counts as its expected result (a 70% favorite banks 0.7 wins), giving each team's
@@ -298,18 +330,24 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
        third of conference tournaments (9 of 26 with a known champion seed in 2026; the simulation expects ~40%).
        With `title_odds` ({team: chance to win its conference tournament}, from simulate_field), champions are
        spread across seed lines as the odds expect (see _balanced_champions), and each wins every game it plays.
-    3. Each team's Selection Sunday profile (wins above bubble, quality rank) gets the at-large model's score.
+    3. Each team's Selection Sunday profile (wins above bubble, quality rank) gets the at-large model's score, which
+       selects the at-large teams; the seed-list model (DEFAULT_SEEDING) orders the field from the team sheet: wins
+       above bubble, quality rank, strength of record, Quadrant 1 and 1-2 wins, and whether the bid is automatic.
 
     Returns {"teams": {name: profile}, "conferences": {conference: {"plan", "standings", "rounds", "champion"}}}.
     Callers select the field from it: champions take the automatic bids, the rest rank by `selection_score`.
     """
     rng = np.random.default_rng(seed)
     selection = {**DEFAULT_SELECTION, **(selection or {})}
+    seeding = {**DEFAULT_SEEDING, **{k: v for k, v in ((seeding or {}).get("weights") or seeding or {}).items() if k in DEFAULT_SEEDING}}
     champions = champions or {}
-    season = _season(teams, played, remaining, conference_games, rng)
+    season = _season(teams, played, remaining, conference_games, rng, neutral)
     names, index, n = season["names"], season["index"], season["n"]
     rating, tempo, conference, members, bubble_win = season["rating"], season["tempo"], season["conference"], season["members"], season["bubble_win"]
     wab, wins, losses = season["wab"].copy(), season["wins"].copy(), season["losses"].copy()
+    # Every team-game of the projected season, (team, opponent or -1, venue sign, wins: 0-1, expected for games to
+    # come), for the team-sheet numbers the seed list uses: quadrant wins and strength of record.
+    log = list(season["results"])
     conf_wins, conf_losses = season["conf_wins"].copy(), season["conf_games"] - season["conf_wins"]
 
     def p_win(i, j, sign):
@@ -318,6 +356,9 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
 
     def bank(i, j, sign, p, two_sided, league):
         opp = (rating[j], tempo[j]) if j >= 0 else (NON_D1_RATING, 68.0)
+        log.append((i, j, sign, p))
+        if two_sided:
+            log.append((j, i, -sign, 1 - p))
         wins[i] += p; losses[i] += 1 - p; wab[i] += p - bubble_win(*opp, sign)
         if league:
             conf_wins[i] += p; conf_losses[i] += 1 - p
@@ -357,6 +398,7 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
                 home = (1 if sa < sb else -1) if game["campus"] else 0
                 a_won = game["winner"] == a
                 for me, opp, sign, won in ((ia, ib, home, a_won), (ib, ia, -home, not a_won)):
+                    log.append((me, opp, sign, float(won)))
                     wins[me] += won; losses[me] += not won
                     wab[me] += won - bubble_win(rating[opp], tempo[opp], sign)
         champion = rounds[-1]["games"][0]["winner"] if rounds else seeds[0]
@@ -370,6 +412,43 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
     selection_rank[order] = np.arange(1, n + 1)
     seed_of = {name: k + 1 for c in conferences.values() for k, name in enumerate(c["standings"])}
     champions_now = {c["champion"] for c in conferences.values()}
+
+    # The NET the team sheet will carry on Selection Sunday. Until the NET is published it is estimated from the
+    # projected season (efficiency rank, wins above bubble, record). Once published, the real NET is blended in by the
+    # share of the season played, so by Selection Sunday it is the real one.
+    projected_net = net_estimate(quality_rank, wab, wins, losses, net_weights)
+    current_net = net_estimate(quality_rank, season["wab"], season["wins"], season["losses"], net_weights)
+    real = np.array([float((net or {}).get(name, np.nan)) for name in names])
+    has_real = ~np.isnan(real)
+    played_games = season["wins"] + season["losses"]
+    share = float(np.mean(played_games / np.maximum(played_games + season["left"], 1))) if has_real.any() else 0.0
+    if has_real.any():
+        current_net = np.where(has_real, real, current_net + 10_000)             # unpublished teams after the published ones
+        current_net = _rank(current_net, descending=False)
+        blended = np.where(has_real, share * real + (1 - share) * projected_net, projected_net)
+        selection_sunday_net = _rank(blended, descending=False)
+    else:
+        selection_sunday_net = projected_net
+
+    # Team-sheet numbers. Quadrants use the Selection Sunday NET above; strength of record is wins above what a
+    # top-25 team would win, ranked.
+    elite = rating[np.argsort(-rating)[max(0, min(ELITE_RANK, n) - 5):min(ELITE_RANK, n) + 5]].mean()
+    q1_wins, q12_wins, above_elite = np.zeros(n), np.zeros(n), np.zeros(n)
+    for i, j, sign, won in log:
+        opp_rating, opp_tempo = (rating[j], tempo[j]) if j >= 0 else (NON_D1_RATING, 68.0)
+        above_elite[i] += won - float(_sigmoid(GAME_SLOPE * ((elite - opp_rating) * (tempo.mean() + opp_tempo) / 200 + sign * HOME_COURT)))
+        if j < 0:
+            continue
+        venue = 0 if sign > 0 else 1 if sign == 0 else 2
+        if selection_sunday_net[j] <= QUADRANT_LIMITS[1][venue]:
+            q1_wins[i] += won
+            q12_wins[i] += won
+        elif selection_sunday_net[j] <= QUADRANT_LIMITS[2][venue]:
+            q12_wins[i] += won
+    sor_rank = np.argsort(np.argsort(-above_elite)) + 1
+    auto_bid = np.array([name in champions_now for name in names], dtype=float)
+    seed_score = (seeding["wab"] * wab + seeding["log_quality_rank"] * np.log(quality_rank) + seeding["log_sor_rank"] * np.log(sor_rank)
+                  + seeding["q1_wins"] * q1_wins + seeding["q12_wins"] * q12_wins + seeding["auto_bid"] * auto_bid)
     profiles = {}
     for i, name in enumerate(names):
         profiles[name] = {
@@ -378,5 +457,8 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
             "conference_record": [round(float(regular["conf_wins"][i]), 1), round(float(regular["conf_losses"][i]), 1)],
             "conference_finish": seed_of.get(name), "conference_champion": name in champions_now,
             "wab": round(float(wab[i]), 2), "quality_rank": int(quality_rank[i]),
-            "selection_score": round(float(score[i]), 3), "selection_rank": int(selection_rank[i])}
+            "selection_score": round(float(score[i]), 3), "selection_rank": int(selection_rank[i]),
+            "sor_rank": int(sor_rank[i]), "q1_wins": round(float(q1_wins[i]), 1), "q12_wins": round(float(q12_wins[i]), 1),
+            "seed_score": round(float(seed_score[i]), 3),
+            "net_now": int(current_net[i]), "net_now_estimated": not bool(has_real[i]), "projected_net": int(selection_sunday_net[i])}
     return {"teams": profiles, "conferences": conferences}

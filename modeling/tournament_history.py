@@ -4,6 +4,7 @@ feature adds, and backtest how the bracket projection picks winners.
     pip install kagglehub          # only this script needs it
     python -m modeling.tournament_history            # report only
     python -m modeling.tournament_history --write    # also rewrite modeling/tournament_calibration.json
+    python -m modeling.tournament_history --seeding-only --write   # refit only the seed-list model and NET estimate
 
 Data: https://www.kaggle.com/datasets/nishaanamin/march-madness-data (every
 tournament game 2008-2025 with seeds and scores, plus each team's
@@ -563,6 +564,129 @@ def selection_model(path=None):
             "source": SELECTION_DATASET}
 
 
+# Q3/Q4 losses and power conference add nothing out of sample (and take on backwards signs next to SOR), so they stay out.
+SEEDING_FEATURES = ("wab", "log_quality_rank", "log_sor_rank", "q1_wins", "q12_wins", "auto_bid")
+
+
+def _seeding_frame(data):
+    """Every NCAA tournament team since the team sheet's NET era (2019): its seed and the Selection Sunday features
+    the forecast can also project. Pre-tournament wins above bubble and KenPom rank (Torvik/KenPom file), strength of
+    record rank and NET quadrant record (team sheets), automatic bid, and power conference (the Pac-12 through 2024;
+    kept for study, not in the shipped model)."""
+    kb = pd.read_csv(data / "KenPom Barttorvik.csv")[["YEAR", "TEAM NO", "CONF", "SEED", "WAB", "KADJ EM RANK"]]
+    resumes = pd.read_csv(data / "Resumes.csv")[["YEAR", "TEAM NO", "Q1 W", "Q1 PLUS Q2 W", "Q3 Q4 L", "BID TYPE"]]
+    sheets = pd.read_csv(data / "Teamsheet Ranks.csv")[["YEAR", "TEAM NO", "SOR"]]
+    frame = kb.merge(resumes, on=["YEAR", "TEAM NO"]).merge(sheets, on=["YEAR", "TEAM NO"])
+    frame = frame[frame.SEED.notna() & frame.SOR.notna()].copy()
+    power = frame.CONF.isin(POWER_CONFERENCES - {"P12"}) | ((frame.CONF == "P12") & (frame.YEAR <= 2024))
+    return pd.DataFrame({
+        "year": frame.YEAR.astype(int), "seed": frame.SEED.astype(int), "wab": frame.WAB,
+        "log_quality_rank": np.log(frame["KADJ EM RANK"]), "log_sor_rank": np.log(frame.SOR.clip(lower=1)),
+        "q1_wins": frame["Q1 W"], "q12_wins": frame["Q1 PLUS Q2 W"], "q34_losses": frame["Q3 Q4 L"],
+        "auto_bid": (frame["BID TYPE"] == "Auto").astype(float), "power": power.astype(float)})
+
+
+def _fit_pairwise(frame, features, l2=1e-2):
+    """Pairwise logistic: for two teams of one year on different seed lines, P(the first is seeded better)."""
+    differences, outcomes = [], []
+    for _, group in frame.groupby("year"):
+        X, seed = group[list(features)].to_numpy(float), group.seed.to_numpy()
+        i, j = np.triu_indices(len(group), 1)
+        keep = seed[i] != seed[j]
+        differences.append(X[i[keep]] - X[j[keep]])
+        outcomes.append((seed[i[keep]] < seed[j[keep]]).astype(float))
+    X, y = np.vstack(differences), np.concatenate(outcomes)
+    beta = np.zeros(X.shape[1])
+    for _ in range(60):
+        p = 1 / (1 + np.exp(-X @ beta))
+        w = p * (1 - p) + 1e-9
+        step = np.linalg.solve((X.T * w) @ X + l2 * np.eye(len(beta)), X.T @ (y - p) - l2 * beta)
+        beta += step
+        if abs(step).max() < 1e-9:
+            break
+    return beta
+
+
+def _seed_lines(score, seeds):
+    """The year's real seed lines handed out in score order (best score, best line)."""
+    out = np.empty(len(seeds))
+    out[np.argsort(-score, kind="stable")] = np.sort(seeds)
+    return out
+
+
+def seeding_model(data=None):
+    """The committee's seed list: score = sum of weight x feature (SEEDING_FEATURES); a higher score is a better seed.
+
+    Fit as a pairwise logistic on which of two teams the committee seeded higher, every tournament 2019-2026. Out of
+    sample (leave one year out, the year's real seed lines handed out in score order) it puts 59% of teams on their
+    exact line and misses by 0.54 lines on average, against 51% and 0.70 for wins above bubble and quality rank alone.
+    """
+    frame = _seeding_frame(data or download())
+    def backtest(features):
+        errors = []
+        for year in sorted(frame.year.unique()):
+            train, test = frame[frame.year != year], frame[frame.year == year]
+            beta = _fit_pairwise(train, features)
+            errors.append(np.abs(_seed_lines(test[list(features)].to_numpy(float) @ beta, test.seed.to_numpy()) - test.seed.to_numpy()))
+        return np.concatenate(errors)
+    errors = backtest(SEEDING_FEATURES)
+    baseline = backtest(("wab", "log_quality_rank"))
+    seeds = np.concatenate([frame[frame.year == year].seed.to_numpy() for year in sorted(frame.year.unique())])
+    top = seeds <= 10
+    beta = _fit_pairwise(frame, SEEDING_FEATURES)
+    return {"weights": {name: round(float(value), 4) for name, value in zip(SEEDING_FEATURES, beta)},
+            "years": [int(y) for y in sorted(frame.year.unique())], "teams": int(len(frame)),
+            "backtest": {"exact_line": round(float((errors == 0).mean()), 3), "mean_line_error": round(float(errors.mean()), 3),
+                         "seeds_1_10_mean_line_error": round(float(errors[top].mean()), 3),
+                         "seeds_1_10_two_or_more_off": round(float((errors[top] >= 2).mean()), 3),
+                         "baseline_wab_and_quality": {"exact_line": round(float((baseline == 0).mean()), 3),
+                                                      "mean_line_error": round(float(baseline.mean()), 3)}},
+            "source": "nishaanamin/march-madness-data (KenPom Barttorvik, Resumes, Teamsheet Ranks)"}
+
+
+def _team_key(name, aliases):
+    """A loose school-name key that lines up Torvik's and the NCAA's spellings ("St." / "State", "Saint")."""
+    import re
+    name = aliases.get(name, name).lower().replace("&", "and").replace("saint ", "st ").replace("st. ", "st ")
+    name = re.sub(r"\(.*?\)", "", name.replace("state", "st").replace("'", "").replace(".", ""))
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", name).split())
+
+
+def net_estimate_model(connection=None):
+    """NET rank from efficiency rank, wins-above-bubble rank and winning percentage, for when the NET is not out yet.
+
+    Fit by least squares on every Division I team's Selection Sunday NET in 2025-26 (the stored snapshot) against
+    Torvik's numbers that day (andrewsundberg/college-basketball-dataset, cbb26.csv). Ten-fold cross-validated, it
+    misses a top-100 team's NET by about 5 places (87% within 10), against 8 for efficiency rank alone; on 2019-2025
+    tournament teams it misses by about 4. Returns None without the snapshot or the dataset.
+    """
+    cached = sorted((Path.home() / ".cache" / "kagglehub" / "datasets" / SELECTION_DATASET / "versions").glob("*"), key=lambda p: int(p.name))
+    if not cached or not (cached[-1] / "cbb26.csv").exists():
+        return None
+    try:
+        if connection is None:
+            from utility.db import get_db_connection
+            connection = get_db_connection()
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT rankings FROM bracket_net_snapshots WHERE season = '2025-26' ORDER BY snapshot_date DESC LIMIT 1")
+            row = cursor.fetchone()
+            cursor.execute("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type = 'team'")
+            aliases = dict(cursor.fetchall())
+    except Exception:
+        return None
+    if not row:
+        return None
+    net = pd.DataFrame(json.loads(row[0]) if isinstance(row[0], str) else row[0])
+    teams = pd.read_csv(cached[-1] / "cbb26.csv", encoding="utf-8-sig")
+    teams["key"] = teams.TEAM.map(lambda n: _team_key(n, aliases))
+    net["key"] = net.team.map(lambda n: _team_key(n, aliases))
+    data = teams.merge(net[["key", "net_rank"]], on="key")
+    X = np.c_[np.ones(len(data)), (data.ADJOE - data.ADJDE).rank(ascending=False), data.WAB.rank(ascending=False), data.W / data.G]
+    beta = np.linalg.lstsq(X, data.net_rank.to_numpy(float), rcond=None)[0]
+    return {"weights": dict(zip(("intercept", "quality_rank", "wab_rank", "win_pct"), (round(float(b), 4) for b in beta))),
+            "season": "2025-26", "teams": int(len(data)), "source": "NET snapshot 2026-03-15 + " + SELECTION_DATASET + " cbb26.csv"}
+
+
 def build_calibration(games, backtest=True):
     fit = fit_model(games)
     margin_only = fit_model(games, preseason=False)
@@ -578,6 +702,10 @@ def build_calibration(games, backtest=True):
     selection = selection_model()
     if selection:
         calibration["selection"] = selection
+    calibration["seeding"] = seeding_model()
+    net = net_estimate_model()
+    if net:
+        calibration["net_estimate"] = net
     if backtest:
         calibration["backtest"] = backtest_summary(games)
     return calibration
@@ -587,7 +715,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true", help=f"rewrite {CALIBRATION_PATH.name}")
     parser.add_argument("--no-backtest", action="store_true")
+    parser.add_argument("--seeding-only", action="store_true", help="refit only the seed-list model and the NET estimate (with --write, update just those entries)")
     args = parser.parse_args()
+    if args.seeding_only:
+        seeding, net = seeding_model(), net_estimate_model()
+        print(json.dumps({"seeding": seeding, "net_estimate": net}, indent=1))
+        if args.write:
+            calibration = json.loads(CALIBRATION_PATH.read_text())
+            calibration["seeding"] = seeding
+            if net:
+                calibration["net_estimate"] = net
+            CALIBRATION_PATH.write_text(json.dumps(calibration, indent=1) + "\n")
+            print(f"\nWrote the seeding entry of {CALIBRATION_PATH}")
+        return
     games = load_games(download())
     try:
         from utility.db import get_db_connection

@@ -11,8 +11,8 @@ export default function WatchOptions({ game, compact = false, completed: complet
         const parsed = new URL(url);
         if (parsed.protocol === "https:" && ["www.espn.com", "espn.com"].includes(parsed.hostname)) safeUrl = parsed.href;
     } catch { /* No source link for unlisted games. */ }
-    const note = (!compact || completedOverride) && listings.length > 0
-        ? (completed ? "Original listing; replay availability varies." : "US listings · subscriptions and regional restrictions may apply.")
+    const note = !compact && !completed && listings.length > 0
+        ? "US listings · subscriptions and regional restrictions may apply."
         : null;
     return <div className={`min-w-0 ${compact ? "" : "mt-6"} ${className}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">

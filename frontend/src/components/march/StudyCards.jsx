@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowUpRight, BookmarkCheck, BookmarkPlus, Play } from "lucide-react";
 import { TeamMark } from "../ui";
-import EvidenceBrief from "./EvidenceBrief";
 import WatchOptions from "../WatchOptions";
 import AssessButton from "../companion/AssessButton";
 import { formatDate } from "../../lib/api";
@@ -21,13 +20,10 @@ function SaveButton({ saved, onClick, children }) {
     </button>;
 }
 
-export function FilmStudyCard({ game, index, showScores, saved, watched, onSave, onDiscard }) {
-    return <article className="card grid min-w-0 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className="min-w-0 p-5 sm:p-6">
-            <div className="mb-5 flex items-center justify-between gap-3"><span className="text-[13px] font-semibold tabular-nums text-accent">Film {String(index + 1).padStart(2, "0")}</span><span className="text-[13px] tabular-nums text-slate-500">{formatDate(game.date)}</span></div>
-            <FilmGameDetails game={game} showScores={showScores} saved={saved} watched={watched} onSave={onSave} onDiscard={onDiscard} />
-        </div>
-        <div className="min-w-0 p-5 shadow-[inset_0_1px_0_var(--color-line)] sm:p-6 lg:shadow-[inset_1px_0_0_var(--color-line)]"><p className="mb-3 text-[13px] font-medium text-slate-400">Worth a watch</p><EvidenceBrief brief={game.brief} showResults={showScores} limit={4} /></div>
+export function FilmStudyCard({ game, showScores, saved, watched, onSave, onDiscard }) {
+    return <article className="card min-w-0 p-5 sm:p-6">
+        <p className="mb-5 text-[13px] tabular-nums text-slate-500">{formatDate(game.date)}</p>
+        <FilmGameDetails game={game} showScores={showScores} saved={saved} watched={watched} onSave={onSave} onDiscard={onDiscard} />
     </article>;
 }
 

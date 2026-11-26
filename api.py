@@ -43,7 +43,7 @@ from utility.api_db import query_connection, close_query_connection, commit_quer
 from utility.util import get_season, arizona_today
 from utility.rosters import PHOTO_BASE_URL, photo_url
 from utility.season_transition import STAT_LABELS, build_transition, previous_season
-from utility.recruiting import attach_roster_photos, freshman_class_year, match_recruits
+from utility.recruiting import attach_roster_photos, freshman_class_year, match_recruits, rank_classes
 from utility.team_analytics import FACTOR_STATS, concentration, factor_profile, resilience
 from utility.conference_standings import (
     get_conference_standings,
@@ -1603,14 +1603,14 @@ def team_season_transition(team):
         recruits = _query("SELECT * FROM recruits WHERE class_year = %s", (class_year,))
         # The importer stores commitments under the site's team names.
         match_recruits(result["freshmen"], recruits, lambda team: team == profile["team"])
-        ranked = _query(f"""
-            SELECT k.rank, k.source_url, (SELECT COUNT(*) FROM recruiting_class_ranks n WHERE n.class_year = k.class_year) AS ranked_teams
-            FROM recruiting_class_ranks k CROSS JOIN (SELECT %s::text AS team) requested
-            WHERE k.class_year = %s AND {_conference_team_match_sql('k', 'requested.team')} LIMIT 1
-        """, (profile["team"], class_year), one=True)
+        rankings = _class_rankings(recruits, season)
+        ranked = next((row for row in rankings if row["team"] == profile["team"]), None)
         result["recruiting_class"] = {"class_year": class_year, "rank": ranked["rank"] if ranked else None,
-                                      "ranked_teams": ranked["ranked_teams"] if ranked else None,
-                                      "source_url": ranked["source_url"] if ranked else None,
+                                      "ranked_teams": len(rankings),
+                                      "points": ranked["points"] if ranked else None,
+                                      "conference": ranked["conference"] if ranked else None,
+                                      "conference_rank": ranked["conference_rank"] if ranked else None,
+                                      "conference_teams": ranked["conference_teams"] if ranked else None,
                                       "ranked_commits": sum(row.get("committed_team") == profile["team"] and bool(row.get("national_rank")) for row in recruits)}
     return jsonify(result)
 
@@ -1618,6 +1618,12 @@ def team_season_transition(team):
 def _scouting_tables():
     return _query("""SELECT to_regclass('recruits') AS recruits, to_regclass('recruiting_class_ranks') AS classes,
         to_regclass('nba_mock_draft') AS mock""", one=True)
+
+
+def _class_rankings(recruits, season):
+    """Points-based national and conference class rankings (see utility.recruiting.rank_classes)."""
+    conferences = {row["team"]: row["conference"] for row in _query("SELECT team, conference FROM conferences WHERE season = %s", (season,))}
+    return rank_classes(recruits, conferences.get)
 
 
 def _recruiting_class_arg():
@@ -1645,22 +1651,19 @@ def scouting_recruits():
 
 @app.get("/api/scouting/classes")
 def scouting_classes():
-    tables = _scouting_tables()
-    if not tables["recruits"] or not tables["classes"]:
-        return jsonify({"class_year": None, "classes": [], "teams": []})
+    if not _scouting_tables()["recruits"]:
+        return jsonify({"class_year": None, "classes": [], "teams": [], "conferences": []})
     class_year, classes = _recruiting_class_arg()
-    teams = _query(f"""
-        SELECT k.rank, k.team, k.source_url, k.fetched_at,
-               COALESCE({_logo_sql('k.team')}, k.logo_url) AS logo_url,
-               (SELECT c.conference FROM conferences c WHERE c.season = {_conference_season_sql()} AND c.team = k.team LIMIT 1) AS conference
-        FROM recruiting_class_ranks k WHERE k.class_year = %s ORDER BY k.rank
-    """, (class_year,))
-    recruits = _query("""SELECT player, national_rank, position, stars, committed_team FROM recruits
-        WHERE class_year = %s AND national_rank IS NOT NULL ORDER BY national_rank""", (class_year,))
+    recruits = _query(f"""SELECT r.player, r.national_rank, r.position, r.stars, r.grade, r.committed_team, r.fetched_at,
+        COALESCE({_logo_sql('r.committed_team')}, r.committed_logo_url) AS team_logo_url
+        FROM recruits r WHERE r.class_year = %s AND r.committed_team IS NOT NULL""", (class_year,))
+    teams = _class_rankings(recruits, _conference_season_sql().strip("'"))
     for team in teams:
-        team["commits"] = [row for row in recruits if row["committed_team"] == team["team"]]
+        team["logo_url"] = team["commits"][0]["team_logo_url"]
+        team["commits"] = [{key: row[key] for key in ("player", "national_rank", "position", "stars", "grade")} for row in team["commits"]]
     return jsonify({"class_year": class_year, "classes": classes, "teams": teams,
-                    "source_url": teams[0]["source_url"] if teams else None})
+                    "conferences": sorted({team["conference"] for team in teams if team["conference"]}),
+                    "fetched_at": max((row["fetched_at"] or "" for row in recruits), default=None)})
 
 
 @app.get("/api/scouting/mock-draft")
@@ -2520,7 +2523,19 @@ def _season_inputs(season, cutoff, ranked, kenpom_by_team):
             met.setdefault(pair, []).append(day)
             out.append((a, b, row))
         return out
+    # Neutral floors from the broadcast listings (ESPN marks them), as (home, away) under the rankings' names.
+    neutral = set()
+    if _query("SELECT to_regclass('game_broadcasts') AS t", one=True)["t"]:
+        for row in _query("""SELECT home_team, away_team FROM game_broadcasts b
+                             WHERE season=%s AND (to_jsonb(b)->>'neutral_site')::boolean IS TRUE""", (season,)):
+            neutral.add((canon(row["home_team"]), canon(row["away_team"])))
+    # The latest published NET through the cutoff (none before December), under the rankings' names.
+    published = _query("""SELECT team, net_rank FROM net_rankings WHERE season=%s AND source_through_date=(
+        SELECT MAX(source_through_date) FROM net_rankings WHERE season=%s AND source_through_date<=%s)""", (season, season, cutoff))
+    net = {canon(row["team"]): row["net_rank"] for row in published if row["net_rank"] is not None}
     return {"teams": teams,
+            "neutral": neutral,
+            "net": net,
             "played": [(a, b, row["home_points"] > row["away_points"]) for a, b, row in unique(played, "home_team", "away_team")],
             "remaining": [(a, b) for a, b, row in unique(remaining, "team", "opponent")],
             "conference_games": {conf: round(median(counts)) for conf, counts in per_conference.items()}}
@@ -2532,7 +2547,9 @@ def _field_simulation(inputs, season, champions):
     from utility.field_odds import simulate_field
     from utility.tournament import load_calibration
     form = field_format(season)
-    return simulate_field(**inputs, champions=champions, selection=load_calibration().get("selection"),
+    # The NET feeds only the team sheet's quadrants, which the field simulation does not use.
+    return simulate_field(**{key: value for key, value in inputs.items() if key != "net"}, champions=champions,
+                          selection=load_calibration().get("selection"),
                           field={"size": form["size"], "at_large_slots": form["at_large_slots"], "opening": OPENING_GAMES[form["size"]]})
 
 
@@ -2649,11 +2666,14 @@ def _tournament_payload():
             # team other than the No. 1 seed (top seeds win about a third of conference tournaments).
             field_sim = _field_simulation(season_inputs, season, recorded)
             season_projection = project_season(**season_inputs, champions=recorded, selection=load_calibration().get("selection"),
+                                               seeding=load_calibration().get("seeding"),
+                                               net_weights=(load_calibration().get("net_estimate") or {}).get("weights"),
                                                title_odds={name: odds["auto_bid"] for name, odds in field_sim.items()})
         if season_projection:
             profiles = season_projection["teams"]
-            field_rows = [{**row, "selection_rank": profiles[name]["selection_rank"], "ranking_basis": "projected season"}
-                          for name, row in ranked.items()]
+            # The at-large model picks the field; the seed-list model (the committee's team sheet) orders it.
+            field_rows = [{**row, "selection_rank": profiles[name]["selection_rank"], "seed_score": profiles[name]["seed_score"],
+                           "ranking_basis": "projected season"} for name, row in ranked.items()]
             field_champions = {conf: league["champion"] for conf, league in season_projection["conferences"].items()}
         else:
             field_rows, field_champions = list(ranked.values()), recorded
@@ -2764,7 +2784,10 @@ def _tournament_payload():
                          "opening_round": sim.get("opening_round", 0.0), "round_of_64": r64, **{key: r64 * conditional[key] for key in keys},
                          **({"projected_record": season_projection["teams"][name]["record"], "projected_wab": season_projection["teams"][name]["wab"],
                              "conference_finish": season_projection["teams"][name]["conference_finish"],
-                             "projected_champion": season_projection["teams"][name]["conference_champion"]}
+                             "projected_champion": season_projection["teams"][name]["conference_champion"],
+                             "net_now": season_projection["teams"][name]["net_now"],
+                             "net_now_estimated": season_projection["teams"][name]["net_now_estimated"],
+                             "projected_net": season_projection["teams"][name]["projected_net"]}
                             if season_projection and name in season_projection["teams"] else {})})
         previous = None
         for key, total in totals.items():

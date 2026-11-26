@@ -15,8 +15,7 @@ test('trapezoid panel attributes its reference and provides a usable empty state
             setConfig() {}, entries: {}, onSave() {}, onFilm() {} };
         const empty = renderToStaticMarkup(React.createElement(MemoryRouter, {}, React.createElement(Panel, props)));
         assert.match(empty, /No same-season KenPom snapshot/);
-        assert.match(empty, /Courtside reconstruction/);
-        assert.match(empty, /Published 2025 reference chart/);
+        assert.doesNotMatch(empty, /Courtside reconstruction|Published 2025 reference chart|Inspect a team/);
         assert.doesNotMatch(empty, /NaN|Infinity/);
         const team = { team: 'Sleeper', conference: 'OVC', kenpom_rank: 40, tempo: 67, net_rating: 30, wins: 3, losses: 0, sample_games: 3 };
         const full = renderToStaticMarkup(React.createElement(MemoryRouter, {}, React.createElement(Panel,

@@ -12,14 +12,20 @@ committee ("Select, Seed, Place"), adapted to what the data can support:
    team next to it on the list, on fixed lines (OPENING_LINES): 16 and 15 for
    automatic qualifiers, 12 and 11 for at-large teams.
 3. Place: the S-curve spreads the strongest teams across the four regions,
-   then conference-separation, regional-balance and rematch rules adjust
-   placement. A team may move one seed line, and only rarely two, from its
-   true seed to satisfy those rules.
+   then conference-separation and rematch rules adjust placement. Teams first
+   change regions on their own seed line (a search over every line's region
+   orders); conference mates never meet in the first round. Only when no such
+   arrangement meets the conference rules does a team leave its true line:
+   Opening Round games first swap between their two lines (11 and 12, 15 and
+   16), and as a last resort a team moves one seed line, rarely two.
 
 Not modeled, because the data is not available: venue and geography (including
 hosting and home-crowd rules), and the committee's judgment about injuries.
 """
+import heapq
 from itertools import combinations
+
+import numpy as np
 
 REGIONS = ("West", "East", "Midwest", "South")
 
@@ -67,6 +73,13 @@ def meeting_round(seed_a, seed_b):
 
 def _rank_of(row):
     return row.get("selection_rank", row.get("net_rank") or 9999)
+
+
+def _seed_key(row):
+    """Order on the overall seed list: the seed-list model's score when the rankings carry one (higher is better),
+    otherwise the selection order."""
+    score = row.get("seed_score")
+    return (-score, _rank_of(row)) if score is not None else (0, _rank_of(row))
 
 
 def _h2h(results, a, b):
@@ -159,18 +172,19 @@ def _place(entities, meetings, played, relaxed_conferences, last_four):
             total += 300 * (spread - BALANCE_LIMIT)
         for conference, members in contested.items():
             relaxed = conference in relaxed_conferences
-            top = [(team, entity) for team, entity in members if entity["line"] <= 4]
-            top_limit = len(top) <= 4
+            # A league's four best teams on the top four lines go to four different regions (a fifth may share one).
+            top_four = {id(entity) for _, entity in sorted((m for m in members if m[1]["line"] <= 4),
+                                                         key=lambda m: m[0]["seed_list"])[:4]}
             for (a, ea), (b, eb) in combinations(members, 2):
                 if ea is eb or ea["region"] != eb["region"]:
                     continue
-                factor = 0.25 if relaxed or (a["team"] in last_four and b["team"] in last_four) else 1.0
                 reached = meeting_round(ea["line"], eb["line"])
+                factor = 0.25 if reached > 1 and (relaxed or (a["team"] in last_four and b["team"] in last_four)) else 1.0
                 need = required_round(conference, a["team"], b["team"])
                 if reached < need:
                     total += factor * (1500 * (need - reached) + (3000 if reached == 1 else 0))
                     involved.update((id(ea), id(eb)))
-                if top_limit and ea["line"] <= 4 and eb["line"] <= 4:
+                if id(ea) in top_four and id(eb) in top_four:
                     total += factor * 2500
                     involved.update((id(ea), id(eb)))
         if played:
@@ -214,6 +228,145 @@ def _place(entities, meetings, played, relaxed_conferences, last_four):
     return current, involved
 
 
+BEAM_WIDTH = 300
+SEED_ORDER_COST = 40
+
+
+def _region_assignment(entities, meetings, played, relaxed_conferences, last_four, pinned_lines):
+    """Place every slot in a region, each on the line already set in its "line" (normally its true seed line).
+
+    The committee resolves bracketing conflicts by moving teams to another region on the same line, and moves a
+    team off its line only when no such arrangement satisfies the principles. Two-team swaps cannot find
+    arrangements that need several regions to change at once, so this searches line by line (all 24 region orders
+    of each line, keeping the best partial brackets). Costs: conference meeting and top-four separation rules
+    (the hard principles), regular-season rematches, then distance from the S-curve.
+
+    `pinned_lines` maps a line to (count, opposite line): that line's Opening Round games go to the regions of the
+    best `count` teams on the opposite line. Returns (penalty for strict conference rules that remain, 0 when every
+    one is satisfied; total cost).
+    """
+    from itertools import permutations
+    regions = list(REGIONS)
+    index = {id(entity): k for k, entity in enumerate(entities)}
+    by_conference = {}
+    for entity in entities:
+        for team in entity["teams"]:
+            by_conference.setdefault(team.get("conference"), []).append(entity)
+    # A league's four best teams on the top four lines go to four different regions; a fifth may share one
+    # (the committee's practice, e.g. the 2009-13 Big East and the 2025 SEC).
+    top_four = {name: {id(entity) for entity in sorted((e for e in members if e["line"] <= 4),
+                                                      key=lambda e: e["teams"][0]["seed_list"])[:4]}
+                for name, members in by_conference.items() if name}
+
+    def required_round(a, b):
+        count = (meetings or {}).get(frozenset((a, b)))
+        count = 2 if count is None else count
+        return 4 if count >= 3 else 3 if count == 2 else 2
+
+    # Cost of two slots sharing a region, split into conference rules and everything else.
+    n = len(entities)
+    rule_cost = [[0.0] * n for _ in range(n)]
+    soft_cost = [[0.0] * n for _ in range(n)]
+    for i, j in combinations(range(n), 2):
+        ea, eb = entities[i], entities[j]
+        reached = meeting_round(ea["line"], eb["line"])
+        rule, soft = 0.0, 0.0
+        for a in ea["teams"]:
+            for b in eb["teams"]:
+                conference = a.get("conference")
+                if conference and conference == b.get("conference"):
+                    # Leagues with nine or more teams, and pairs of last-four-in teams, cannot always be kept
+                    # apart; their conflicts are still avoided where possible but never move a team off its line.
+                    relaxed = conference in relaxed_conferences or (a["team"] in last_four and b["team"] in last_four)
+                    cost = 0.0
+                    need = required_round(a["team"], b["team"])
+                    if reached < need:
+                        cost += 1500 * (need - reached) + (3000 if reached == 1 else 0)
+                    if id(ea) in top_four.get(conference, ()) and id(eb) in top_four.get(conference, ()):
+                        cost += 2500
+                    # Conference mates never meet in the first round, whatever the league's size.
+                    if relaxed and reached > 1:
+                        soft += 0.25 * cost
+                    else:
+                        rule += cost
+                elif reached <= 2 and frozenset((a["team"], b["team"])) in played:
+                    soft += 300 if reached == 1 else 80
+        rule_cost[i][j] = rule_cost[j][i] = rule
+        soft_cost[i][j] = soft_cost[j][i] = soft
+
+    def drift(entity, region):
+        # Leaving the S-curve matters most for the top seeds.
+        line = entity["line"]
+        return 0.0 if region == entity["home_region"] else 4.0 if line <= 4 else 2.0 if line <= 8 else 1.0
+
+    lines = {}
+    for entity in entities:
+        lines.setdefault(entity["line"], []).append(entity)
+    # A beam state: (total cost, conference-rule cost, {region: [slot indexes]}, {slot index: region}).
+    rule_matrix = np.array(rule_cost)
+    cost_matrix = rule_matrix + np.array(soft_cost)
+    region_count = len(regions)
+    # The beam, one row per partial bracket: total cost, strict-rule cost, each slot's region (-1 until placed),
+    # and a region-by-slot membership mask.
+    totals, rule_totals = np.zeros(1), np.zeros(1)
+    placed, masks = np.full((1, n), -1), np.zeros((1, region_count, n))
+    for line in sorted(lines):
+        group = sorted(lines[line], key=lambda e: e["teams"][0]["seed_list"])
+        slots = np.array([index[id(entity)] for entity in group])
+        drifts = np.array([[drift(entity, region) for region in regions] for entity in group])
+        orders = np.array(list(permutations(range(region_count), len(group))))
+        positions = np.arange(len(group))
+        # Each state's cost for each slot in each region (state x slot x region), then every order's cost at once.
+        rule_of = np.einsum("srn,nk->skr", masks, rule_matrix[:, slots])
+        cost_of = np.einsum("srn,nk->skr", masks, cost_matrix[:, slots]) + drifts
+        add_rule = rule_of[:, positions, orders].sum(axis=2)
+        add_cost = cost_of[:, positions, orders].sum(axis=2)
+        candidate_cost = totals[:, None] + add_cost
+        pin = pinned_lines.get(line)
+        if pin and len([e for e in group if e["play_in"]]) == pin[0]:
+            # The pinned line's Opening Round games go to the regions of the best teams on the opposite line.
+            play_in = [position for position, entity in enumerate(group) if entity["play_in"]]
+            pinned = [index[id(e)] for e in sorted(lines.get(pin[1], []), key=lambda e: e["teams"][0]["seed_list"])[:pin[0]]]
+            for row in range(len(totals)):
+                allowed = {int(placed[row, k]) for k in pinned}
+                for column, order in enumerate(orders):
+                    if {int(order[p]) for p in play_in} != allowed:
+                        candidate_cost[row, column] = np.inf
+        flat = candidate_cost.ravel()
+        keep = min(BEAM_WIDTH, int(np.isfinite(flat).sum()))
+        chosen = np.argpartition(flat, keep - 1)[:keep] if keep < flat.size else np.arange(flat.size)
+        chosen = chosen[np.lexsort((chosen, flat[chosen]))]
+        rows, columns = np.divmod(chosen, len(orders))
+        totals = flat[chosen]
+        rule_totals = rule_totals[rows] + add_rule[rows, columns]
+        placed, masks = placed[rows].copy(), masks[rows].copy()
+        for position, k in enumerate(slots):
+            regions_now = orders[columns, position]
+            placed[:, k] = regions_now
+            masks[np.arange(len(rows)), regions_now, k] = 1.0
+    for k, entity in enumerate(entities):
+        entity["region"] = regions[int(placed[0, k])]
+    return float(rule_totals[0]), float(totals[0])
+
+def _opening_splits(entities, pinned_lines):
+    """Ways to choose which Opening Round games sit on a pinned line (11 or 15) and which on the line below.
+
+    The first split is the true one; the rest follow, fewest games off their true line first. Each item is
+    (games moved, {id(entity): line})."""
+    options = []
+    for line, (count, _) in sorted(pinned_lines.items()):
+        pool = sorted((e for e in entities if e["play_in"] and e["true_line"] in (line, line + 1)),
+                      key=lambda e: e["teams"][0]["seed_list"])
+        splits = []
+        for upper in combinations(pool, count):
+            chosen = {id(e) for e in upper}
+            split = {id(e): line if id(e) in chosen else line + 1 for e in pool}
+            moves = sum(split[id(e)] != e["true_line"] for e in pool)
+            splits.append((moves, [e["teams"][0]["seed_list"] for e in upper], split))
+        options.append([(moves, split) for moves, _, split in sorted(splits, key=lambda item: (item[0], item[1]))])
+    return options
+
+
 def build_projection(rankings, recorded_winners, size=68, context=None):
     """Select, seed, and place a field.
 
@@ -255,7 +408,7 @@ def build_projection(rankings, recorded_winners, size=68, context=None):
     pool = _bubble_head_to_head(pool, slots, results)
     at_large = [{**team, "bid_type": "at-large", "bid_source": f'{team.get("ranking_basis") or team.get("ranking_source", "NET")} position'}
                 for team in pool[:slots]]
-    field = sorted(automatic + at_large, key=_rank_of)
+    field = sorted(automatic + at_large, key=_seed_key)
     if len(field) != size:
         raise ValueError(f"The available ranking inputs do not contain enough teams for a {size}-team field")
 
@@ -268,7 +421,7 @@ def build_projection(rankings, recorded_winners, size=68, context=None):
     opening = {}
     for kind, group in (("at-large", at_large), ("auto", automatic)):
         count = games[kind] * 2
-        opening[kind] = sorted(group, key=_rank_of)[-count:]
+        opening[kind] = sorted(group, key=_seed_key)[-count:]
     opening_games = []
     for kind in ("at-large", "auto"):
         opening_games.extend(_pair_opening(opening[kind], played))
@@ -277,7 +430,7 @@ def build_projection(rankings, recorded_winners, size=68, context=None):
     # takes one of the four slots on the current line.
     entity_of = {}
     for pair in opening_games:
-        entity = {"teams": sorted(pair, key=_rank_of), "play_in": True, "true_line": None,
+        entity = {"teams": sorted(pair, key=_seed_key), "play_in": True, "true_line": None,
                   "kind": pair[0].get("bid_type")}
         for team in pair:
             entity_of[team["team"]] = entity
@@ -335,7 +488,45 @@ def build_projection(rankings, recorded_winners, size=68, context=None):
         conference_sizes[team.get("conference")] = conference_sizes.get(team.get("conference"), 0) + 1
     relaxed = {name for name, count in conference_sizes.items() if count >= 9}
     last_four = {team["team"] for team in sorted(at_large, key=_rank_of)[-4:]}
-    penalty, unresolved = _place(entities, meetings, played, relaxed, last_four)
+    # Regions first, every team on its true line; a team leaves its line only if no arrangement meets the principles.
+    pinned = {line: (count, 17 - line) for line, (_, count) in OPENING_LINES.get(size, {}).items()
+              if 0 < count < 4}
+    for entity in entities:
+        entity["line"] = entity["true_line"]
+
+    def attempt():
+        rules, total = _region_assignment(entities, meetings, played, relaxed, last_four, pinned)
+        moves = sum(entity["line"] != entity["true_line"] for entity in entities)
+        # Among equal numbers of moves, keep the seed list's order: each pair left out of order costs a little.
+        inversions = sum(1 for a, b in combinations(entities, 2)
+                         if (a["teams"][0]["seed_list"] - b["teams"][0]["seed_list"]) * (a["line"] - b["line"]) < 0)
+        cost = total + SEED_LINE_MOVE_COST[1] * moves + SEED_ORDER_COST * inversions
+        return (rules, cost), {id(e): (e["line"], e["region"]) for e in entities}
+
+    best = attempt()
+    # When a strict rule still fails, try moving Opening Round games between their two lines (11 and 12, 15 and 16)
+    # before anything else: one at-large or automatic-bid game a line from its true seed is the smallest change.
+    for splits in _opening_splits(entities, pinned):
+        if best[0][0] == 0:
+            break
+        chosen = {key: line for key, (line, _) in best[1].items()}
+        settled = None
+        for moves, split in splits[1:]:
+            # Once a split meets every rule, splits that move more games cannot be the smallest change.
+            if settled is not None and moves > settled:
+                break
+            for entity in entities:
+                entity["line"] = split.get(id(entity), chosen[id(entity)])
+            result = attempt()
+            if result[0] < best[0]:
+                best = result
+            if result[0][0] == 0 and settled is None:
+                settled = moves
+    for entity in entities:
+        entity["line"], entity["region"] = best[1][id(entity)]
+    unresolved = set()
+    if best[0][0] > 0:
+        penalty, unresolved = _place(entities, meetings, played, relaxed, last_four)
 
     moved = []
     region_slots = {region: {} for region in REGIONS}
@@ -386,9 +577,12 @@ def build_projection(rankings, recorded_winners, size=68, context=None):
                       "head_to_head_calls": [team["team"] for team in field + next_out if team.get("tiebreak")]},
         "method": (f"{basis} order. {len(automatic)} automatic bids: one per conference, to the recorded tournament champion when known "
                    f"or to that league's best-ranked team otherwise. {len(at_large)} at-large bids go to the highest-ranked remaining teams, "
-                   f"with no limit per conference and close calls settled head-to-head. All {size} teams are ranked on one seed list and take "
-                   f"seed lines of four in list order. The {len(first_four) * 2} lowest-seeded teams ({len(first_four)} {name} games) are paired with their neighbor on the list. "
+                   f"with no limit per conference and close calls settled head-to-head. All {size} teams are ranked on one seed list"
+                   + (" (a model of the committee's seed lists 2019-2026: wins above bubble, strength of record, quality rank, "
+                      "Quadrant 1 and 1-2 wins, and whether the bid is automatic)" if any(t.get("seed_score") is not None for t in field) else "")
+                   + f" and take seed lines of four in list order. The {len(first_four) * 2} lowest-seeded teams ({len(first_four)} {name} games) are paired with their neighbor on the list. "
                    "Regions follow the S-curve, adjusted so same-conference teams meet as late as their number of meetings requires, "
-                   "regions stay balanced, and regular-season rematches are avoided; a team moves at most a seed line or two to satisfy those rules. "
+                   "regions stay balanced, and regular-season rematches are avoided. Teams change regions on their own seed line to satisfy those rules "
+                   "and move off it (by a line, rarely two) only when no arrangement can. "
                    "Seeding and regions are an estimate."),
     }

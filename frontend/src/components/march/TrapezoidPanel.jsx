@@ -1,10 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { BookmarkCheck, BookmarkPlus, ChevronRight } from "lucide-react";
-import { DataState, Disclosure, Metric, SearchField, Select, StatGrid, TeamMark } from "../ui";
+import { DataState, Metric, SearchField, Select, StatGrid, TeamMark } from "../ui";
 import { DEFAULT_TRAPEZOID, trapezoidOutline, trapezoidPosition, trapezoidStudyQuestion } from "../../lib/trapezoid";
 import { teamEntry } from "../../lib/marchNotebook";
-import EvidenceBrief from "./EvidenceBrief";
 
 const colors = { inside: "var(--color-accent)", near: "var(--color-chart-1)", outside: "var(--color-slate-500)" };
 const ticks = (min, max, step) => Array.from({ length: Math.max(0, Math.floor(max / step) - Math.ceil(min / step) + 1) }, (_, i) => (Math.ceil(min / step) + i) * step);
@@ -65,18 +64,20 @@ export default function TrapezoidPanel({ data, config, setConfig, initialTeam, e
     const visible = points.filter((point) => (scope === "all" || scope === "100" && Number.isFinite(point.kenpom_rank) && point.kenpom_rank <= 100 || scope === "region" && positions.get(point.team).status !== "outside") && (!conference || point.conference === conference) && point.team.toLowerCase().includes(search.toLowerCase()));
     const current = visible.find((point) => point.team === selected) || visible[0];
     const position = current && positions.get(current.team);
-    const currentBrief = current && data.teams?.find((team) => team.team === current.team)?.brief;
     const inside = points.filter((point) => positions.get(point.team).status === "inside").length;
     const near = points.filter((point) => positions.get(point.team).status === "near").length;
     const custom = Object.keys(DEFAULT_TRAPEZOID).some((key) => config[key] !== DEFAULT_TRAPEZOID[key]);
     const question = current && trapezoidStudyQuestion(current, position, config);
     const tracked = Boolean(current && entries[`team:${current.team}`]);
     return <section aria-labelledby="trapezoid-title">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><h2 id="trapezoid-title" className="text-2xl font-semibold tracking-[-0.02em] text-slate-100">The Trapezoid of Excellence</h2><p className="mt-2 max-w-3xl text-[15px] leading-6 text-slate-400">Ryan Hammer’s idea: put adjusted efficiency and pace on one map. Use the upper middle to study title profiles, then use film to test whether their strengths travel.</p></div><span className="badge badge-accent">{custom ? "Custom study envelope" : "Courtside reconstruction"}</span></div>
-        <p className="mb-6 text-[13px] leading-5 text-slate-500">Early-season placements may include preseason information. Margin means AdjO minus AdjD, in points per 100 possessions.</p>
+        <h2 id="trapezoid-title" className="mb-6 text-2xl font-semibold tracking-[-0.02em] text-slate-100">The Trapezoid of Excellence</h2>
         <DataState empty={!points.length ? "No same-season KenPom snapshot with both adjusted tempo and efficiency is available at this date." : null}>
             <StatGrid className="mb-2 grid-cols-2 sm:max-w-md">{[[inside, "Inside the envelope"], [near, "Within 2 points below"]].map(([count, label]) => <Metric key={label} label={label} value={count} />)}</StatGrid>
             <p className="mb-6 text-[12px] text-slate-500">National snapshot · {points.length} teams with complete metrics</p>
+            <div className="card mb-4 p-4 sm:p-5">
+                <div className="grid gap-6 sm:grid-cols-3">{[["floor", "Efficiency floor", 18, 30], ["slow", "Lower tempo corner", 60, 67], ["fast", "Upper tempo corner", 68, 76]].map(([key, label, min, max]) => <label key={key} className="text-[13px] text-slate-400"><span className="mb-2 flex justify-between gap-2">{label}<strong className="font-semibold tabular-nums text-slate-100">{config[key].toFixed(1)}</strong></span><input type="range" aria-label={label} min={min} max={max} step="0.5" value={config[key]} onChange={(event) => setConfig({ ...config, [key]: Number(event.target.value) })} className="w-full" /></label>)}</div>
+                <div className="mt-4 flex flex-wrap items-center gap-3"><button type="button" onClick={() => setConfig({ ...DEFAULT_TRAPEZOID })} disabled={!custom} className="btn btn-secondary btn-sm">Reset to reference</button><p className="text-[12px] leading-5 text-slate-500">Changing the outline changes this study classification and its badges. It does not change rankings, game order, or model probabilities.</p></div>
+            </div>
             <div className="mb-4 flex flex-wrap gap-2"><SearchField size="sm" aria-label="Search trapezoid teams" value={search} onChange={setSearch} placeholder="Find your team" className="min-w-0 flex-1 sm:max-w-xs" /><Select size="sm" aria-label="Trapezoid team coverage" value={scope} onChange={(event) => setScope(event.target.value)}><option value="100">KenPom top 100</option><option value="all">All D-I teams</option><option value="region">Inside and near</option></Select><Select size="sm" aria-label="Trapezoid conference" value={conference} onChange={(event) => setConference(event.target.value)}><option value="">All conferences</option>{[...new Set(points.map((point) => point.conference))].sort().map((name) => <option key={name}>{name}</option>)}</Select></div>
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
                 <div className="min-w-0">
@@ -85,27 +86,17 @@ export default function TrapezoidPanel({ data, config, setConfig, initialTeam, e
                     <p className="mt-1.5 text-[12px] leading-5 text-slate-500">Point to or select a dot, choose a team, or use the arrow keys on the chart. Filters change which teams show; the reference rule stays fixed.</p>
                 </div>
                 <aside className="card p-5">
-                    <label className="field-label" htmlFor="trapezoid-team">Inspect a team</label>
-                    <Select id="trapezoid-team" size="sm" value={current?.team || ""} onChange={(event) => setSelected(event.target.value)} wrapClassName="mb-5 w-full">{!visible.length && <option value="">No matching teams</option>}{visible.map((point) => <option key={point.team}>{point.team}</option>)}</Select>
+                    <Select id="trapezoid-team" aria-label="Team" size="sm" value={current?.team || ""} onChange={(event) => setSelected(event.target.value)} wrapClassName="mb-5 w-full">{!visible.length && <option value="">No matching teams</option>}{visible.map((point) => <option key={point.team}>{point.team}</option>)}</Select>
                     {current ? <div key={current.team} style={{ animation: "fade-rise 280ms var(--ease-arrive) both" }}>
                         <div className="flex items-center gap-3"><TeamMark name={current.team} src={current.logo_url} size="h-11 w-11" /><div className="min-w-0"><h3 className="truncate text-[17px] font-semibold text-slate-100">{current.team}</h3><p className="text-[13px] text-slate-500">{current.conference} · KP #{current.kenpom_rank}</p></div></div>
                         <p className="mt-4 text-[13px] font-semibold" style={{ color: colors[position.status] }}>{position.label}</p>
                         <dl className="stat-grid my-4 grid-cols-2 !bg-canvas"><div className="px-3.5 py-3"><dt className="stat-label">Adj. margin</dt><dd className="mt-1 text-xl font-semibold tabular-nums text-slate-100">{current.net_rating > 0 ? "+" : ""}{current.net_rating.toFixed(1)}</dd></div><div className="px-3.5 py-3"><dt className="stat-label">Adj. tempo</dt><dd className="mt-1 text-xl font-semibold tabular-nums text-slate-100">{current.tempo.toFixed(1)}</dd></div></dl>
                         <p className="text-[14px] leading-6 text-slate-300">At this pace, the study boundary is +{position.required.toFixed(1)}. {position.gap >= 0 ? `${position.gap.toFixed(1)} points above it.` : `${Math.abs(position.gap).toFixed(1)} points below it.`}</p>
                         <p className="mt-2 text-[12px] leading-5 text-slate-500">{current.wins}–{current.losses} overall · {current.sample_games} stored box-score games. {current.sample_games < 5 ? "Small sample: keep testing the profile." : "Use the matchup and rotation evidence alongside this snapshot."}</p>
-                        {currentBrief && <Disclosure summary="This team’s evidence brief" className="mt-4 border-t border-line pt-4 [&>summary]:text-[13px]" contentClassName="mt-4"><EvidenceBrief brief={currentBrief} /></Disclosure>}
                         <div className="mt-5 flex flex-wrap items-center gap-1.5"><button type="button" onClick={() => onSave(teamEntry({ ...current, question }))} aria-pressed={tracked} className={`btn btn-secondary btn-sm ${tracked ? "text-accent" : ""}`}>{tracked ? <BookmarkCheck aria-hidden="true" size={15} strokeWidth={2} /> : <BookmarkPlus aria-hidden="true" size={15} strokeWidth={2} />}{tracked ? "In notebook" : "Track this team"}</button><button type="button" onClick={() => onFilm(current.team)} className="btn btn-accent-ghost btn-sm gap-0.5 pr-2">Study games<ChevronRight aria-hidden="true" size={15} strokeWidth={2} /></button><Link to={`/teams/${encodeURIComponent(current.team)}/analytics`} className="btn btn-ghost btn-sm px-2.5">Analytics</Link></div>
                     </div> : <p className="text-sm leading-6 text-slate-400">No teams match these filters. Clear the search or change the coverage.</p>}
                 </aside>
             </div>
-            <Disclosure summary={`Adjust the study boundary${custom ? " · custom settings" : " · approximate 2025 reference"}`} className="card mt-4 p-4 sm:p-5" contentClassName="mt-5">
-                <div className="grid gap-6 sm:grid-cols-3">{[["floor", "Efficiency floor", 18, 30], ["slow", "Lower tempo corner", 60, 67], ["fast", "Upper tempo corner", 68, 76]].map(([key, label, min, max]) => <label key={key} className="text-[13px] text-slate-400"><span className="mb-2 flex justify-between gap-2">{label}<strong className="font-semibold tabular-nums text-slate-100">{config[key].toFixed(1)}</strong></span><input type="range" aria-label={label} min={min} max={max} step="0.5" value={config[key]} onChange={(event) => setConfig({ ...config, [key]: Number(event.target.value) })} className="w-full" /></label>)}</div>
-                <div className="mt-4 flex flex-wrap items-center gap-3"><button type="button" onClick={() => setConfig({ ...DEFAULT_TRAPEZOID })} disabled={!custom} className="btn btn-secondary btn-sm">Reset to reference</button><p className="text-[12px] leading-5 text-slate-500">Changing the outline changes this study classification and its badges. It does not change rankings, game order, or model probabilities.</p></div>
-            </Disclosure>
         </DataState>
-        <Disclosure summary="Research, reference coordinates, and how to use it" className="mt-10 border-t border-line pt-6">
-            <div className="grid gap-4 sm:grid-cols-2"><p>The concept is credited to Ryan Hammer. We inspected his published 2025 chart and reconstructed a rounded reference: bottom corners (62, +25) and (70, +25); near +41, sides reach roughly 59.5 and 72.5. This is our approximation of that image, not his official current outline or a universal published formula.</p><p>The required margin is floor + 6.4 × max(0, lower corner − tempo, tempo − upper corner). Side lines continue upward; there is no maximum allowed efficiency. “Near” is our study band of up to 2 points below the same-pace boundary. Filtering never recomputes these coordinates.</p><p>Use this as a title-profile lens, not a bracket pick. An average tempo does not prove a team can play multiple styles. Test that on film. This chart supplies no calibrated championship probability or automatic bracket pick.</p><p>Early-season KenPom ratings can retain preseason expectations. Injuries, matchup fit, draw, and tournament eligibility need separate study. Read small differences at the edge as a prompt for more film.</p></div>
-            <p className="flex flex-wrap gap-4"><a href="https://linktr.ee/Ryanhammer9" target="_blank" rel="noopener noreferrer" className="link">Ryan Hammer · original creator ↗</a><a href="https://lacrosseculturedaily.com/wp-content/uploads/2025/04/Hammers-Trapezoid-.jpeg" target="_blank" rel="noopener noreferrer" className="link">Published 2025 reference chart ↗</a><a href="https://podscan.fm/podcasts/the-swish-podcast/episodes/episode-168-ryan-hammer-interview" target="_blank" rel="noopener noreferrer" className="link">Creator interview ↗</a></p>
-        </Disclosure>
     </section>;
 }

@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Star } from "lucide-react";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
-import { DataState, PageHeading, PageShell, PlayerPortrait, Segmented, SkeletonRows, Tabs, TeamMark } from "../components/ui";
+import { DataState, PageHeading, PageShell, PlayerPortrait, Segmented, Select, SkeletonRows, Tabs, TeamMark } from "../components/ui";
 
 const VIEWS = [{ key: "recruits", label: "Recruits" }, { key: "classes", label: "Team classes" }, { key: "mock", label: "NBA mock draft" }];
 
@@ -57,22 +58,26 @@ function Recruits({ classYear, onClass }) {
 
 function Classes({ classYear, onClass }) {
     const { data, loading, error } = useApi("/scouting/classes", classYear ? { class: classYear } : {});
-    const teams = data?.teams || [];
+    const [conference, setConference] = useState("");
+    const conferences = data?.conferences || [];
+    const filtered = conferences.includes(conference) ? conference : "";
+    const teams = (data?.teams || []).filter((team) => !filtered || team.conference === filtered);
     return <>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <ClassPicker data={data} onChange={onClass} />
-            {data?.source_url && <a href={data.source_url} target="_blank" rel="noreferrer" className="text-[13px] text-slate-500 hover:text-accent">ESPN class rankings</a>}
+            {conferences.length > 0 && <Select size="sm" aria-label="Conference" value={filtered} onChange={(event) => setConference(event.target.value)}>
+                <option value="">National</option>{conferences.map((name) => <option key={name}>{name}</option>)}
+            </Select>}
         </div>
-        <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={!loading && !teams.length ? "Class rankings haven’t been imported yet." : null}>
-            <div className="table-wrap"><table className="data-table min-w-[640px]">
-                <thead><tr><th className="w-16 num">Rank</th><th>Team</th><th>Conference</th><th>Ranked commits</th></tr></thead>
+        <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={!loading && !teams.length ? "Recruiting rankings haven’t been imported yet." : null}>
+            <div className="table-wrap"><table className="data-table min-w-[720px]">
+                <thead><tr><th className="w-16 num">{filtered ? "Conf." : "Rank"}</th><th>Team</th>{filtered ? <th className="num">National</th> : <><th>Conference</th><th className="num">Conf.</th></>}<th className="num">Points</th><th>Commits</th></tr></thead>
                 <tbody>{teams.map((team) => <tr key={team.team}>
-                    <td className="num strong">{team.rank}</td>
+                    <td className="num strong">{filtered ? team.conference_rank : team.rank}</td>
                     <td><TeamLink team={team.team} logo={team.logo_url} className="font-medium text-slate-100">{team.team}</TeamLink></td>
-                    <td className="muted">{team.conference || "—"}</td>
-                    <td className="text-[13px] text-slate-300">{team.commits.length
-                        ? team.commits.map((commit) => `No. ${commit.national_rank} ${commit.player}`).join(" · ")
-                        : <span className="text-slate-500">—</span>}</td>
+                    {filtered ? <td className="num muted">{team.rank}</td> : <><td className="muted">{team.conference || "—"}</td><td className="num muted">{team.conference_rank ?? "—"}</td></>}
+                    <td className="num">{formatNumber(team.points, 1)}</td>
+                    <td className="text-[13px] text-slate-300">{team.commits.map((commit) => commit.national_rank ? `No. ${commit.national_rank} ${commit.player}` : commit.player).join(" · ")}</td>
                 </tr>)}</tbody>
             </table></div>
         </DataState>

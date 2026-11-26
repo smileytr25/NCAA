@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Info } from "lucide-react";
 import TeamsToWatch from "../components/bracket/TeamsToWatch";
 import TournamentBracket from "../components/bracket/TournamentBracket";
+import { FINAL_FOUR } from "../lib/bracketBoard";
 import BracketMatchup from "../components/bracket/BracketMatchup";
 import { DataState, Disclosure, EmptyState, Metric, PageHeading, PageShell, SectionHeading, Segmented, SkeletonRows, StatGrid, Tabs, TeamMark } from "../components/ui";
 import { formatDate } from "../lib/api";
@@ -145,6 +146,8 @@ const ODDS_COLUMNS = [
 function TeamOddsTable({ rows: raw }) {
     const [sort, setSort] = useState({ key: "champion", desc: true });
     const rows = raw.map((row) => ({ ...row, projected_wins: row.projected_record?.[0] }));
+    // Lower is better for ranks: the first click sorts them ascending.
+    const ascendingFirst = new Set(["rank", "seed", "net_now", "projected_net"]);
     const sorted = [...rows].sort((a, b) => {
         const [x, y] = [a[sort.key], b[sort.key]];
         const order = typeof x === "string" || typeof y === "string"
@@ -152,7 +155,7 @@ function TeamOddsTable({ rows: raw }) {
             : (x ?? (sort.desc ? -Infinity : Infinity)) - (y ?? (sort.desc ? -Infinity : Infinity));
         return (sort.desc ? -order : order) || (a.rank ?? 999) - (b.rank ?? 999);
     });
-    const toggle = (key, numeric) => setSort((current) => current.key === key ? { key, desc: !current.desc } : { key, desc: numeric });
+    const toggle = (key, numeric) => setSort((current) => current.key === key ? { key, desc: !current.desc } : { key, desc: numeric && !ascendingFirst.has(key) });
     const header = (key, label, numeric = true) => <th key={key} className={numeric ? "num" : undefined} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
         <button type="button" onClick={() => toggle(key, numeric)} className={`inline-flex items-center gap-1 font-medium hover:text-slate-100 ${sort.key === key ? "text-slate-100" : ""}`}>
             {label}<span aria-hidden="true" className="w-2 text-[10px]">{sort.key === key ? (sort.desc ? "▼" : "▲") : ""}</span>
@@ -160,9 +163,9 @@ function TeamOddsTable({ rows: raw }) {
     </th>;
     const cell = (value) => value >= 1 ? "100%" : value ? pct(value) : "—";
     return <section>
-        <SectionHeading title="Every team’s odds" caption={`All ${rows.length} Division I teams. Projected record and wins above bubble (WAB) are the projected season through each team’s conference tournament. The odds come from thousands of simulated seasons: every remaining game, each conference tournament for the automatic bid, at-large selection on wins above bubble and team quality, and the Opening Round. Round of 64 counts Opening Round teams only when they win that game; later rounds follow from the team’s likely seed line. Select a column to sort.`} />
-        <div className="table-wrap"><table className="data-table data-table-compact min-w-[1200px]">
-            <thead><tr>{header("rank", "Rank")}{header("team", "Team", false)}{header("seed", "Seed")}{header("conference", "Conference", false)}{header("projected_wins", "Proj. record")}{header("projected_wab", "Proj. WAB")}{ODDS_COLUMNS.map(([key, label]) => header(key, label))}</tr></thead>
+        <SectionHeading title="Every team’s odds" caption={`All ${rows.length} Division I teams. Projected record and wins above bubble (WAB) are the projected season through each team’s conference tournament. NET is the published NET, or an estimate (efficiency rank, WAB and record, fit on 2025-26 Selection Sunday) until it comes out; Proj. NET is the Selection Sunday estimate the quadrants and seed list use, blending in the real NET as the season is played. The odds come from thousands of simulated seasons: every remaining game, each conference tournament for the automatic bid, at-large selection on wins above bubble and team quality, and the Opening Round. Round of 64 counts Opening Round teams only when they win that game; later rounds follow from the team’s likely seed line. Select a column to sort.`} />
+        <div className="table-wrap"><table className="data-table data-table-compact min-w-[1320px]">
+            <thead><tr>{header("rank", "Rank")}{header("team", "Team", false)}{header("seed", "Seed")}{header("conference", "Conference", false)}{header("projected_wins", "Proj. record")}{header("projected_wab", "Proj. WAB")}{header("net_now", "NET")}{header("projected_net", "Proj. NET")}{ODDS_COLUMNS.map(([key, label]) => header(key, label))}</tr></thead>
             <tbody>{sorted.map((row) => <tr key={row.team} className={row.in_field ? undefined : "text-slate-500"}>
                 <td className="num">{row.rank ?? "—"}</td>
                 <td><Link to={`/teams/${encodeURIComponent(row.team)}`} className="flex min-w-0 items-center gap-2.5 hover:text-slate-100"><TeamMark name={row.team} src={row.logo_url} size="h-5 w-5" /><span className={`truncate ${row.in_field ? "text-slate-200" : ""}`}>{row.team}</span></Link></td>
@@ -170,6 +173,8 @@ function TeamOddsTable({ rows: raw }) {
                 <td className="truncate">{row.conference ?? "—"}{row.projected_champion ? <span className="badge ml-2" title="Projected conference tournament champion">Champ</span> : null}</td>
                 <td className="num">{row.projected_record ? record(row.projected_record) : "—"}</td>
                 <td className="num">{row.projected_wab == null ? "—" : `${row.projected_wab > 0 ? "+" : ""}${row.projected_wab.toFixed(1)}`}</td>
+                <td className="num" title={row.net_now_estimated ? "Estimated: the NET isn’t published yet" : "Published NET"}>{row.net_now ?? "—"}{row.net_now != null && row.net_now_estimated ? <span className="ml-0.5 text-[10px] text-slate-500">est.</span> : null}</td>
+                <td className="num">{row.projected_net ?? "—"}</td>
                 {ODDS_COLUMNS.map(([key]) => <td key={key} className={`num${key === sort.key ? " strong" : ""}`}>{cell(row[key])}</td>)}
             </tr>)}</tbody>
         </table></div>
@@ -228,13 +233,13 @@ export default function Bracketology() {
     const [mode, setMode] = useState("projection");
     const [view, setView] = useState("bracket");
     const [strategy, setStrategy] = useState("best");
-    const [selectedRegion, setSelectedRegion] = useState("East");
+    const [selectedRegion, setSelectedRegion] = useState("West");
     const { data, loading, error } = useApi(mode === "watch" ? null : "/bracket/tournament");
     const projected = mode === "projection";
     const bracket = projected ? withStrategy(data?.projection, strategy) : data?.[mode];
     const strategies = projected ? (data?.projection?.strategy_order ?? []).map((key) => data.projection.strategies[key]) : [];
     const regions = bracket ? (projected ? bracket.region_names : bracket.regions) : [];
-    const region = regions.includes(selectedRegion) ? selectedRegion : regions[0];
+    const region = regions.includes(selectedRegion) || selectedRegion === FINAL_FOUR ? selectedRegion : regions[0];
     const field = bracket?.field || [];
 
     return <PageShell>
@@ -245,18 +250,19 @@ export default function Bracketology() {
                 <p>{projected ? data.projection_message : data.actual_message}</p>
                 <p className="mt-2 text-[13px] text-slate-500">Choose a later date in {data.season} or switch to a completed season.</p>
             </EmptyState> : <>
-                <StatGrid className="mb-5 grid-cols-1 sm:grid-cols-3">
-                    {projected ? <Metric label="Field" value={`${bracket.format.size} teams`} detail={`${bracket.auto_count} automatic · ${bracket.at_large_count} at-large · ${bracket.format.opening_round_teams} in the ${bracket.format.opening_round_name}`} /> : <Metric label="Season" value={data.season} />}
-                    <Metric label={projected ? "Rankings through" : "Results through"} value={formatDate(projected ? bracket.through_date : data.as_of)} />
-                    <Metric label={projected ? "Model data frozen" : "Completed NCAA games"} value={projected ? formatDate(bracket.cutoff_date) : `${bracket.completed_games} / ${bracket.games.length}`} />
-                </StatGrid>
-                <div className="callout mb-10"><Info aria-hidden="true" size={17} strokeWidth={2} />{projected ? <div><p>{bracket.model_method} · Win chances on neutral courts through the championship.</p><p className="mt-1 text-[13px] text-slate-500">{bracket.season_projection_method ?? (bracket.has_net ? "Ordered by KenPom and the AP poll, refined by the published NET and Quadrant results." : "NET isn’t published yet, so the field is ordered by KenPom and the AP poll.")} Field, seeding, regions, and national pairings are estimates. Predictions stay frozen as results come in.</p></div> : <p>Official NCAA tournament matchups and scores. Select a completed matchup to open its box score.</p>}</div>
+                {!projected && <>
+                    <StatGrid className="mb-5 grid-cols-1 sm:grid-cols-3">
+                        <Metric label="Season" value={data.season} />
+                        <Metric label="Results through" value={formatDate(data.as_of)} />
+                        <Metric label="Completed NCAA games" value={`${bracket.completed_games} / ${bracket.games.length}`} />
+                    </StatGrid>
+                    <div className="callout mb-10"><Info aria-hidden="true" size={17} strokeWidth={2} /><p>Official NCAA tournament matchups and scores. Select a completed matchup to open its box score.</p></div>
+                </>}
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                    {view === "bracket" ? <Segmented label="Bracket region" value={region} onChange={setSelectedRegion} options={regions.map((name) => [name, name])} /> : <span />}
-                    {projected && strategies.length > 0 && view === "bracket" && <Segmented label="Bracket strategy" value={bracket.selected_strategy} onChange={setStrategy} options={strategies.map((entry) => [entry.key, entry.label])} />}
+                    {projected && strategies.length > 0 && view === "bracket" ? <Segmented label="Bracket strategy" value={bracket.selected_strategy} onChange={setStrategy} options={strategies.map((entry) => [entry.key, entry.label])} /> : <span />}
                     <Segmented size="sm" label="Bracket view" value={view} onChange={setView} options={projected ? [...(bracket.conference_tournaments?.length ? [["conferences", "Conferences"]] : []), ["field", "Field"], ["bracket", "Bracket"], ...(bracket.team_odds?.length ? [["odds", "Team odds"]] : [])] : [["bracket", "Bracket"], ["field", "Full field"]]} />
                 </div>
-                {view === "odds" && projected && bracket.team_odds?.length ? <TeamOddsTable rows={bracket.team_odds} /> : view === "conferences" && projected && bracket.conference_tournaments?.length ? <ConferenceTournaments items={bracket.conference_tournaments} /> : view === "bracket" ? <><TournamentBracket data={bracket} region={region} projected={projected} />{projected && bracket.odds?.length > 0 && <BracketOdds bracket={bracket} />}</> : projected ? <ProjectedField bracket={bracket} /> : <div className="stat-grid stagger sm:grid-cols-2 lg:grid-cols-4">{field.map((team) => <Link key={team.team} to={`/teams/${encodeURIComponent(team.team)}`} className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors hover:!bg-raised"><span className="w-5 text-right text-[13px] font-semibold tabular-nums text-slate-500">{team.seed}</span><TeamMark name={team.team} src={team.logo_url} size="h-7 w-7" /><span className="min-w-0 truncate text-[14px] font-medium text-slate-100">{team.team}</span></Link>)}</div>}
+                {view === "odds" && projected && bracket.team_odds?.length ? <TeamOddsTable rows={bracket.team_odds} /> : view === "conferences" && projected && bracket.conference_tournaments?.length ? <ConferenceTournaments items={bracket.conference_tournaments} /> : view === "bracket" ? <><TournamentBracket data={bracket} region={region} onRegionChange={setSelectedRegion} projected={projected} />{projected && bracket.odds?.length > 0 && <BracketOdds bracket={bracket} />}</> : projected ? <ProjectedField bracket={bracket} /> : <div className="stat-grid stagger sm:grid-cols-2 lg:grid-cols-4">{field.map((team) => <Link key={team.team} to={`/teams/${encodeURIComponent(team.team)}`} className="flex min-w-0 items-center gap-3 px-4 py-3 transition-colors hover:!bg-raised"><span className="w-5 text-right text-[13px] font-semibold tabular-nums text-slate-500">{team.seed}</span><TeamMark name={team.team} src={team.logo_url} size="h-7 w-7" /><span className="min-w-0 truncate text-[14px] font-medium text-slate-100">{team.team}</span></Link>)}</div>}
                 <Disclosure summary="Sources and methodology" className="mt-14 border-t border-line pt-6">
                     {projected ? <><ProjectionNotes bracket={bracket} />{bracket.source_url && <p><a href={bracket.source_url} className="link">Historical NET source</a></p>}</> : <><p>Tournament membership, seeds, rounds, and regions come from the season’s tournament bracket, not from AP ranks or a March date filter. Source games are matched to stored box scores using their date and both teams with name mappings applied.</p><p><a href={bracket.source_url} className="link">Tournament source</a></p></>}
                 </Disclosure>

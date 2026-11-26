@@ -378,5 +378,47 @@
     "2": 0.31
    }
   }
+ },
+ "seeding": {
+  "weights": {
+   "wab": 0.2723,
+   "log_quality_rank": -2.7594,
+   "log_sor_rank": -3.2685,
+   "q1_wins": 0.2272,
+   "q12_wins": 0.147,
+   "auto_bid": -0.9194
+  },
+  "years": [
+   2019,
+   2021,
+   2022,
+   2023,
+   2024,
+   2025,
+   2026
+  ],
+  "teams": 476,
+  "backtest": {
+   "exact_line": 0.588,
+   "mean_line_error": 0.542,
+   "seeds_1_10_mean_line_error": 0.691,
+   "seeds_1_10_two_or_more_off": 0.156,
+   "baseline_wab_and_quality": {
+    "exact_line": 0.508,
+    "mean_line_error": 0.702
+   }
+  },
+  "source": "nishaanamin/march-madness-data (KenPom Barttorvik, Resumes, Teamsheet Ranks)"
+ },
+ "net_estimate": {
+  "weights": {
+   "intercept": 20.2714,
+   "quality_rank": 0.8067,
+   "wab_rank": 0.1707,
+   "win_pct": -29.6672
+  },
+  "season": "2025-26",
+  "teams": 361,
+  "source": "NET snapshot 2026-03-15 + andrewsundberg/college-basketball-dataset cbb26.csv"
  }
 }
