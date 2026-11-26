@@ -1611,7 +1611,7 @@ def team_season_transition(team):
         result["recruiting_class"] = {"class_year": class_year, "rank": ranked["rank"] if ranked else None,
                                       "ranked_teams": ranked["ranked_teams"] if ranked else None,
                                       "source_url": ranked["source_url"] if ranked else None,
-                                      "espn_100_commits": sum(row.get("committed_team") == profile["team"] for row in recruits)}
+                                      "ranked_commits": sum(row.get("committed_team") == profile["team"] and bool(row.get("national_rank")) for row in recruits)}
     return jsonify(result)
 
 
@@ -1633,7 +1633,7 @@ def scouting_recruits():
     class_year, classes = _recruiting_class_arg()
     rows = _query(f"""
         SELECT r.*, COALESCE({_logo_sql('r.committed_team')}, r.committed_logo_url) AS team_logo_url
-        FROM recruits r WHERE r.class_year = %s ORDER BY r.national_rank
+        FROM recruits r WHERE r.class_year = %s AND r.national_rank IS NOT NULL ORDER BY r.national_rank
     """, (class_year,))
     return jsonify({"class_year": class_year, "classes": classes, "recruits": rows,
                     "fetched_at": max((row["fetched_at"] or "" for row in rows), default=None)})
@@ -1651,7 +1651,8 @@ def scouting_classes():
                (SELECT c.conference FROM conferences c WHERE c.season = {_conference_season_sql()} AND c.team = k.team LIMIT 1) AS conference
         FROM recruiting_class_ranks k WHERE k.class_year = %s ORDER BY k.rank
     """, (class_year,))
-    recruits = _query("SELECT player, national_rank, position, stars, committed_team FROM recruits WHERE class_year = %s ORDER BY national_rank", (class_year,))
+    recruits = _query("""SELECT player, national_rank, position, stars, committed_team FROM recruits
+        WHERE class_year = %s AND national_rank IS NOT NULL ORDER BY national_rank""", (class_year,))
     for team in teams:
         team["commits"] = [row for row in recruits if row["committed_team"] == team["team"]]
     return jsonify({"class_year": class_year, "classes": classes, "teams": teams,

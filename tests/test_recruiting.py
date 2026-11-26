@@ -1,19 +1,27 @@
 import unittest
 
-from scraper.recruiting_scraper import parse_class_rankings, parse_mock_draft, parse_player_ranks, parse_player_rankings
+from unittest import mock
+
+from scraper import recruiting_scraper
+from scraper.recruiting_scraper import SourceError, parse_class_rankings, parse_mock_draft, parse_recruit, stars_for
 from utility.player_identity import repair_mojibake, roster_resolver
 from utility.recruiting import freshman_class_year, match_recruits
 
 
-def ranking_row(rank, espn_id, name, school=""):
-    return f"""<tr class="oddrow player-3550-{espn_id}"><td>{rank}</td>
-    <td><div class="name"><a href="https://www.espn.com/college-sports/basketball/recruiting/player/_/id/{espn_id}/x"><strong>{name}</strong></a></div></td>
-    <td><b>SF</b></td><td>Santa Ana, CA<br>AZ Compass Prep</td><td>6'7''</td><td>180</td>
-    <td><ul class="mod-rating"><li class="star five-star"></li></ul></td><td>95<td>{school}</td></tr>"""
+def recruit(rank, espn_id, schools=(), **athlete):
+    return {"athlete": {"id": espn_id, "displayName": f"Player {rank}", "weight": 180.0, "height": 79.0,
+                        "links": [{"rel": ["playercard"], "href": f"https://www.espn.com/x/{espn_id}"}],
+                        "highSchool": {"properName": "AZ Compass Prep"},
+                        "hometown": {"city": "Santa Ana", "stateAbbreviation": "CA"},
+                        "position": {"abbreviation": "SF"}, **athlete},
+            "grade": 95, "attributes": [{"name": "rank", "value": float(rank)}, {"name": "positionRank", "value": 1.0},
+                                        {"name": "stateRank", "value": 2.0}, {"name": "regionRank", "value": 3.0}],
+            "schools": list(schools)}
 
 
-SIGNED = """<div class="school-logo"><a href="https://www.espn.com/college-sports/basketball/recruiting/school/_/id/153/class/2027/unc">
-<img src="x.png"/></a><div class="school-status"><span class="school-name">N Carolina<br /></span>Signed<br /></div></div>"""
+def school(team, status_id, description):
+    return {"status": {"id": status_id, "description": description},
+            "team": {"$ref": f"http://sports.core.api.espn.com/v2/x/seasons/2027/teams/{team}?lang=en"}}
 
 
 class RepairMojibakeTests(unittest.TestCase):
@@ -34,23 +42,34 @@ class RepairMojibakeTests(unittest.TestCase):
 
 
 class RecruitingParserTests(unittest.TestCase):
-    def test_player_rankings(self):
-        page = "<table>" + "".join(ranking_row(i, 1000 + i, f"Player {i}", SIGNED if i == 2 else "") for i in range(1, 101)) + "</table>"
-        players = parse_player_rankings(page, 2027)
-        self.assertEqual(len(players), 100)
-        second = players[1]
-        self.assertEqual((second["national_rank"], second["player"], second["state"], second["high_school"]), (2, "Player 2", "CA", "AZ Compass Prep"))
-        self.assertEqual((second["height"], second["weight"], second["stars"], second["grade"]), ('6\'7"', 180, 5, 95))
-        self.assertEqual((second["committed_espn_team_id"], second["status"]), ("153", "Signed"))
-        self.assertIsNone(players[0]["committed_espn_team_id"])
+    def test_recruit_from_core_api(self):
+        row = parse_recruit(recruit(2, "266055", [school(8, 0, "Undecided"), school(153, 3, "Signed")]), 2027)
+        self.assertEqual((row["national_rank"], row["position_rank"], row["state_rank"], row["region_rank"]), (2, 1, 2, 3))
+        self.assertEqual((row["player"], row["hometown"], row["state"], row["high_school"]), ("Player 2", "Santa Ana, CA", "CA", "AZ Compass Prep"))
+        self.assertEqual((row["height"], row["weight"], row["stars"], row["grade"]), ('6\'7"', 180, 5, 95))
+        self.assertEqual((row["committed_espn_team_id"], row["status"]), ("153", "Signed"))
+        self.assertEqual(row["source_url"], "https://www.espn.com/x/266055")
 
-    def test_rejects_partial_rankings(self):
-        with self.assertRaises(ValueError):
-            parse_player_rankings("<table>" + ranking_row(1, 1, "Only One") + "</table>", 2027)
+    def test_verbal_commitments_read_as_committed_and_undecided_has_no_team(self):
+        self.assertEqual(parse_recruit(recruit(5, "1", [school(41, 1, "Verbal")]), 2027)["status"], "Committed")
+        undecided = parse_recruit(recruit(1, "2", [school(8, 0, "Undecided")]), 2027)
+        self.assertEqual((undecided["status"], undecided["committed_espn_team_id"]), (None, None))
 
-    def test_player_ranks(self):
-        page = "<div>Scout Grade 95 <b>1</b> POSITION <b>3</b> REGIONAL <b>2nd</b> STATE</div>"
-        self.assertEqual(parse_player_ranks(page), {"position_rank": 1, "region_rank": 3, "state_rank": 2})
+    def test_star_tiers_follow_scout_grade(self):
+        self.assertEqual([stars_for(g) for g in (95, 90, 86, 79, 65, 50, None)], [5, 5, 4, 3, 2, None, None])
+
+    def test_rejects_a_partial_class(self):
+        payload = {"pageCount": 1, "items": [recruit(1, "1")]}
+        with mock.patch.object(recruiting_scraper, "fetch_json", return_value=payload):
+            with self.assertRaises(SourceError):
+                recruiting_scraper.fetch_recruits(None, 2027)
+
+    def test_blocked_html_is_reported_not_parsed(self):
+        response = mock.Mock(status_code=200, text="<html><title>Access Denied</title></html>", url="https://x")
+        client = mock.Mock(get=mock.Mock(return_value=response))
+        with mock.patch.object(recruiting_scraper.RATE_LIMITER, "acquire"):
+            with self.assertRaisesRegex(SourceError, "Access Denied"):
+                recruiting_scraper.fetch_json(client, "https://x")
 
     def test_class_rankings(self):
         page = '<div class="article-body">' + "".join(

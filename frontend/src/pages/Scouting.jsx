@@ -32,7 +32,7 @@ function Recruits({ classYear, onClass }) {
     return <>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <ClassPicker data={data} onChange={onClass} />
-            {data?.fetched_at && <p className="text-[13px] text-slate-500">ESPN SC Next 100 · updated {formatDate(data.fetched_at)}</p>}
+            {data?.fetched_at && <p className="text-[13px] text-slate-500">ESPN SC Next 300 · updated {formatDate(data.fetched_at)}</p>}
         </div>
         <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={!loading && !rows.length ? "Recruiting rankings haven’t been imported yet." : null}>
             <ol className="card divide-y divide-line overflow-hidden">{rows.map((row) => <li key={row.espn_id} className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
@@ -65,7 +65,7 @@ function Classes({ classYear, onClass }) {
         </div>
         <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={!loading && !teams.length ? "Class rankings haven’t been imported yet." : null}>
             <div className="table-wrap"><table className="data-table min-w-[640px]">
-                <thead><tr><th className="w-16 num">Rank</th><th>Team</th><th>Conference</th><th>SC Next 100 commits</th></tr></thead>
+                <thead><tr><th className="w-16 num">Rank</th><th>Team</th><th>Conference</th><th>Ranked commits</th></tr></thead>
                 <tbody>{teams.map((team) => <tr key={team.team}>
                     <td className="num strong">{team.rank}</td>
                     <td><TeamLink team={team.team} logo={team.logo_url} className="font-medium text-slate-100">{team.team}</TeamLink></td>
