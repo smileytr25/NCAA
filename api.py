@@ -837,10 +837,14 @@ def overview():
                {_ap_poll_date_sql('g.date')} AS ap_poll_date,
                {_logo_sql('g.home_team')} AS home_logo,
                {_logo_sql('g.away_team')} AS away_logo
-        FROM display_games g
-        WHERE g.season = {_conference_season_sql()}
-          AND g.date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games WHERE season = {_conference_season_sql()}))
-        ORDER BY date DESC, gameid DESC LIMIT 6
+        FROM (
+            -- Pick the six games first: the rank and logo lookups above cost a subquery per row.
+            SELECT * FROM display_games
+            WHERE season = {_conference_season_sql()}
+              AND date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games WHERE season = {_conference_season_sql()}))
+            ORDER BY date DESC, gameid DESC LIMIT 6
+        ) g
+        ORDER BY g.date DESC, g.gameid DESC
     """, (as_of,))
     upcoming = _query(f"""
         SELECT s.gameid, s.date, s.season,
@@ -853,26 +857,38 @@ def overview():
           AND s.location = 'away'
           AND s.date > COALESCE(%s::date, CURRENT_DATE)
         ORDER BY s.date, s.gameid
-        LIMIT 6
+        LIMIT 12
     """, (as_of,))
+    upcoming = _dedupe_schedule(upcoming)[:6]
     score_cutoff = min(as_of or arizona_today(), arizona_today())
-    pending = _query(f"""SELECT s.gameid,s.date,s.season,s.team AS away_team,s.opponent AS home_team,
-            {_schedule_ap_rank_sql('s.team')} AS away_rank,{_schedule_ap_rank_sql('s.opponent')} AS home_rank,
-            {_logo_sql('s.team')} AS away_logo,{_logo_sql('s.opponent')} AS home_logo
+    # Scheduled games from the last two days that ESPN already has as final can join the
+    # recent results. Merge on teams and dates first, then look up ranks and logos for
+    # only the cards shown: those lookups cost a subquery per row.
+    pending = _query("""SELECT s.gameid,s.date,s.season,s.team AS away_team,s.opponent AS home_team
         FROM display_schedule s WHERE s.season=%s AND s.location='away' AND s.date BETWEEN %s AND %s
         ORDER BY s.date DESC,s.gameid""", (get_season(score_cutoff), score_cutoff-timedelta(days=1), score_cutoff))
-    kp = _watch_kenpom(score_cutoff)
-    kenpom_ranks = {row["team"]: row["kenpom_rank"] for row in kp}
-    kenpom_aliases = _query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type='team'")
-    kenpom_names = {row["source_name"]: row["canonical_name"] for row in kenpom_aliases}
-    for game in recent + upcoming + pending:
-        for side in ("away", "home"):
-            team = game[f"{side}_team"]
-            game[f"{side}_kenpom_rank"] = kenpom_ranks.get(team, kenpom_ranks.get(kenpom_names.get(team)))
-    _attach_watch_options(recent + upcoming + pending)
+    pending = [game for game in _attach_watch_options(_dedupe_schedule(pending))
+               if game.get("score_status") == "final" and game.get("away_points") is not None]
+    _attach_watch_options(recent + upcoming)
     from utility.game_broadcasts import merge_final_cards
     aliases = _query("SELECT source_name,canonical_name FROM name_mappings WHERE mapping_type='team'")
     recent = merge_final_cards(recent, pending, aliases)[:6]
+    shown = [game for game in recent if "away_logo" not in game]
+    if shown:
+        details = {row["gameid"]: row for row in _query(f"""SELECT s.gameid,
+                {_schedule_ap_rank_sql('s.team')} AS away_rank,{_schedule_ap_rank_sql('s.opponent')} AS home_rank,
+                {_logo_sql('s.team')} AS away_logo,{_logo_sql('s.opponent')} AS home_logo
+            FROM display_schedule s WHERE s.location='away' AND s.gameid=ANY(%s::text[])""",
+            ([game["gameid"] for game in shown],))}
+        for game in shown:
+            game.update({key: value for key, value in details.get(game["gameid"], {}).items() if key != "gameid"})
+    kp = _watch_kenpom(score_cutoff)
+    kenpom_ranks = {row["team"]: row["kenpom_rank"] for row in kp}
+    kenpom_names = {row["source_name"]: row["canonical_name"] for row in aliases}
+    for game in recent + upcoming:
+        for side in ("away", "home"):
+            team = game[f"{side}_team"]
+            game[f"{side}_kenpom_rank"] = kenpom_ranks.get(team, kenpom_ranks.get(kenpom_names.get(team)))
     return jsonify({"summary": summary, "top_25": top_25, "ranking_label": ranking_label,
                     "ranking_through_date": top_25[0]["through_date"] if top_25 else None,
                     "recent_games": recent, "upcoming_games": upcoming,
@@ -936,6 +952,7 @@ def games_day():
           )
         ORDER BY s.gameid
     """, (target,))
+    scheduled = _dedupe_schedule(scheduled)
     cutoff = min(target, _as_of_arg() or target)
     kp = _watch_kenpom(cutoff)
     ranks = {row["team"]: row["kenpom_rank"] for row in kp}
@@ -1669,7 +1686,7 @@ def team_detail(team):
         FROM display_schedule s CROSS JOIN (SELECT %s::text AS team) requested
         WHERE {_conference_team_match_sql('s', 'requested.team')} AND s.date > {cutoff}
           AND s.season = {season_at_cutoff}
-        ORDER BY s.date LIMIT 8
+        ORDER BY s.date LIMIT 12
     """, (team,))
     roster = _query(f"""
         SELECT pb.player, COUNT(*) AS gp,
@@ -1700,6 +1717,7 @@ def team_detail(team):
     for row in upcoming:
         row["away_team"] = row["team"] if row["location"] == "away" else row["opponent"]
         row["home_team"] = row["opponent"] if row["location"] == "away" else row["team"]
+    upcoming = _dedupe_schedule(upcoming)[:8]
     _attach_watch_options(recent + upcoming)
     return jsonify({"team": team_row, "stats": stats, "stat_ranks": stat_ranks, "recent_games": recent, "upcoming_games": upcoming, "roster": roster})
 
@@ -2108,6 +2126,20 @@ def _attach_watch_options(games):
                              score_cutoff=min(_as_of_arg() or arizona_today(), arizona_today()))
 
 
+def _dedupe_schedule(games):
+    """Drop the stale copy of a game the schedule holds with home and away swapped."""
+    from utility.game_broadcasts import dedupe_fixtures
+    if len(games) < 2:
+        return games
+    dates = sorted({str(game["date"])[:10] for game in games})
+    table = _query("SELECT to_regclass('game_broadcasts') AS broadcasts", one=True)
+    listings = (_query("""SELECT game_date, away_team, home_team FROM display_broadcasts
+                          WHERE source='espn' AND game_date=ANY(%s::date[])""", (dates,))
+                if table and table["broadcasts"] else [])
+    aliases = _query("SELECT source_name,canonical_name FROM name_mappings WHERE mapping_type='team'")
+    return dedupe_fixtures(games, listings, aliases)
+
+
 def _espn_latest_results():
     table = _query("SELECT to_regclass('game_broadcasts') AS broadcasts", one=True)
     if not table or not table["broadcasts"]:
@@ -2197,6 +2229,7 @@ def _march_lab_payload(cutoff, film_search="", film_team="", film_exclude=()):
             ORDER BY poll_date::date DESC, poll_id DESC LIMIT 1)""", (season, cutoff))
     upcoming = _query("""SELECT gameid, date, season, team AS away_team, opponent AS home_team
         FROM display_schedule WHERE season=%s AND date>%s AND location='away' ORDER BY date, gameid""", (season, cutoff))
+    upcoming = _dedupe_schedule(upcoming)
     _attach_watch_options(games + finals)
     return build_march_lab(standings, games, finals, boxes, kp, ap, upcoming, aliases, season, cutoff,
         film_search=film_search, film_team=film_team, film_exclude=film_exclude)
@@ -2300,10 +2333,11 @@ def _bracketing_context(season, cutoff):
     """Schedule and results the bracketing rules need: how often teams meet,
     who has already played whom, and head-to-head results."""
     meetings, games_seen = {}, set()
-    for row in _query("SELECT gameid, team, opponent FROM display_schedule WHERE season=%s", (season,)):
+    # Keyed by date, not gameid: a game stored twice with home/away swapped is still one meeting.
+    for row in _query("SELECT date, team, opponent FROM display_schedule WHERE season=%s", (season,)):
         pair = frozenset((row["team"], row["opponent"]))
-        if (row["gameid"], pair) not in games_seen:
-            games_seen.add((row["gameid"], pair))
+        if (str(row["date"])[:10], pair) not in games_seen:
+            games_seen.add((str(row["date"])[:10], pair))
             meetings[pair] = meetings.get(pair, 0) + 1
     results, played = {}, set()
     for row in _query("""SELECT away_team, home_team, away_points, home_points FROM display_games

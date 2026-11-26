@@ -92,6 +92,37 @@ def attach_broadcasts(games, listings, mappings, score_cutoff=None):
     return games
 
 
+def dedupe_fixtures(games, listings=(), mappings=()):
+    """Collapse one game stored twice with home and away swapped.
+
+    Sports Reference sometimes flips the home/away order of a neutral-site
+    game between scrapes, and each order gets its own gameid. Rows on the same
+    date with the same two teams in *opposite* order are one game: keep the
+    order ESPN lists, else the first row. Two rows in the same order are left
+    alone (they cannot be a flip). Order is otherwise preserved.
+    """
+    aliases = alias_index(mappings)
+
+    def team(name):
+        key = name_key(name)
+        return min(aliases.get(key, {key}))
+
+    espn_order = {}
+    for row in listings:
+        away, home = team(row['away_team']), team(row['home_team'])
+        espn_order[(str(row['game_date'])[:10], frozenset((away, home)))] = away
+    kept, slots = [], {}
+    for game in games:
+        day, away, home = str(game['date'])[:10], team(game['away_team']), team(game['home_team'])
+        twin = slots.get((day, home, away))  # Same teams, opposite order.
+        if twin is None:
+            slots.setdefault((day, away, home), len(kept))
+            kept.append(game)
+        elif espn_order.get((day, frozenset((away, home)))) == away:
+            kept[twin] = game
+    return kept
+
+
 def merge_final_cards(canonical, candidates, mappings):
     """Canonical rows take precedence over matching ESPN schedule cards."""
     aliases = alias_index(mappings)
