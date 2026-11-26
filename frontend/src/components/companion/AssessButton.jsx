@@ -1,13 +1,13 @@
-import { Sparkles } from "lucide-react";
+import { MessageCircleQuestion } from "lucide-react";
 import { useCompanion } from "../../context/CompanionContext";
 
-// Opens Pivot for one finished game. The server looks up every fact itself.
+// Opens Pivot on one finished game to ask questions about it. Pivot answers read-only from the game's own data.
 export default function AssessButton({ game, className = "" }) {
     const companion = useCompanion();
     const final = game?.away_points != null && game?.home_points != null;
     if (!companion || !game?.gameid || !final) return null;
-    return <button type="button" onClick={() => companion.assessGame(game)} className={`btn btn-accent-ghost btn-sm ${className}`}
-        title="Start an AI postgame assessment built from this game’s data">
-        <Sparkles aria-hidden="true" size={14} />Assess with Pivot
+    return <button type="button" onClick={() => companion.openGame(game)} className={`btn btn-accent-ghost btn-sm ${className}`}
+        title="Ask Pivot questions about this game. Answers come from the game’s own data.">
+        <MessageCircleQuestion aria-hidden="true" size={14} />Ask Pivot
     </button>;
 }

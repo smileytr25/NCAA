@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { BookOpen, ChevronRight, Download, FolderOpen, LoaderCircle, Printer } from "lucide-react";
 import { DataState, EmptyState, PageShell, SearchField, SkeletonCards } from "../components/ui";
 import { Select } from "../components/ui/Field";
 import AnalyticsView from "../components/companion/AnalyticsView";
-import AiAssessmentCard from "../components/companion/AiAssessmentCard";
 import TeamProfile from "../components/booklet/TeamProfile";
 import { GameStoryPanel } from "../components/booklet/GameSheet";
 import { watchLine } from "../lib/watchLine";
@@ -11,14 +11,12 @@ import { useApi } from "../hooks/useApi";
 import { useTimepoint } from "../hooks/useTimepoint";
 import { apiLink, getData, sendData } from "../services/apiClient";
 import { formatDate } from "../lib/api";
-import { assessmentRecord } from "../lib/marchNotebook";
 
 const VENUE = { home: "vs", away: "at", neutral: "vs" };
 
-/** One saved game: Pivot's notes (when a report exists), then the full Analytics report. */
+/** One game's report, built automatically from its data once the game is final: the story, then the full Analytics report. */
 function GamePage({ game, team, page, open, onToggle }) {
     const title = `${formatDate(game.date)} · ${VENUE[game.venue]} ${game.opponent}${game.venue === "neutral" ? " (neutral)" : ""}`;
-    const report = page?.report?.assessment ? { ...assessmentRecord(page.report), analytics: undefined } : null;
     return <article className="booklet-page rounded-xl bg-surface ring-1 ring-line" data-gameid={game.gameid}>
         <button type="button" onClick={onToggle} aria-expanded={open} className="no-print-toggle flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-raised/50">
             <ChevronRight aria-hidden="true" size={16} className={`shrink-0 text-slate-500 transition-transform ${open ? "rotate-90 text-accent" : ""}`} />
@@ -30,7 +28,6 @@ function GamePage({ game, team, page, open, onToggle }) {
             {!page ? <p className="py-6 text-[13px] text-slate-500">Loading this page…</p> : <>
                 {watchLine(page.watch) && <p className="mb-3 text-[13px] text-slate-400">{watchLine(page.watch)}</p>}
                 <div className="mb-3"><GameStoryPanel store={page.store} us={team} /></div>
-                {report && <div className="mt-1"><AiAssessmentCard record={report} team={null} /></div>}
                 <AnalyticsView store={page.store} />
             </>}
         </div>}
@@ -141,17 +138,21 @@ export default function Booklet() {
     const { season } = useTimepoint();
     const { data, loading, error } = useApi(season ? "/booklet" : null, { season });
     const [query, setQuery] = useState("");
-    const [team, setTeam] = useState("");
+    const [params] = useSearchParams();
+    const [team, setTeam] = useState(() => params.get("team") || "");
     const chapters = useMemo(() => data?.chapters || [], [data]);
     const shown = chapters.filter((chapter) => chapter.team.toLowerCase().includes(query.trim().toLowerCase()));
     const current = chapters.find((chapter) => chapter.team === team) || null;
     useEffect(() => { window.scrollTo({ top: 0 }); }, [team]);
     return <PageShell>
         <div className="no-print mb-6"><h1 className="text-3xl font-semibold tracking-[-0.03em] text-slate-100">Analytics booklet</h1>
-            <p className="mt-2 max-w-2xl text-[15px] leading-6 text-slate-400">Every saved game Analytics page for {season}, one chapter per team in date order. Each game lives in its home team’s chapter; the other team’s chapter links to it. The exported book repeats every game in both teams’ chapters.</p>
+            <p className="mt-2 max-w-2xl text-[15px] leading-6 text-slate-400">Every finished game’s Analytics report for {season}, built automatically within about half an hour of the final, one chapter per team in date order. Each game lives in its home team’s chapter; the other team’s chapter links to it. The exported book repeats every game in both teams’ chapters.</p>
+            {data?.auto_build && <p className="mt-2 text-[13px] text-slate-500">{data.auto_build.enabled
+                ? `Reports update automatically every ${data.auto_build.every_minutes} minutes while the Courtside API runs${data.auto_build.last_run?.finished_at ? ` · last checked ${new Date(data.auto_build.last_run.finished_at).toLocaleString()}${data.auto_build.last_run.ok ? ` (${data.auto_build.last_run.built} new)` : " (that run failed; it will retry)"}` : ""}.`
+                : "Automatic report updates are off (BOOKLET_AUTO_BUILD=0)."}</p>}
             <div className="mt-4"><ExportBook season={season} chapters={chapters} /></div></div>
         <DataState loading={loading} error={error} skeleton={<SkeletonCards count={4} />}
-            empty={!chapters.length ? `No Analytics pages are saved for ${season} yet. Pages are saved with every Pivot report, or build them for every game with: python -m utility.analytics.archive build --season ${season}` : null}>
+            empty={!chapters.length ? `No game reports for ${season} yet. They are built automatically while the Courtside API runs, within about half an hour of each final, or all at once with: python -m utility.analytics.archive build --season ${season}` : null}>
             <div className="booklet-grid grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
                 <nav aria-label="Chapters" className="no-print space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
                     <SearchField aria-label="Search teams" value={query} onChange={setQuery} placeholder="Search teams" size="sm" />

@@ -126,6 +126,29 @@ class BracketingRuleTests(unittest.TestCase):
     def regions_of(self, field):
         return {team["team"]: team["region"] for team in field["field"]}
 
+    def test_76_team_opening_round_sits_on_the_11_12_15_and_16_lines(self):
+        rankings = [{"team": f"Team {i}", "selection_rank": i, "net_rank": i, "conference": f"P{i % 6}" if i < 120 else f"M{i % 26}",
+                     "through_date": "2026-11-11"} for i in range(1, 366)]
+        field = build_projection(rankings, {}, size=76)
+        games = [(region["name"], side) for region in field["regions"] for g in region["games"] for side in (g["top"], g["bottom"]) if side["play_in"]]
+        lines = {}
+        for _, side in games:
+            lines.setdefault(side["seed"], []).append({team["bid_type"] for team in side["teams"]})
+        self.assertEqual({line: len(kinds) for line, kinds in lines.items()}, {11: 2, 12: 4, 15: 2, 16: 4})
+        self.assertTrue(all(kinds == {"at-large"} for line in (11, 12) for kinds in lines[line]))
+        self.assertTrue(all(kinds == {"auto"} for line in (15, 16) for kinds in lines[line]))
+        # The 11- and 15-line winners meet the higher-rated 6 and 2 seeds. That is a placement preference the
+        # bracketing rules can override, so check it on a field with no conference conflicts.
+        rankings = [{"team": f"Team {i}", "selection_rank": i, "net_rank": i, "conference": f"C{i}", "through_date": "2026-11-11"}
+                    for i in range(1, 366)]
+        field = build_projection(rankings, {}, size=76)
+        games = [(region["name"], side) for region in field["regions"] for g in region["games"] for side in (g["top"], g["bottom"]) if side["play_in"]]
+        for line, opposite in ((11, 6), (15, 2)):
+            seeds = sorted(((side["teams"][0]["seed_list"], region["name"]) for region in field["regions"] for g in region["games"]
+                            for side in (g["top"], g["bottom"]) if side["seed"] == opposite))
+            play_in_regions = {name for name, side in games if side["seed"] == line}
+            self.assertEqual(play_in_regions, {name for _, name in seeds[:2]})
+
     def test_opening_round_teams_face_their_neighbor_on_the_seed_list(self):
         field = build_projection(self.rankings(), {}, size=76)
         by_kind = {"auto": [], "at-large": []}
@@ -217,7 +240,7 @@ class UpsetModelTests(unittest.TestCase):
         values = [win_probability(m) for m in (-10, 0, 5, 12)]
         self.assertEqual(values, sorted(values))
         self.assertAlmostEqual(win_probability(0), 0.5)
-        self.assertGreater(win_probability(24), 0.97)           # a 24-point favorite is almost certain
+        self.assertGreater(win_probability(24), 0.95)           # a 24-point favorite is almost certain (a real 1 seed adds its preseason points too)
         self.assertLess(win_probability(24), 0.999)             # but never certain
         # Early in the season KenPom carries the margin; with games played our model counts for more.
         early = win_probability(0, kenpom_margin=20, games=3)
@@ -226,160 +249,303 @@ class UpsetModelTests(unittest.TestCase):
         self.assertGreater(late, 0.5)
         self.assertEqual(win_probability(None, kenpom_margin=10), win_probability(10))
 
-    def test_upset_is_picked_exactly_when_the_underdog_clears_its_pairing_threshold(self):
-        from utility.tournament import load_calibration, upset_threshold
-        calibration = load_calibration()
-        field, _ = self.field()
-        seeds = {t["team"]: t["seed"] for r in field["regions"] for g in r["games"] for s in ("top", "bottom") for t in g[s]["teams"]}
-        threshold = upset_threshold(calibration, 1, 7)                     # 5-12
-        slope = calibration["logistic_slope"]
-        def margin_for(p_dog):                                              # margin for the 5 seed so the 12 wins with p_dog
-            return -math.log(p_dog / (1 - p_dog)) / slope
-        for p_dog, expected in ((threshold + 0.04, True), (threshold - 0.04, False)):
-            def predict(a, b, p_dog=p_dog):
-                better, worse = (a, b) if seeds[a] < seeds[b] else (b, a)
-                gap = abs(seeds[a] - seeds[b])
-                margin = margin_for(p_dog) if (seeds[better], seeds[worse]) == (5, 12) else 30.0
-                m = margin if a == better else -margin
-                return 70 + m / 2, 70 - m / 2, None, 40, m
-            unguarded = {**calibration, "upset_range_per_round": {}, "pair_count_limits": {}, "pair_rates": {}, "double_digit_limits": {}}   # isolate the threshold rule
-            result = simulate_projection(field, predict, uncertainty={"trials": 1, "calibration": unguarded})
-            games = [g for g in result["games"] if g["round"] == 1 and sorted(t["seed"] for t in g["teams"]) == [5, 12]]
-            self.assertEqual(len(games), 4)
-            self.assertTrue(all(bool(g["upset"]) == expected for g in games), (p_dog, threshold))
-
-    def test_range_guard_keeps_each_round_within_what_real_tournaments_have_shown(self):
-        from utility.tournament import load_calibration
-        calibration = load_calibration()
+    def test_ambitious_bracket_picks_as_many_first_round_upsets_as_the_model_expects(self):
+        from utility.tournament import ROUND_POINTS
         field, rank = self.field()
-        flat = lambda value: {"thresholds": {k: {g: value for g in v} for k, v in calibration["thresholds"].items()},
-                              "pair_thresholds": {k: {pair: value for pair in v} for k, v in calibration["pair_thresholds"].items()}}
-        loose = {**calibration, **flat(0.01)}
-        many = simulate_projection(field, self.predictor(rank), uncertainty={"trials": 1, "calibration": loose})
-        strict = {**calibration, **flat(0.5)}
-        few = simulate_projection(field, self.predictor(rank), uncertainty={"trials": 1, "calibration": strict})
-        first_many = next(r for r in many["uncertainty"]["rounds"] if r["round"] == 1)["upsets_picked"]
-        first_few = next(r for r in few["uncertainty"]["rounds"] if r["round"] == 1)["upsets_picked"]
-        low, high = calibration["upset_range_per_round"]["64"]
-        # Loose thresholds would upset nearly every game; the guard holds the round to the most ever seen. Only the
-        # underdog calls the model itself makes (a lower seed it rates higher) escape the cap.
-        natural = sum(1 for g in many["games"] if g["round"] == 1 and g.get("upset") and
-                      max(g["teams"], key=lambda t: t["seed"])["win_prob"] > 0.5)
-        self.assertLessEqual(first_many, high + natural)
-        self.assertGreater(first_many, first_few)           # and the loose bracket still has more upsets than the strict one
-        self.assertEqual(first_few, 0)  # No historical minimum manufactures upset picks.
-
-    def test_double_digit_seeds_do_not_crowd_the_elite_eight(self):
-        from utility.tournament import load_calibration
-        calibration = load_calibration()
-        field, rank = self.field()
-        loose = {**calibration, "thresholds": {k: {g: 0.01 for g in v} for k, v in calibration["thresholds"].items()},
-                 "pair_thresholds": {k: {pair: 0.01 for pair in v} for k, v in calibration["pair_thresholds"].items()}}
-        result = simulate_projection(field, self.predictor(rank), uncertainty={"trials": 1, "calibration": loose})
-        limits = calibration["double_digit_limits"]
-        reaching = lambda rnd: [g for g in result["games"] if g["round"] == rnd and g["winner"]["seed"] >= 10]
-        natural = lambda rnd: [g for g in reaching(rnd) if g["winner"]["win_prob"] > 0.5]
-        self.assertLessEqual(len(reaching(3)), limits["16"] + len(natural(3)))
-        self.assertLessEqual(len(reaching(4)), limits["8"] + len(natural(4)))
-        self.assertLessEqual(len(reaching(2)), limits["32"] + len(natural(2)))
-
-    def test_later_rounds_do_not_let_a_few_games_of_one_pairing_all_go_the_same_way(self):
-        from utility.tournament import _binomial_limits
-        entries = [{"worse": 1, "teams": [{"seed": 2}, {"seed": 7}]} for _ in range(2)] + [{"worse": 1, "teams": [{"seed": 3}, {"seed": 11}]} for _ in range(3)]
-        limits = _binomial_limits(entries, {"2-7": 0.31, "3-11": 0.36})
-        self.assertEqual(limits["2-7"][1], 1)       # two 7s do not both beat two 2s in a typical year
-        self.assertEqual(limits["3-11"][1], 2)      # and three 11s do not all beat three 3s
-        self.assertEqual(_binomial_limits(entries[:1], {"2-7": 0.31}), {})   # one game has no spread to limit
-
-    def test_no_pairing_sweeps_even_when_every_game_clears_its_threshold(self):
-        from utility.tournament import load_calibration
-        calibration = load_calibration()
-        field, rank = self.field()
-        flat = lambda value: {"thresholds": {k: {g: value for g in v} for k, v in calibration["thresholds"].items()},
-                              "pair_thresholds": {k: {pair: value for pair in v} for k, v in calibration["pair_thresholds"].items()}}
-        limits = calibration["pair_count_limits"]["64"]
-        loose = simulate_projection(field, self.predictor(rank), uncertainty={"trials": 1, "calibration": {**calibration, **flat(0.01)}})
-        strict = simulate_projection(field, self.predictor(rank), uncertainty={"trials": 1, "calibration": {**calibration, **flat(0.5)}})
-        for label, result in (("loose", loose), ("strict", strict)):
-            for pairing, (low, high) in limits.items():
-                games = [g for g in result["games"] if g["round"] == 1 and "-".join(map(str, sorted(t["seed"] for t in g["teams"]))) == pairing]
-                upsets = [g for g in games if g["upset"]]
-                natural = [g for g in upsets if max(g["teams"], key=lambda t: t["seed"])["win_prob"] > 0.5]
-                self.assertLessEqual(len(upsets), high + len(natural), (label, pairing))
-                if label == "strict":
-                    plausible = [g for g in games if max(g["teams"], key=lambda t: t["seed"])["win_prob"] >= 0.6 * 0.5]
-                    self.assertEqual(len(upsets), len(natural), (label, pairing))
-
-    def test_final_four_and_title_follow_the_model_not_the_thresholds(self):
-        field, rank = self.field()
-        result = simulate_projection(field, self.predictor(rank), uncertainty={})
-        for game in result["games"]:
-            if game["round"] >= 5:
-                a, b = game["teams"]
-                self.assertEqual(game["winner"]["team"], a["team"] if a["win_prob"] >= 0.5 else b["team"])
-
-    def test_thresholds_fall_as_the_seed_gap_widens(self):
-        from utility.tournament import load_calibration, upset_threshold
-        calibration = load_calibration()
-        values = [upset_threshold(calibration, 1, gap) for gap in (5, 7, 9, 11, 13, 15)]
-        self.assertEqual(values, sorted(values, reverse=True))
-        self.assertTrue(all(0 < v <= 0.5 for v in values))
-        self.assertGreaterEqual(values[-1], 0.35)  # Opening-weekend underdogs still need competitive odds.
-        self.assertGreater(values[0], 0.3)
-
-    def test_bracket_has_realistic_upsets_by_seed_pairing(self):
-        field, rank = self.field()
-        result = simulate_projection(field, self.predictor(rank), uncertainty={})
-        first = [g for g in result["games"] if g["round"] == 1]
-        upsets = [g for g in first if g.get("upset")]
-        self.assertTrue(4 <= len(upsets) <= 13)
-        self.assertTrue(any(g["upset"] and g["winner"]["seed"] in (9, 10, 11, 12) for g in first))
+        result = simulate_projection(field, self.predictor(rank), uncertainty={"upset_quota": "calibrated", "deep_upsets": "calibrated", "cinderellas": 1, "seed_sums": None})
         self.assertEqual(len(result["games"]), 75)
-        # No pairing sweeps, and the classic 6-11 always splits at least once and never goes 4-0.
+        u = result["uncertainty"]
+        self.assertEqual(u["method"], "max_expected_points")
+        quota = u["upset_quota"]
+        self.assertEqual(quota["mode"], "calibrated")
+        self.assertEqual(quota["first_round_target"], round(quota["expected_first_round_upsets"]))
+        self.assertGreater(quota["first_round_target"], 0)
+        first = [g for g in result["games"] if g["round"] == 1]
+        self.assertEqual(sum(bool(g.get("upset")) for g in first), quota["first_round_target"])
+        # Some of the upsets are double-digit seeds over 1-6 seeds, and one double-digit seed reaches the Sweet 16.
+        deep = [g for g in first if g.get("upset") and g["winner"]["seed"] >= 11 and min(t["seed"] for t in g["teams"]) <= 6]
+        self.assertEqual(quota["deep_upsets"]["target"], round(quota["deep_upsets"]["expected"]))
+        self.assertGreater(quota["deep_upsets"]["target"], 0)
+        self.assertGreaterEqual(len(deep), quota["deep_upsets"]["target"])
+        sweet_16 = [g["winner"] for g in result["games"] if g["round"] == 2]
+        self.assertGreaterEqual(sum(t["seed"] >= 10 for t in sweet_16), 1)
+        self.assertEqual(quota["cinderellas"]["picked"], sum(t["seed"] >= 10 for t in sweet_16))
+        for game in result["games"]:
+            winner = game["teams"][0] if game["teams"][0]["team"] == game["winner"]["team"] else game["teams"][1]
+            self.assertEqual(game["win_probability"], winner["win_prob"])     # the cell shows the pick's chance
+        expected = sum(ROUND_POINTS[g["round"]] * g["advance_probability"] for g in result["games"])
+        self.assertAlmostEqual(u["expected_points"], expected, delta=0.5)
+        self.assertEqual(result["champion"]["team"], result["odds"][0]["team"])   # the title pick is the title favorite
+
+    def test_free_bracket_has_the_most_expected_points_and_each_quota_is_exact(self):
+        field, rank = self.field()
+        best = simulate_projection(field, self.predictor(rank), uncertainty={"upset_quota": None, "deep_upsets": None, "cinderellas": 0, "seed_sums": None})["uncertainty"]["expected_points"]
+        for quota in range(0, 13, 3):
+            result = simulate_projection(field, self.predictor(rank), uncertainty={"upset_quota": quota, "deep_upsets": None, "cinderellas": 0, "seed_sums": None})
+            self.assertEqual(sum(bool(g.get("upset")) for g in result["games"] if g["round"] == 1), quota)
+            self.assertLessEqual(result["uncertainty"]["expected_points"], best + 1e-6)
+
+    def test_upset_search_matches_brute_force_on_a_small_bracket(self):
+        # Eight teams, three rounds: enumerate all 128 brackets and compare the best for every upset count.
+        import itertools
+        from utility.tournament import _leaf, _node, _pick_bracket, _solve, _walk
+        rng = np.random.default_rng(3)
+        strength = dict(zip(range(1, 9), sorted(rng.normal(0, 6, 8), reverse=True)))
+        seeds = {f"T{i}": i for i in range(1, 9)}
+        p = lambda a, b: 1 / (1 + math.exp(-0.17 * (strength[seeds[a]] - strength[seeds[b]] + 3 * rng.standard_normal() * 0)))
+        points = {1: 10, 2: 20, 3: 40}
+        order = ["T1", "T8", "T4", "T5", "T3", "T6", "T2", "T7"]
+        def tree():
+            first = [_node(1, "R", i, _leaf({"team": order[2 * i]}), _leaf({"team": order[2 * i + 1]})) for i in range(4)]
+            second = [_node(2, "R", i, first[2 * i], first[2 * i + 1]) for i in range(2)]
+            root = _node(3, "R", 0, *second)
+            _solve(root, p)
+            return root, first, second
+        root, first, second = tree()
+        brute = {}
+        for r1 in itertools.product((0, 1), repeat=4):
+            w1 = [order[2 * i + r1[i]] for i in range(4)]
+            for r2 in itertools.product((0, 1), repeat=2):
+                w2 = [w1[2 * i + r2[i]] for i in range(2)]
+                for r3 in (0, 1):
+                    champ = w2[r3]
+                    value = sum(points[1] * first[i]["dist"][w1[i]] for i in range(4)) + sum(points[2] * second[i]["dist"][w2[i]] for i in range(2)) \
+                        + points[3] * root["dist"][champ]
+                    k = sum(seeds[w1[i]] > seeds[order[2 * i + 1 - r1[i]]] for i in range(4))
+                    brute[k] = max(brute.get(k, -1), value)
+        for k, value in brute.items():
+            root, _, _ = tree()
+            self.assertAlmostEqual(_pick_bracket(root, points, seeds.get, k), value, places=9)
+            picks = [n for n in _walk(root) if not n["leaf"] and n["round"] == 1]
+            self.assertEqual(sum(seeds[n["pick"]] > min(seeds[c["pick"]] for c in n["children"]) for n in picks), k)
+        root, _, _ = tree()
+        self.assertAlmostEqual(_pick_bracket(root, points, seeds.get, None), max(brute.values()), places=9)
+
+    def test_cells_show_win_chances_from_the_blended_margin_not_points(self):
+        # Our model has A by 4, but early in the season KenPom (B by 10) carries the blend, so B is the likelier winner.
+        field, rank = self.field()
+        top = field["regions"][0]["games"][0]
+        a, b = top["top"]["teams"][0]["team"], top["bottom"]["teams"][0]["team"]
+        def predict(x, y):
+            if {x, y} == {a, b}:
+                m, kenpom = (4.0, -10.0) if x == a else (-4.0, 10.0)
+                return 70 + m / 2, 70 - m / 2, None, 2, kenpom
+            return self.predictor(rank)(x, y) + (None,)
+        result = simulate_projection(field, predict, uncertainty={})
+        game = next(g for g in result["games"] if g["round"] == 1 and {t["team"] for t in g["teams"]} == {a, b})
+        probability = {t["team"]: t["win_prob"] for t in game["teams"]}
+        self.assertGreater(probability[b], 0.5)
+        self.assertAlmostEqual(sum(probability.values()), 1.0, places=2)
+        self.assertTrue(all("score" not in t for g in result["games"] for t in g["teams"]))   # no point predictions
+        self.assertEqual(game["win_probability"], probability[game["winner"]["team"]])
+
+    def test_best_and_ambitious_share_the_probabilities_and_best_has_the_most_expected_points(self):
+        from utility.tournament import BRACKET_STRATEGIES, load_calibration
+        field, rank = self.field()
+        result = simulate_projection(field, self.predictor(rank), uncertainty={})
+        strategies = result["strategies"]
+        self.assertEqual(result["strategy_order"], ["best", "ambitious"])
+        self.assertEqual(list(BRACKET_STRATEGIES), ["best", "ambitious"])
+        self.assertEqual(result["uncertainty"]["strategy"], "best")
+        self.assertEqual(result["games"], strategies["best"]["games"])
+        self.assertEqual(strategies["best"]["expected_points"], result["uncertainty"]["expected_points"])
+        self.assertLess(strategies["ambitious"]["expected_points"], strategies["best"]["expected_points"])
+        for entry in strategies.values():
+            self.assertEqual(len(entry["games"]), 75)
+            self.assertEqual(entry["champion"], entry["games"][-1]["winner"])
+        # Ambitious plays at least a typical March: the historical counts or the model's, whichever is more.
+        history = load_calibration()["madness"]
+        quota = strategies["ambitious"]["upset_quota"]
+        self.assertGreaterEqual(quota["first_round_picked"], round(load_calibration()["typical_upsets_per_round"]["64"]))
+        self.assertGreaterEqual(quota["deep_upsets"]["picked"], round(history["deep_first_round_upsets"]))
+        self.assertGreaterEqual(quota["cinderellas"]["picked"], round(history["double_digit_sweet_16"]))
+        self.assertGreaterEqual(quota["elite_eight_cinderellas"]["picked"], 1)
+        elite_eight = [g["winner"] for g in strategies["ambitious"]["games"] if g["round"] == 3]
+        self.assertGreaterEqual(sum(t["seed"] >= 10 for t in elite_eight), 1)
+
+    def test_round_by_round_hits_each_band_with_the_likeliest_results(self):
+        from utility.tournament import BRACKET_STRATEGIES, load_calibration
+        field, rank = self.field()
+        result = simulate_projection(field, self.predictor(rank), uncertainty={})
+        sums = load_calibration()["madness"]["round_seed_sums"]
+        for key in BRACKET_STRATEGIES:
+            for row in result["strategies"][key]["upset_quota"]["seed_sums"]["rounds"]:
+                low, high = row["target"]
+                levels = sums[str(row["round"])]
+                self.assertTrue(levels["p25"] <= low <= high <= levels["p75"], (key, row))
+            games = result["strategies"][key]["games"]
+            for number in (3, 4):                                               # no seed lower than history allows
+                limit = sums[str(number)]["lowest_seed"]
+                self.assertTrue(all(g["winner"]["seed"] <= limit for g in games if g["round"] == number), (key, number))
+        best = result["strategies"]["best"]["upset_quota"]["seed_sums"]["rounds"]
+        for row in best[:4]:                                                    # the early rounds always have room to land
+            low, high = row["target"]
+            self.assertTrue(low <= row["picked"] <= high, row)
+
+    def test_madness_targets_find_the_best_bracket_with_those_counts(self):
+        # Eight teams on real seed lines: 12s and 13s can make deep upsets and Sweet 16 runs (round 2 here).
+        import itertools
+        from utility.tournament import _leaf, _node, _pick_with_targets, _solve, _walk, bracket_counts
+        seeds = {"A1": 1, "A16": 16, "A8": 8, "A9": 9, "A5": 5, "A12": 12, "A4": 4, "A13": 13}
+        strength = {"A1": 30, "A16": 2, "A8": 17, "A9": 16, "A5": 20, "A12": 15, "A4": 21, "A13": 12}
+        p = lambda a, b: 1 / (1 + math.exp(-0.13 * (strength[a] - strength[b])))
+        order = list(seeds)
+        points = {1: 10, 2: 20, 3: 40}
+        def tree():
+            first = [_node(1, "R", i, _leaf({"team": order[2 * i]}), _leaf({"team": order[2 * i + 1]})) for i in range(4)]
+            second = [_node(2, "R", i, first[2 * i], first[2 * i + 1]) for i in range(2)]
+            root = _node(3, "R", 0, *second)
+            _solve(root, p)
+            return root, [n for n in _walk(root) if not n["leaf"]]
+        root, nodes = tree()
+        by_round = {r: [n for n in nodes if n["round"] == r] for r in (1, 2, 3)}
+        brackets = []
+        for r1 in itertools.product((0, 1), repeat=4):
+            w1 = [order[2 * i + r1[i]] for i in range(4)]
+            for r2 in itertools.product((0, 1), repeat=2):
+                w2 = [w1[2 * i + r2[i]] for i in range(2)]
+                for champ in w2:
+                    ev = sum(points[1] * by_round[1][i]["dist"][w1[i]] for i in range(4)) \
+                        + sum(points[2] * by_round[2][i]["dist"][w2[i]] for i in range(2)) + points[3] * by_round[3][0]["dist"][champ]
+                    losers = [order[2 * i + 1 - r1[i]] for i in range(4)]
+                    upsets = sum(seeds[w] > seeds[l] for w, l in zip(w1, losers))
+                    deep = sum(seeds[w] >= 11 and seeds[l] <= 6 for w, l in zip(w1, losers))
+                    brackets.append((ev, upsets, deep, sum(seeds[w] >= 10 for w in w2)))
+        for quota, deep_target, cinderella_target in ((1, 1, 0), (1, 0, 1), (2, 1, 1), (2, 2, 1), (3, 2, 2)):
+            feasible = [ev for ev, k, d, c in brackets if k == quota and d >= deep_target and c >= cinderella_target]
+            root, nodes = tree()
+            counts = _pick_with_targets(root, nodes, points, seeds.get, quota, deep_target, cinderella_target)
+            self.assertEqual(counts, bracket_counts(nodes, seeds.get))
+            self.assertEqual(counts[0], quota)
+            self.assertGreaterEqual(counts[1], deep_target)
+            self.assertGreaterEqual(counts[2], cinderella_target)
+            ev = sum(points[n["round"]] * n["dist"][n["pick"]] for n in nodes)
+            self.assertAlmostEqual(ev, max(feasible), places=6, msg=(quota, deep_target, cinderella_target))
+
+    def _seven_ten_field(self, p_dog):
+        # 7 v 10: a first-round game with no Opening Round game feeding it (the 76-team field puts those on 11, 12, 15, 16).
+        field, rank = self.field()
+        seeds = {t["team"]: t["seed"] for r in field["regions"] for g in r["games"] for s in ("top", "bottom") for t in g[s]["teams"]}
         from utility.tournament import load_calibration
-        limits = load_calibration()["pair_count_limits"]["64"]
-        for pairing, (low, high) in limits.items():
-            games = [g for g in first if "-".join(map(str, sorted(t["seed"] for t in g["teams"]))) == pairing]
-            count = sum(bool(g["upset"]) for g in games)
-            natural = sum(1 for g in games if g["upset"] and max(g["teams"], key=lambda t: t["seed"])["win_prob"] > 0.5)
-            self.assertLessEqual(count, high + natural, pairing)
+        slope = load_calibration()["logistic_slope"]
+        def predict(a, b):
+            better, worse = (a, b) if seeds[a] < seeds[b] else (b, a)
+            if (seeds[better], seeds[worse]) == (7, 10):
+                margin = -math.log(p_dog / (1 - p_dog)) / slope
+            else:
+                margin = 30.0 if seeds[better] < seeds[worse] else 0.0
+            m = margin if a == better else -margin
+            return 70 + m / 2, 70 - m / 2, None, 40, m
+        return field, predict
 
-    def test_without_guards_every_pairing_obeys_its_own_threshold_exactly(self):
-        from utility.tournament import load_calibration, upset_threshold
-        calibration = {**load_calibration(), "upset_range_per_round": {}, "pair_count_limits": {}, "pair_rates": {}, "double_digit_limits": {}}
-        field, rank = self.field()
-        result = simulate_projection(field, self.predictor(rank), uncertainty={"calibration": calibration})
-        for game in (g for g in result["games"] if g["round"] == 1):
-            seeds = sorted(t["seed"] for t in game["teams"])
-            worse = max(game["teams"], key=lambda t: t["seed"])
-            threshold = upset_threshold(calibration, 1, seeds[1] - seeds[0], seeds[0], seeds[1])
-            if abs(worse["win_prob"] - threshold) < 0.001:
-                continue                                                    # win_prob is rounded to 3 places
-            self.assertEqual(bool(game["upset"]), worse["win_prob"] >= threshold, (seeds, worse["win_prob"], threshold))
+    def test_likelier_underdog_is_picked_and_close_underdogs_are_watched(self):
+        for p_dog, picked in ((0.58, True), (0.42, False)):
+            field, predict = self._seven_ten_field(p_dog)
+            result = simulate_projection(field, predict, uncertainty={"upset_quota": None, "deep_upsets": None, "cinderellas": 0, "seed_sums": None})
+            games = [g for g in result["games"] if g["round"] == 1 and sorted(t["seed"] for t in g["teams"]) == [7, 10]]
+            self.assertEqual(len(games), 4)
+            self.assertTrue(all(bool(g["upset"]) == picked for g in games), p_dog)
+            watched = [w for w in result["uncertainty"]["upset_watch"] if (w["favorite_seed"], w["underdog_seed"]) == (7, 10)]
+            self.assertEqual(len(watched), 0 if picked else 4)
+            self.assertTrue(all(abs(w["underdog_win_prob"] - p_dog) < 0.01 for w in watched))
 
-    def test_chalk_mode_never_picks_a_worse_team(self):
+    def test_quota_takes_the_closest_underdogs_and_watches_the_rest(self):
+        # Four 10 seeds at 42% and everything else lopsided: the model expects about 1.7 upsets, so two 10s are picked.
+        field, predict = self._seven_ten_field(0.42)
+        result = simulate_projection(field, predict, uncertainty={"upset_quota": "calibrated", "deep_upsets": "calibrated", "cinderellas": 1, "seed_sums": None})
+        quota = result["uncertainty"]["upset_quota"]
+        from utility.tournament import load_calibration
+        lopsided = 1 / (1 + math.exp(30.0 * load_calibration()["logistic_slope"]))       # the other 28 games, 30-point favorites
+        self.assertAlmostEqual(quota["expected_first_round_upsets"], 4 * 0.42 + 28 * lopsided, delta=0.02)
+        self.assertEqual(quota["first_round_target"], 2)
+        upsets = [g for g in result["games"] if g["round"] == 1 and g.get("upset")]
+        self.assertEqual(len(upsets), 2)
+        self.assertTrue(all(g["winner"]["seed"] == 10 and abs(g["win_probability"] - 0.42) < 0.01 for g in upsets))
+        watched = [w for w in result["uncertainty"]["upset_watch"] if (w["favorite_seed"], w["underdog_seed"]) == (7, 10)]
+        self.assertEqual(len(watched), 2)
+
+    def test_the_pick_is_the_team_likelier_to_win_the_slot_path_included(self):
+        # The 5 beats the 4 head-to-head (55%) but must first survive a 45% upset bid; the 4 has an easy first game.
+        # Expected points follow who is likelier to win the second-round slot, so the 4 advances.
         field, rank = self.field()
-        chalk = simulate_projection(field, self.predictor(rank), uncertainty={"use_thresholds": False, "trials": 1})
-        for game in chalk["games"]:
+        seeds = {t["team"]: t["seed"] for r in field["regions"] for g in r["games"] for s in ("top", "bottom") for t in g[s]["teams"]}
+        from utility.tournament import load_calibration
+        slope = load_calibration()["logistic_slope"]
+        dog_odds = {(5, 12): 0.45, (4, 5): 0.55, (4, 12): 0.40, (4, 13): 0.02}
+        def predict(a, b):
+            better, worse = (a, b) if seeds[a] <= seeds[b] else (b, a)
+            p_dog = dog_odds.get((seeds[better], seeds[worse]))
+            margin = -math.log(p_dog / (1 - p_dog)) / slope if p_dog else (30.0 if seeds[better] < seeds[worse] else 0.0)
+            m = margin if a == better else -margin
+            return 70 + m / 2, 70 - m / 2, None, 40, m
+        result = simulate_projection(field, predict, uncertainty={"upset_quota": None, "deep_upsets": None, "cinderellas": 0, "seed_sums": None})
+        second = [g for g in result["games"] if g["round"] == 2 and sorted(t["seed"] for t in g["teams"]) == [4, 5]]
+        self.assertEqual(len(second), 4)
+        for game in second:
+            self.assertEqual(game["winner"]["seed"], 4)
+            self.assertAlmostEqual(game["win_probability"], 0.45, places=2)               # the underdog in the matchup itself
+            self.assertAlmostEqual(game["advance_probability"], 0.98 * (0.55 * 0.45 + 0.45 * 0.60), places=2)
+
+    def test_preseason_term_moves_close_games_only(self):
+        from utility.tournament import preseason_margin
+        field, rank = self.field()
+        top = field["regions"][0]["games"][3]                          # the 4-13 game
+        four, thirteen = top["top"]["teams"][0]["team"], top["bottom"]["teams"][0]["team"]
+        base = self.predictor(rank)
+        def predict(x, y):
+            if {x, y} == {four, thirteen}:
+                m = 1.0 if x == four else -1.0                         # the 4 by a point
+                return 70 + m / 2, 70 - m / 2, None, 40
+            return base(x, y)
+        votes = {thirteen: 400.0}                                      # a preseason top-10 team that slid to a 13 seed
+        boost = lambda a, b: preseason_margin(votes.get(a, 0), votes.get(b, 0), 0.1)   # 2 points to the 13
+        plain = simulate_projection(field, predict, uncertainty={"upset_quota": None, "deep_upsets": None, "cinderellas": 0, "seed_sums": None})
+        boosted = simulate_projection(field, predict, uncertainty={"upset_quota": None, "deep_upsets": None, "cinderellas": 0, "seed_sums": None, "preseason_margin": boost})
+        game = lambda result: next(g for g in result["games"] if g["round"] == 1 and {t["team"] for t in g["teams"]} == {four, thirteen})
+        self.assertEqual(game(plain)["winner"]["team"], four)
+        self.assertEqual(game(boosted)["winner"]["team"], thirteen)
+        self.assertAlmostEqual(game(boosted)["preseason_points"], 2.0)
+        # Lopsided games do not flip.
+        self.assertEqual([g["winner"]["team"] for g in plain["games"] if g["round"] == 1 and g is not game(plain)],
+                         [g["winner"]["team"] for g in boosted["games"] if g["round"] == 1 and {t["team"] for t in g["teams"]} != {four, thirteen}])
+
+    def test_preseason_margin_uses_square_root_votes(self):
+        from utility.tournament import preseason_margin
+        self.assertAlmostEqual(preseason_margin(1600, 0, 0.12), 4.8)
+        self.assertAlmostEqual(preseason_margin(400, 100, 0.12), 1.2)
+        self.assertEqual(preseason_margin(400, 0, None), 0.0)
+        self.assertEqual(preseason_margin(None, None, 0.12), 0.0)
+
+    def test_deterministic_mode_advances_the_better_score(self):
+        field, rank = self.field()
+        result = simulate_projection(field, self.predictor(rank))
+        for game in result["games"]:
             a, b = game["teams"]
-            self.assertEqual(game["winner"]["team"], a["team"] if a["win_prob"] >= 0.5 else b["team"])
+            self.assertEqual(game["winner"]["team"], a["team"] if a["score"] >= b["score"] else b["team"])
+        self.assertNotIn("uncertainty", result)
 
-    def test_title_odds_are_a_probability_distribution(self):
+    def test_title_odds_are_exact_probabilities(self):
         field, rank = self.field()
-        result = simulate_projection(field, self.predictor(rank), uncertainty={"trials": 600})
+        result = simulate_projection(field, self.predictor(rank), uncertainty={})
         odds = result["odds"]
-        self.assertAlmostEqual(sum(row["champion"] for row in odds), 1.0, places=2)
+        self.assertAlmostEqual(sum(row["champion"] for row in odds), 1.0, delta=76 * 0.00005)   # each rounded to 4 places
+        self.assertAlmostEqual(sum(row["final_four"] for row in odds), 4.0, places=2)
+        self.assertAlmostEqual(sum(row["second_round"] for row in odds), 32.0, places=2)
         self.assertEqual(len(odds), 76)
         for row in odds:
             self.assertGreaterEqual(row["second_round"], row["sweet_16"])
             self.assertGreaterEqual(row["sweet_16"], row["elite_8"])
             self.assertGreaterEqual(row["elite_8"], row["final_four"])
-            self.assertGreaterEqual(row["final_four"], row["champion"])
+            self.assertGreaterEqual(row["final_four"], row["title_game"])
+            self.assertGreaterEqual(row["title_game"], row["champion"])
+        opening = [row for row in odds if row["opening_round"] is not None]
+        self.assertEqual(len(opening), 24)
+        for row in opening:
+            self.assertGreaterEqual(row["opening_round"], row["second_round"])
         favorites = [row for row in odds if row["seed"] == 1]
         underdogs = [row for row in odds if row["seed"] == 16 and row["opening_round"] is None]
         self.assertTrue(all(row["second_round"] > 0.85 for row in favorites))
         self.assertTrue(all(row["second_round"] < 0.15 for row in underdogs))
-        self.assertEqual(simulate_projection(field, self.predictor(rank), uncertainty={"trials": 600})["odds"], odds)
 
 
 class CalibrationFileTests(unittest.TestCase):
@@ -392,39 +558,46 @@ class CalibrationFileTests(unittest.TestCase):
         self.assertEqual(c["years"][0], 2008)
         self.assertGreaterEqual(c["games"], 1000)
         self.assertTrue(0.12 < c["logistic_slope"] < 0.22)             # about a 8-14 point single-game spread
-        self.assertEqual(sorted(c["thresholds"]), sorted(["64", "32", "16", "8", "4", "2"]))
-        self.assertTrue(all(0 < m <= 3 for m in c["path_multipliers"].values()))
-        self.assertEqual(c["double_digit_limits"]["32"], 3)             # a typical year: up to 3 double-digit seeds reach the Sweet 16,
-        self.assertEqual(c["double_digit_limits"]["16"], 1)             # 1 the Elite Eight,
-        self.assertEqual(c["double_digit_limits"]["8"], 0)              # and none the Final Four (12 of 16 tournaments had none)
-        low, high = c["upset_range_per_round"]["32"]
-        self.assertTrue(2 <= low <= 3 and 4 <= high <= 5)          # a typical second round has 3 to 5 upsets, not the record 6
-        self.assertLessEqual(c["upset_range_per_round"]["64"][1], 10)
 
-    def test_later_rounds_have_a_threshold_for_each_pairing_not_just_each_seed_gap(self):
-        from utility.tournament import upset_threshold
-        c = self.calibration
-        for key in ("32", "16", "8"):
-            self.assertGreater(len(c["pair_thresholds"][key]), 8)
-        # 1-9 and 3-11 share a seed gap but not a history: a 9 over a 1 is far rarer than an 11 over a 3.
-        self.assertLess(c["pair_rates"]["32"]["1-9"], c["pair_rates"]["32"]["3-11"] - 0.15)
-        self.assertGreaterEqual(upset_threshold(c, 2, 8, 3, 11), 0.30)
-        # A pairing without history falls back to the round's gap-level threshold.
-        better, worse = next((b, w) for b in range(1, 16) for w in range(b + 1, 17) if f"{b}-{w}" not in c["pair_thresholds"]["32"])
-        self.assertEqual(upset_threshold(c, 2, worse - better, better, worse), upset_threshold(c, 2, worse - better))
-        self.assertTrue(all(0 < t <= 0.5 for t in c["pair_thresholds"]["32"].values()))
-        self.assertIn("pairing_rate_error", c["backtest"])
-        self.assertLess(c["backtest"]["pairing_rate_error"]["overall"], 0.10)       # the gap-only thresholds scored 0.103
+    def test_backtest_realistic_brackets_and_what_they_cost(self):
+        bt, history = self.calibration["backtest"], self.calibration["madness"]
+        self.assertEqual(bt["tournaments"], 16)
+        best, ambitious, ratings, top = bt["best"], bt["ambitious"], bt["ratings_max_ev"], bt["max_expected_points"]
+        self.assertGreater(top["points"], ratings["points"] + 25)                                    # the preseason term pays
+        # Real-looking brackets cost points against the pure maximum-expected-points bracket.
+        self.assertGreaterEqual(top["points"], max(best["points"], ambitious["points"]))
+        # Best looks like a typical March, round by round.
+        self.assertLess(abs(best["first_round_upsets_picked"] - bt["actual_first_round_upsets"]), 1.0)
+        self.assertLess(abs(best["cinderellas_picked"] - history["double_digit_sweet_16"]), 0.75)
+        self.assertLess(abs(best["elite_eight_cinderellas_picked"] - history["double_digit_elite_8"]), 0.5)
+        self.assertGreater(best["first_round_upset_precision"], 0.45)
+        # Ambitious is wilder.
+        self.assertGreater(ambitious["first_round_upsets_picked"], best["first_round_upsets_picked"])
+        self.assertGreater(ambitious["cinderellas_picked"], best["cinderellas_picked"])
 
-    def test_each_pairing_has_a_typical_count_range_and_no_pairing_sweeps(self):
-        limits = self.calibration["pair_count_limits"]["64"]
-        self.assertEqual(limits["1-16"], [0, 0])
-        low, high = limits["6-11"]
-        self.assertGreaterEqual(low, 1)                                  # an 11 beat a 6 in every tournament since 2008...
-        self.assertLessEqual(high, 3)                                    # ...but never all four
-        for pairing, (low, high) in limits.items():
-            self.assertLessEqual(low, high)
-            self.assertLess(high, 4 if pairing != "8-9" else 5)
+    def test_round_seed_sums_are_in_the_calibration(self):
+        sums = self.calibration["madness"]["round_seed_sums"]
+        self.assertEqual(sorted(sums), ["1", "2", "3", "4", "5", "6"])
+        medians = [sums[r]["median"] for r in "123456"]
+        self.assertEqual(medians, sorted(medians, reverse=True))                # fewer teams, smaller sums
+        self.assertTrue(10 <= sums["4"]["median"] <= 16)                         # a Final Four is rarely all top seeds
+        self.assertEqual(sums["6"]["median"], 1)
+
+    def test_real_tournaments_almost_always_have_a_double_digit_sweet_16_team(self):
+        m = self.calibration["madness"]
+        self.assertGreaterEqual(m["tournaments_with_double_digit_sweet_16"], m["tournaments"] - 2)
+        self.assertTrue(1.5 < m["double_digit_sweet_16"] < 3.0)
+        self.assertTrue(4.0 < m["deep_first_round_upsets"] < 7.0)
+        self.assertTrue(0.3 < m["double_digit_elite_8"] < 1.2)
+
+    def test_preseason_weight_is_modest_and_out_of_sample_better(self):
+        pre = self.calibration["preseason"]
+        self.assertTrue(0.05 < pre["points_per_sqrt_vote"] < 0.25)       # a unanimous No. 1 is worth two to ten points
+        self.assertLess(pre["log_loss"]["with_preseason"], pre["log_loss"]["ratings_only"])
+        ablation = self.calibration["ablation"]
+        shipped = next(row for row in ablation.values() if row["shipped"])
+        for name in ("ratings average", "ratings + seed gap", "KenPom margin", "seed gap only"):
+            self.assertLess(shipped["log_loss"], ablation[name]["log_loss"], name)
 
     def test_first_round_pairings_match_what_history_shows(self):
         pairs = self.calibration["pairings"]
@@ -457,6 +630,8 @@ class HistoryModuleTests(unittest.TestCase):
         self.assertEqual(games.year.nunique(), 17)
         first = games[games["round"] == 64]
         self.assertEqual(int(first[(first.a_seed == 1) & (first.b_seed == 16)].upset.sum()), 2)   # UMBC and FDU
+        votes = np.r_[games.a_ap, games.b_ap]
+        self.assertTrue((votes > 0).any() and votes.max() <= 1825)      # preseason AP votes, top 25 only (up to 73 voters x 25)
         prepared = prepare_years(games)
         self.assertEqual(len(prepared), 16)
         for entry in prepared:

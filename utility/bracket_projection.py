@@ -9,7 +9,8 @@ committee ("Select, Seed, Place"), adapted to what the data can support:
 2. Seed: rank every team on one overall seed list (the "true seed" list). Teams
    take seed lines of four in list order. The lowest 12 automatic qualifiers
    and the 12 lowest at-large teams play the Opening Round, each against the
-   team next to it on the list.
+   team next to it on the list, on fixed lines (OPENING_LINES): 16 and 15 for
+   automatic qualifiers, 12 and 11 for at-large teams.
 3. Place: the S-curve spreads the strongest teams across the four regions,
    then conference-separation, regional-balance and rematch rules adjust
    placement. A team may move one seed line, and only rarely two, from its
@@ -27,6 +28,11 @@ REGIONS = ("West", "East", "Midwest", "South")
 # the other six); the First Four was the last four at-large and the four lowest
 # automatic qualifiers.
 OPENING_GAMES = {68: {"at-large": 2, "auto": 2}, 76: {"at-large": 6, "auto": 6}}
+# Seed lines of the 76-team Opening Round (NCAA, May 2026, and the coverage of its bracket): four games on the 16 line
+# and two on the 15 line among automatic qualifiers, four on the 12 line and two on the 11 line among at-large teams.
+# {line: (kind, games)}; every other slot holds a team that goes straight to the round of 64. The 15- and 11-line
+# winners meet the higher-rated 2 and 6 seeds.
+OPENING_LINES = {76: {11: ("at-large", 2), 12: ("at-large", 4), 15: ("auto", 2), 16: ("auto", 4)}}
 
 # First-round order in a region. Adjacent games feed the same second-round pod;
 # pairs of pods meet in the Sweet 16 and the halves meet in the regional final.
@@ -271,28 +277,58 @@ def build_projection(rankings, recorded_winners, size=68, context=None):
     # takes one of the four slots on the current line.
     entity_of = {}
     for pair in opening_games:
-        entity = {"teams": sorted(pair, key=_rank_of), "play_in": True, "true_line": None}
+        entity = {"teams": sorted(pair, key=_rank_of), "play_in": True, "true_line": None,
+                  "kind": pair[0].get("bid_type")}
         for team in pair:
             entity_of[team["team"]] = entity
-    entities, line, used = [], 1, 0
-    for team in field:
-        entity = entity_of.get(team["team"])
-        if entity is None:
-            entity = entity_of[team["team"]] = {"teams": [team], "play_in": False, "true_line": None}
-        if entity["true_line"] is None:
-            entity["true_line"] = min(line, 16)
-            entities.append(entity)
-            used += 1
-            if used == 4:
-                line, used = line + 1, 0
+    entities = []
+    if size in OPENING_LINES:
+        # Fixed lines: Opening Round games sit on their lines (better games on the higher line), and direct teams
+        # fill the remaining slots in seed-list order.
+        games_by_kind = {}
+        for entity in {id(e): e for e in entity_of.values()}.values():
+            games_by_kind.setdefault(entity["kind"], []).append(entity)
+        for group in games_by_kind.values():
+            group.sort(key=lambda e: e["teams"][0]["seed_list"])
+        direct = iter(team for team in field if team["team"] not in entity_of)
+        for line in range(1, 17):
+            kind, count = OPENING_LINES[size].get(line, (None, 0))
+            for _ in range(count):
+                entity = games_by_kind[kind].pop(0)
+                entity["true_line"] = line
+                entities.append(entity)
+            for _ in range(4 - count):
+                team = next(direct)
+                entity = entity_of[team["team"]] = {"teams": [team], "play_in": False, "true_line": line}
+                entities.append(entity)
+    else:
+        line, used = 1, 0
+        for team in field:
+            entity = entity_of.get(team["team"])
+            if entity is None:
+                entity = entity_of[team["team"]] = {"teams": [team], "play_in": False, "true_line": None}
+            if entity["true_line"] is None:
+                entity["true_line"] = min(line, 16)
+                entities.append(entity)
+                used += 1
+                if used == 4:
+                    line, used = line + 1, 0
 
     # Phase 3: S-curve across the four regions, then adjust for the principles.
     by_line = {}
     for entity in entities:
         by_line.setdefault(entity["true_line"], []).append(entity)
-    for seed, group in by_line.items():
+    for seed, group in sorted(by_line.items()):
         order = REGIONS if seed % 2 else REGIONS[::-1]
-        for region, entity in zip(order, sorted(group, key=lambda e: e["teams"][0]["seed_list"])):
+        group = sorted(group, key=lambda e: e["teams"][0]["seed_list"])
+        partial = size in OPENING_LINES and 0 < sum(e["play_in"] for e in group) < len(group)
+        if partial:
+            # Lines with some Opening Round games (11 and 15): the games go to the regions of the higher-rated
+            # teams on the opposing line (the best 6 and 2 seeds), the direct teams to the others.
+            opposite = sorted((e for e in entities if e.get("line") == 17 - seed), key=lambda e: e["teams"][0]["seed_list"])
+            order = [e["region"] for e in opposite] or list(order)
+            group = [e for e in group if e["play_in"]] + [e for e in group if not e["play_in"]]
+        for region, entity in zip(order, group):
             entity["line"], entity["region"], entity["home_region"] = seed, region, region
     conference_sizes = {}
     for team in field:

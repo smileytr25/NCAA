@@ -39,6 +39,20 @@ class AdjustedModelTests(unittest.TestCase):
         self.assertGreater(result["Strong A"]["median_pts"], result["Small"]["median_pts"])
         self.assertGreater(model.ratings("Strong A")["schedule_strength"], model.ratings("Small")["schedule_strength"])
 
+    def test_three_point_luck_discounts_a_hot_shooting_night(self):
+        # Every game: 20 threes attempted at a 33% rate, except one night Small hits 15 of 20 against Weak A.
+        history = schedule()
+        history["team_fg3a"], history["team_fg3m"] = 20, 6.6
+        hot = (history.team == "Small") & (history.opponent == "Weak A") & (history.gameid == "3")
+        history.loc[hot, "team_fg3m"] = 15
+        history.loc[hot, "team_pts"] += 3 * (15 - 6.6)
+        plain = AdjustedEfficiencyModel(history).ratings("Small")["adjusted_offense"]
+        discounted = AdjustedEfficiencyModel(history, three_point_luck=0.5).ratings("Small")["adjusted_offense"]
+        self.assertLess(discounted, plain)
+        # Without shot data the setting is a no-op.
+        bare = history.drop(columns=["team_fg3a", "team_fg3m"])
+        self.assertEqual(AdjustedEfficiencyModel(bare, three_point_luck=0.5).ratings("Small"), AdjustedEfficiencyModel(bare).ratings("Small"))
+
     def test_home_away_and_neutral_are_symmetric(self):
         model = AdjustedEfficiencyModel(schedule())
         margins = {}

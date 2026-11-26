@@ -4,9 +4,10 @@ import copy
 import hashlib
 import json
 import math
-import random
 import re
 from pathlib import Path
+
+from modeling.adjusted_efficiency import TOURNAMENT_SETTINGS
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS tournament_brackets (
@@ -27,134 +28,64 @@ CREATE TABLE IF NOT EXISTS bracket_simulations (
 """
 
 ROUND_NAMES = ("First round", "Second round", "Sweet 16", "Elite Eight", "Final Four", "Championship")
-# Upset override settings: probability is expressed from 0 to 1.
-UPSET_SETTINGS = {
-    (1, 2): {"min_win_probability": 0, "max_point_deficit": 0},
-    (1, 3): {"min_win_probability": 0, "max_point_deficit": 0},
-    (1, 4): {"min_win_probability": 0.20, "max_point_deficit": 2},
-    (1, 5): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 6): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 7): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 8): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 9): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 10): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 11): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (1, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 3): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 4): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 5): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 6): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 7): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 8): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 9): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 10): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 11): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (2, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 4): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 5): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 6): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 7): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 8): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 9): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 10): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 11): {"min_win_probability": 0.2, "max_point_deficit": 3},
-    (3, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (3, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 5): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 6): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 7): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 8): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 9): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 10): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 11): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 13): {"min_win_probability": 0.15, "max_point_deficit": 4.0},
-    (4, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (4, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 6): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 7): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 8): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 9): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 10): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 11): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 12): {"min_win_probability": 0.30, "max_point_deficit": 6.0},
-    (5, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (5, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 7): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 8): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 9): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 10): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 11): {"min_win_probability": 0.35, "max_point_deficit": 4.0},
-    (6, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (6, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (7, 8): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (7, 9): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (7, 10): {"min_win_probability": 0.38, "max_point_deficit": 3.0},
-    (7, 11): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (7, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (7, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (7, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (7, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (7, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (8, 9): {"min_win_probability": 0, "max_point_deficit": 0},
-    (8, 10): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (8, 11): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (8, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (8, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (8, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (8, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (8, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (9, 10): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (9, 11): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (9, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (9, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (9, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (9, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (9, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (10, 11): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (10, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (10, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (10, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (10, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (10, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (11, 12): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (11, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (11, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (11, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (11, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (12, 13): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (12, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (12, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (12, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (13, 14): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (13, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (13, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (14, 15): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (14, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-    (15, 16): {"min_win_probability": 0.40, "max_point_deficit": 2.0},
-}
-# Largest projected LOSS (points) the lower seed may have and still advance.
-# 0 requires a projected tie or win; 2 allows a projected loss by up to 2.
 
-# Include settings in the cache key so tuning them regenerates saved brackets.
-MODEL_VERSION = 'ensemble-v19-' + hashlib.sha256(repr(sorted(UPSET_SETTINGS.items())).encode()).hexdigest()[:16]
+# Points a correct pick earns in each round: standard bracket-pool scoring, which doubles every round
+# (10-20-40-80-160-320, 1920 in all). The Opening Round is rarely scored, so it carries a token point.
+# Picks follow the projected points; this table only reports what the bracket is expected to score.
+ROUND_POINTS = {0: 1, 1: 10, 2: 20, 3: 40, 4: 80, 5: 160, 6: 320}
+# An underdog at least this likely to win is listed as an upset to watch, whether or not it is picked.
+UPSET_WATCH_PROBABILITY = 0.35
+# How many first-round upsets the bracket picks. "calibrated": as many as the model expects for this field
+# (round of the sum of every underdog's chance), which averages about what real tournaments have had.
+# An int forces that many; None leaves the count to expected points alone (close to chalk).
+DEFAULT_UPSET_QUOTA = "calibrated"
+# Of those, how many are double-digit seeds (11-16) beating a 1-6 seed. The cheapest upsets are 8/9 and 7/10
+# coin flips, so without this count every pick lands there; real first rounds have had about five a year of
+# these deeper upsets. "calibrated" uses the model's expected number, an int forces it, None turns it off.
+DEFAULT_DEEP_UPSETS = "calibrated"
+# Double-digit seeds (10-16) picked into the Sweet 16. Every tournament since 2008 has had at least one
+# (about two a year), but no single one is ever likely enough to be picked on expected points alone.
+# 1 picks the one that costs the fewest expected points (when the model expects at least half of one).
+DEFAULT_CINDERELLAS = 1
+# The brackets the page offers, all from the same probabilities. "best" has the most expected points under
+# 10-20-40-80-160-320 scoring; "ambitious" trades some expected points for a typical March's chaos.
+# Each bracket is calibrated to how real tournaments look round by round: the seed sum of the teams that win each
+# round (the round-of-32 field, the Sweet 16, ... the champion) is held to a historical band from every tournament
+# since 2008 ("typical": the middle half, 25th-75th percentile; "wild": median to 75th; or one level: "median",
+# "p25", "p75"). The bracket is built a round at a time (_pick_by_round): reach the band, then fill it with the
+# likeliest results in the games actually played.
+# The older count settings (upset_quota, deep_upsets, cinderellas, elite_eight_cinderellas) still work when given:
+# an int, None (off), "calibrated" (the model's expected number) or "at_least_history".
+BRACKET_STRATEGIES = {
+    # A typical March: every round's seed sum inside the middle half of real tournaments. Backtest: 9.1 first-round
+    # upsets, 1.9 double-digit Sweet 16 and 0.4 Elite Eight teams a year (real: 8.9, 2.2, 0.65).
+    "best": {"label": "Best", "upset_quota": None, "deep_upsets": None, "cinderellas": 0, "elite_eight_cinderellas": 0,
+             "seed_sums": "typical", "seed_credit_cap": None},
+    # A wilder March: every round between the historical median and 75th percentile.
+    "ambitious": {"label": "Ambitious", "upset_quota": None, "deep_upsets": None, "cinderellas": 0, "elite_eight_cinderellas": 0,
+                  "seed_sums": "wild", "seed_credit_cap": None},
+}
+DEFAULT_STRATEGY = "best"
+STRATEGY_SETTINGS = ("upset_quota", "deep_upsets", "cinderellas", "elite_eight_cinderellas", "seed_sums", "seed_credit_cap")
+
+# Include the scoring, the rating settings, the preseason weight and the upset rule in the cache key so changing any regenerates saved brackets.
+def _field_settings():
+    from utility import conference_tournaments, field_odds
+    return (field_odds.SIMULATIONS, field_odds.RATING_DRIFT, field_odds.GAME_SLOPE, field_odds.HOME_COURT, field_odds.BUBBLE_RANK,
+            field_odds.REGULAR_SEASON_GAMES, field_odds.MAX_REGULAR_SEASON_GAMES, sorted(field_odds.DEFAULT_SELECTION.items()), repr(sorted(conference_tournaments.FORMATS.items())))
+
+
+def _preseason_weight():
+    try:
+        return json.loads((Path(__file__).resolve().parents[1] / "modeling" / "tournament_calibration.json").read_text()).get("preseason", {}).get("points_per_sqrt_vote")
+    except (OSError, ValueError):
+        return None
+
+
+MODEL_VERSION = 'round-by-round-v48-' + hashlib.sha256(repr((sorted(ROUND_POINTS.items()), sorted(TOURNAMENT_SETTINGS.items()), _preseason_weight(), _field_settings(),
+                                                         DEFAULT_STRATEGY, sorted((k, sorted(v.items())) for k, v in BRACKET_STRATEGIES.items()))).encode()).hexdigest()[:12]
+
+
 
 
 def parse_tournament(html, season):
@@ -277,28 +208,33 @@ def actual_as_of(bracket, cutoff):
     return result
 
 
+
+
 # --- Game model -----------------------------------------------------------
 #
-# Single games are noisy. A game's win probability comes from an ensemble margin
-# (our opponent-adjusted model blended with KenPom, which backtests well on every
-# tournament since 2008) pushed through a logistic curve fit to those games.
+# A game's win probability comes from an ensemble margin (our opponent-adjusted
+# model blended with KenPom) plus a preseason AP poll term, pushed through a
+# logistic curve fit to every NCAA tournament game since 2008 (see
+# modeling/tournament_history.py, which also documents the feature study).
 #
-# Which upsets appear in the projected bracket is decided per seed pairing. Each
-# pairing (round and seed gap) has a historical upset rate and a threshold: the
-# win probability the underdog must reach. Picking every underdog that clears its
-# threshold reproduces how often that pairing has actually been upset, and picks
-# the games most likely to be those upsets. See modeling/tournament_history.py.
+# Every team's chance of reaching every round is computed exactly over all the
+# ways the bracket can play out. The bracket is then the one with the most
+# expected points (10-20-40-80-160-320) among brackets that pick a set number of
+# first-round upsets: by default as many as the model expects for the field,
+# which tracks the eight or nine a real March has. The exact search picks the
+# upsets that cost the least, so it takes the closest underdogs and avoids
+# knocking out a team it has going deep.
 
 CALIBRATION_PATH = Path(__file__).resolve().parents[1] / "modeling" / "tournament_calibration.json"
 ROUND_KEYS = {0: None, 1: "64", 2: "32", 3: "16", 4: "8", 5: "4", 6: "2"}
-FALLBACK_CALIBRATION = {"logistic_slope": 0.16, "years": [], "games": 0, "typical_upsets_per_round": {}, "pairings": {},
-                        "thresholds": {key: {str(g): 0.5 / (1 + 0.18 * (g - 1)) for g in range(1, 16)} for key in ROUND_KEYS.values() if key}}
-DEFAULT_UNCERTAINTY = {"trials": 2000, "use_thresholds": True, "calibration": None,
-                       # Thresholds drive the picks through the Elite Eight; the Final Four and title follow the model.
-                       "upset_rounds": 4,
+FALLBACK_CALIBRATION = {"logistic_slope": 0.16, "years": [], "games": 0, "typical_upsets_per_round": {}, "pairings": {}}
+DEFAULT_UNCERTAINTY = {"calibration": None, "round_points": ROUND_POINTS,
                        # Our own model is shrunk toward average until a team has played a fair number of games, so
                        # KenPom carries the margin early. The model's share grows to at most `model_weight_max`.
-                       "model_weight_max": 0.5, "model_full_games": 30}
+                       "model_weight_max": 0.5, "model_full_games": 30,
+                       # Which bracket is the main one, and whether to also return the others in result["strategies"].
+                       # Passing upset_quota / deep_upsets / cinderellas overrides the main bracket's settings.
+                       "strategy": DEFAULT_STRATEGY, "strategies": True}
 
 
 def load_calibration():
@@ -310,6 +246,17 @@ def load_calibration():
 
 def _sigmoid(x):
     return 1 / (1 + math.exp(-x))
+
+
+def preseason_margin(votes_a, votes_b, points_per_sqrt_vote):
+    """Points added to A's margin for the preseason AP poll: the weight times the gap in square-root votes.
+
+    Votes are from the season's first poll, top 25 only (0 for unranked teams). Square roots make the step
+    from unranked to ranked count for more than the step from 10th to 1st, which fit the games best.
+    """
+    if not points_per_sqrt_vote or not math.isfinite(points_per_sqrt_vote):
+        return 0.0
+    return points_per_sqrt_vote * (math.sqrt(max(0.0, votes_a or 0.0)) - math.sqrt(max(0.0, votes_b or 0.0)))
 
 
 def ensemble_margin(model_margin, kenpom_margin, games, config):
@@ -329,336 +276,569 @@ def win_probability(model_margin, kenpom_margin=None, games=None, config=None):
     return _sigmoid(calibration["logistic_slope"] * ensemble_margin(model_margin, kenpom_margin, games, config))
 
 
-def upset_threshold(calibration, round_number, seed_gap, better=None, worse=None):
-    """Win probability the worse seed needs to be picked, for a round and a seed pairing.
-
-    A pairing with enough history has its own threshold; otherwise the round's threshold for that seed gap applies.
-    """
-    key = ROUND_KEYS.get(round_number)
-    # A universal 40% floor suppresses plausible two-game Cinderella paths.
-    # Allow competitive opening-weekend underdogs while requiring stronger
-    # evidence for advancing beyond the Sweet 16. No seed receives a quota.
-    floor = 0.35 if round_number == 1 else 0.35 if round_number == 2 else 0.40
-    if key and better and worse:
-        exact = ((calibration.get("pair_thresholds") or {}).get(key) or {}).get(f"{better}-{worse}")
-        if exact is not None:
-            return max(floor, min(0.5, exact))
-    table = (calibration.get("thresholds") or {}).get(key) if key else None
-    if not table or seed_gap < 1:
-        return None
-    # The model's own underdog (above 50%) is never overruled by history.
-    return max(floor, min(0.5, table[str(min(seed_gap, 15))]))
-
-
 def _unpack(prediction):
     """predict() returns (points_a, points_b[, margin_sd[, games[, kenpom_margin]]])."""
     values = tuple(prediction) + (None,) * (5 - len(tuple(prediction)))
     return values[:5]
 
 
-def combined_upset_pick(underdog_probability, underdog_margin, better_seed=6, worse_seed=11):
-    """Advance a probability favorite or an underdog meeting both settings.
-
-    Margin is lower-seed points minus higher-seed points. Probability favorites
-    advance normally; the settings control overrides against that probability.
-    """
-    settings = UPSET_SETTINGS[tuple(sorted((better_seed, worse_seed)))]
-    return underdog_probability > 0.5 or (
-        underdog_probability >= settings['min_win_probability']
-        and underdog_margin >= -settings['max_point_deficit']
-    )
+def _leaf(team):
+    return {"leaf": True, "team": team, "pick": team["team"], "dist": {team["team"]: 1.0}}
 
 
-def _enforce_range(entries, bounds, pair_limits=None):
-    """Keep a round's upset picks within the fewest and most ever seen in a real tournament.
+def _node(round_number, region, slot, left, right):
+    return {"leaf": False, "round": round_number, "region": region, "slot": slot, "children": (left, right)}
 
-    Too many: drop the picks that clear their thresholds by the least. Too few:
-    add the near-misses that came closest, if they are at least a plausible upset.
-    """
-    if not bounds:
+
+def _build_tree(regions):
+    """The bracket as a tree of games. Returns (root, games in play order)."""
+    nodes = []
+
+    def game(round_number, region, slot, left, right):
+        node = _node(round_number, region, slot, left, right)
+        nodes.append(node)
+        return node
+
+    region_roots = []
+    for region in regions:
+        slots = {}
+        for entry in region["games"]:
+            for side in (entry["top"], entry["bottom"]):
+                if side["play_in"]:
+                    slots[side["seed"]] = game(0, region["name"], side["seed"], _leaf(side["teams"][0]), _leaf(side["teams"][1]))
+                else:
+                    slots[side["seed"]] = _leaf(side["teams"][0])
+        alive = [game(1, region["name"], index, slots[entry["top"]["seed"]], slots[entry["bottom"]["seed"]])
+                 for index, entry in enumerate(region["games"])]
+        region_roots.append(alive)
+    # Regional rounds are played across all regions before the next round starts.
+    for round_number in (2, 3, 4):
+        region_roots = [[game(round_number, region["name"], i // 2, alive[i], alive[i + 1]) for i in range(0, len(alive), 2)]
+                        for region, alive in zip(regions, region_roots)]
+    champions = [alive[0] for alive in region_roots]
+    # Projected regions pair up for the national bracket; that pairing is an estimate.
+    semis = [game(5, "National", i // 2, champions[i], champions[i + 1]) for i in (0, 2)]
+    root = game(6, "National", 0, semis[0], semis[1])
+    order = {node_id: index for index, node_id in enumerate(map(id, nodes))}
+    nodes.sort(key=lambda node: (node["round"], order[id(node)]))
+    return root, nodes
+
+
+def _solve(node, p_win):
+    """Bottom-up: each team's exact chance to win this game slot in the real tournament."""
+    if node["leaf"]:
         return
-    low, high = 0, bounds[1]
-    def upsets():
-        return [e for e in entries if e["worse"] is not None and e["pick"] == e["worse"]]
-    droppable = sorted((e for e in upsets() if e["threshold"] is not None and not e["forced"]), key=lambda e: e["excess"])
-    while len(upsets()) > high and droppable:
-        entry = droppable.pop(0)
-        entry["pick"] = 1 - entry["worse"]
-    near = sorted((e for e in entries if e["threshold"] is not None and e["worse"] is not None and e["pick"] != e["worse"]),
-                  key=lambda e: -e["excess"])
-    for entry in near:
-        if len(upsets()) >= low:
-            break
-        p_worse = entry["p"] if entry["worse"] == 0 else 1 - entry["p"]
-        if p_worse < 0.6 * entry["threshold"]:
+    left, right = node["children"]
+    _solve(left, p_win)
+    _solve(right, p_win)
+    node["dist"] = {team: reach * sum(other_reach * p_win(team, rival) for rival, other_reach in other["dist"].items())
+                    for side, other in ((left, right), (right, left)) for team, reach in side["dist"].items()}
+
+
+def expected_first_round_upsets(nodes, seed_of):
+    """How many first-round upsets the model expects: each underdog's chance of winning its game, summed."""
+    total = 0.0
+    for node in nodes:
+        if node["round"] != 1:
             continue
-        seeds = sorted(t.get("seed") or 0 for t in entry["teams"])
-        pair = f"{seeds[0]}-{seeds[1]}"
-        if pair_limits and pair in pair_limits:
-            already = sum(1 for e in upsets() if sorted(t.get("seed") or 0 for t in e["teams"]) == seeds)
-            if already >= pair_limits[pair][1]:
-                continue                                  # adding one more would break the pairing's typical range
-        entry["pick"] = entry["worse"]
+        left, right = (set(child["dist"]) for child in node["children"])
+        seeds = {side: min(seed_of(team) for team in teams) for side, teams in (("l", left), ("r", right))}
+        worse = left if seeds["l"] > seeds["r"] else right if seeds["r"] > seeds["l"] else set()
+        total += sum(node["dist"][team] for team in worse)
+    return total
 
 
-def _binomial_limits(entries, rates, share=0.75):
-    """Typical range of upsets for each pairing when a round has only a few games of it.
+def _is_deep(winner_seed, loser_seed):
+    """A first-round upset by a double-digit seed (11-16) over a 1-6 seed."""
+    return winner_seed >= 11 and loser_seed <= 6
 
-    With n games of a pairing and a historical upset rate r, a typical year has no more upsets than the smallest k
-    with P(X <= k) >= share, and no fewer than the largest k with P(X >= k) >= share, for X ~ Binomial(n, r).
-    Two 7-seeds beating two 2-seeds, or all three 11s beating 3s, falls outside that range.
+
+def _is_cinderella(seed):
+    return seed >= 10
+
+
+def _pick_bracket(root, round_points, seed_of, quota, deep_bonus=0.0, cinderella_bonus=0.0, elite_eight_bonus=0.0, seed_bonus=None,
+                  credit_cap=None, lowest_seed=None):
+    """Pick every game: the bracket with the most expected points that has exactly `quota` first-round upsets.
+
+    Solved exactly over the tree. For each game slot and each team that could win it, keep the best
+    expected points of the games below for every count of first-round upsets picked there; a slot's
+    value adds the points for that pick times the chance the team really wins the slot (node["dist"]).
+    With `quota` None the count is free, which is the plain maximum-expected-points bracket.
+    `deep_bonus`, `cinderella_bonus` and `elite_eight_bonus` add value to deep first-round upsets and to
+    double-digit Sweet 16 and Elite Eight picks; `seed_bonus` ({round: value per seed number}, positive or
+    negative) moves each round's seed sum; with `credit_cap`, a pick from the second round on earns credit for at
+    most that seed number, and a seed lower than any that has won the round (`lowest_seed[round]`) earns none (Lagrange multipliers: _pick_with_targets tunes them so the bracket has a target count of each,
+    and the result is then the best bracket with those counts). The returned value includes the bonuses.
+    Requires node["dist"] (see _solve). Sets node["pick"] on every game node.
     """
-    counts = {}
-    for entry in entries:
-        if entry["worse"] is not None:
-            seeds = sorted(t.get("seed") or 0 for t in entry["teams"])
-            counts[f"{seeds[0]}-{seeds[1]}"] = counts.get(f"{seeds[0]}-{seeds[1]}", 0) + 1
-    limits = {}
-    for pair, n in counts.items():
-        rate = rates.get(pair)
-        if rate is None or n < 2:
+    first_round_games = sum(1 for _ in _walk(root) if not _["leaf"] and _["round"] == 1)
+    size = first_round_games + 1
+    neg = -math.inf
+
+    def leaf_values(node):
+        values = [neg] * size
+        values[0] = 0.0
+        return {node["pick"]: (values, None)}
+
+    def envelope(side, group_of):
+        """For each upset count, the best rival on `side` (grouped by whether beating it is an upset, and its bonus)."""
+        out = {}
+        for team, (values, _) in side.items():
+            best, arg = out.setdefault(group_of(team), ([neg] * size, [None] * size))
+            for k, value in enumerate(values):
+                if value > best[k]:
+                    best[k], arg[k] = value, team
+        return out
+
+    def solve(node):
+        if node["leaf"]:
+            node["_values"] = leaf_values(node)
+            return node["_values"]
+        left, right = (solve(child) for child in node["children"])
+        points = round_points.get(node["round"], 0)
+        out = {}
+        for own, other in ((left, right), (right, left)):
+            for team, (values, _) in own.items():
+                first = node["round"] == 1
+                rivals = envelope(other, lambda rival: (int(first and seed_of(team) > seed_of(rival)),
+                                                        deep_bonus if first and _is_deep(seed_of(team), seed_of(rival)) else 0.0))
+                best, arg = [neg] * size, [None] * size
+                for (shift, bonus), (rival_best, rival_arg) in rivals.items():
+                    for k_own, own_value in enumerate(values):
+                        if own_value == neg:
+                            continue
+                        for k_other, other_value in enumerate(rival_best):
+                            k = k_own + k_other + shift
+                            if other_value == neg or k >= size:
+                                continue
+                            if own_value + other_value + bonus > best[k]:
+                                best[k], arg[k] = own_value + other_value + bonus, (rival_arg[k_other], k_own, k_other)
+                gain = points * node["dist"][team]
+                if seed_bonus and node["round"] in seed_bonus:
+                    credit = seed_of(team) if not credit_cap or node["round"] < 2 else min(seed_of(team), credit_cap)
+                    if lowest_seed and seed_of(team) > lowest_seed.get(node["round"], 99):
+                        credit = 0
+                    gain += seed_bonus[node["round"]] * credit
+                if _is_cinderella(seed_of(team)):
+                    gain += cinderella_bonus if node["round"] == 2 else elite_eight_bonus if node["round"] == 3 else 0.0
+                out[team] = ([value + gain if value != neg else neg for value in best], arg)
+        node["_values"] = out
+        return out
+
+    values = solve(root)
+    if quota is None:
+        champion, k = max(((team, k) for team, (v, _) in values.items() for k in range(size) if v[k] != neg),
+                          key=lambda pair: values[pair[0]][0][pair[1]])
+    else:
+        k = max(0, min(int(quota), first_round_games))
+        champion = max(values, key=lambda team: values[team][0][k])
+        if values[champion][0][k] == neg:
+            raise ValueError(f"No bracket has exactly {k} first-round upsets")
+
+    def assign(node, team, k):
+        if node["leaf"]:
+            return
+        node["pick"] = team
+        rival, k_own, k_other = node["_values"][team][1][k]
+        left, right = node["children"]
+        own, other = (left, right) if team in left["_values"] else (right, left)
+        assign(own, team, k_own)
+        assign(other, rival, k_other)
+
+    assign(root, champion, k)
+    expected = values[champion][0][k]
+    for node in _walk(root):
+        node.pop("_values", None)
+    return expected
+
+
+def _pick_by_round(nodes, p_win, seed_of, sum_targets, lowest_seed=None):
+    """Round by round: hit each round's seed-sum target, then fill it with the likeliest results.
+
+    In every round, each game's two possible winners are the teams the bracket has already advanced. The winners are
+    chosen so the round's seed sum lands as close as it can to `sum_targets[round]`, and among choices that do, the one
+    whose winners are jointly most likely in their actual matchups (largest summed log win chance). A seed lower than
+    any that has won the round (`lowest_seed[round]`) is only picked if both teams are. Rounds without a target (and
+    the Opening Round) go to the likelier team. Exact: a knapsack over the round's games. Sets node["pick"].
+    """
+    lowest_seed = lowest_seed or {}
+    for round_number in sorted({node["round"] for node in nodes}):
+        games = [node for node in nodes if node["round"] == round_number]
+        options = []
+        for node in games:
+            a, b = (child["pick"] for child in node["children"])
+            p = p_win(a, b)
+            choices = [(a, math.log(max(p, 1e-12))), (b, math.log(max(1 - p, 1e-12)))]
+            limit = lowest_seed.get(round_number, 99)
+            allowed = [c for c in choices if seed_of(c[0]) <= limit] or choices
+            options.append(allowed)
+        target = (sum_targets or {}).get(round_number)
+        if target is None:
+            for node, allowed in zip(games, options):
+                node["pick"] = max(allowed, key=lambda c: c[1])[0]
             continue
-        pmf = [math.comb(n, k) * rate ** k * (1 - rate) ** (n - k) for k in range(n + 1)]
-        high = next(k for k in range(n + 1) if sum(pmf[:k + 1]) >= share)
-        low = max(k for k in range(n + 1) if sum(pmf[k:]) >= share)
-        limits[pair] = [low, high]
-    return limits
+        # Knapsack over seed sums: best[s] = (log likelihood, choices) for winners summing to s.
+        best = {0: (0.0, [])}
+        for allowed in options:
+            step = {}
+            for total, (score, chosen) in best.items():
+                for team, logp in allowed:
+                    key = total + seed_of(team)
+                    if key not in step or score + logp > step[key][0]:
+                        step[key] = (score + logp, chosen + [team])
+            best = step
+        low, high = target if isinstance(target, (tuple, list)) else (target, target)
+        total = min(best, key=lambda s: (max(low - s, s - high, 0), -best[s][0]))
+        for node, team in zip(games, best[total][1]):
+            node["pick"] = team
 
 
-def _enforce_pair_counts(entries, limits):
-    """Keep each seed pairing's upsets within the range a tournament typically shows.
+def bracket_counts(nodes, seed_of):
+    """(first-round upsets, deep first-round upsets, double-digit Sweet 16 teams, double-digit Elite Eight teams,
+    {round: seed sum of that round's winners}) in the picked bracket."""
+    upsets = deep = cinderellas = elite_eight = 0
+    sums = {}
+    for node in nodes:
+        if node["round"] >= 1:
+            sums[node["round"]] = sums.get(node["round"], 0) + seed_of(node["pick"])
+    for node in nodes:
+        if node["round"] == 1:
+            loser = next(c["pick"] for c in node["children"] if c["pick"] != node["pick"])
+            upsets += seed_of(node["pick"]) > seed_of(loser)
+            deep += _is_deep(seed_of(node["pick"]), seed_of(loser))
+        elif node["round"] == 2:
+            cinderellas += _is_cinderella(seed_of(node["pick"]))
+        elif node["round"] == 3:
+            elite_eight += _is_cinderella(seed_of(node["pick"]))
+    return upsets, deep, cinderellas, elite_eight, sums
 
-    A pairing has four games, one per region, and rating-based seeding makes them alike, so without this they
-    would all clear the threshold together (every 11 beating every 6). Too many: drop the weakest cases.
-    Too few: add the closest near-misses, if they are at least a plausible upset.
+
+def expected_madness(nodes, seed_of):
+    """The model's expected deep first-round upsets and double-digit Sweet 16 and Elite Eight teams for the field."""
+    deep = cinderellas = elite_eight = 0.0
+    for node in nodes:
+        if node["round"] == 1:
+            left, right = (set(child["dist"]) for child in node["children"])
+            for own, other in ((left, right), (right, left)):
+                if min(seed_of(t) for t in other) <= 6:
+                    deep += sum(node["dist"][t] for t in own if _is_deep(seed_of(t), min(seed_of(o) for o in other)))
+        elif node["round"] in (2, 3):
+            mass = sum(p for t, p in node["dist"].items() if _is_cinderella(seed_of(t)))
+            if node["round"] == 2:
+                cinderellas += mass
+            else:
+                elite_eight += mass
+    return deep, cinderellas, elite_eight
+
+
+def _pick_with_targets(root, nodes, round_points, seed_of, quota, deep_target=None, cinderella_target=None, elite_eight_target=None,
+                       sum_targets=None, credit_cap=None, lowest_seed=None, steps=10, passes=3):
+    """The likeliest bracket meeting the targets: `quota` first-round upsets, at least `deep_target` deep ones,
+    `cinderella_target` double-digit Sweet 16 teams and `elite_eight_target` double-digit Elite Eight teams, and each
+    round's seed sum as close as it can get to `sum_targets[round]`.
+
+    Each target has a bonus (a Lagrange multiplier) found by bisection: the smallest that reaches a count target, and
+    for a seed sum the value (positive or negative) whose bracket lands closest to it. Passes repeat because rounds
+    interact. Returns bracket_counts of the final bracket.
     """
-    if not limits:
-        return
-    groups = {}
-    for entry in entries:
-        if entry["worse"] is not None:
-            seeds = sorted(t.get("seed") or 0 for t in entry["teams"])
-            groups.setdefault(f"{seeds[0]}-{seeds[1]}", []).append(entry)
-    for key, (low, high) in limits.items():
-        # Historical frequencies describe a population, not a requirement to
-        # manufacture an upset in this particular bracket.
-        low = 0
-        games = groups.get(key, [])
-        upsets = [e for e in games if e["pick"] == e["worse"]]
-        droppable = sorted((e for e in upsets if e["threshold"] is not None and not e["forced"]), key=lambda e: e["excess"])
-        while len(upsets) > high and droppable:
-            entry = droppable.pop(0)
-            entry["pick"] = 1 - entry["worse"]
-            upsets.remove(entry)
-        near = sorted((e for e in games if e["threshold"] is not None and e["pick"] != e["worse"]), key=lambda e: -e["excess"])
-        for entry in near:
-            if len(upsets) >= low:
-                break
-            p_worse = entry["p"] if entry["worse"] == 0 else 1 - entry["p"]
-            if p_worse >= 0.6 * entry["threshold"]:
-                entry["pick"] = entry["worse"]
-                upsets.append(entry)
+    bonus = {"deep": 0.0, "cinderella": 0.0, "elite_eight": 0.0}
+    seed_bonus = {r: 0.0 for r in (sum_targets or {})}
+    limit = 4.0 * max(round_points.values())
+
+    def run():
+        _pick_bracket(root, round_points, seed_of, quota, bonus["deep"], bonus["cinderella"], bonus["elite_eight"], seed_bonus, credit_cap, lowest_seed)
+        return bracket_counts(nodes, seed_of)
+
+    def bisect(key, target, index):
+        bonus[key] = 0.0
+        if not target or run()[index] >= target:
+            return
+        low, high = 0.0, limit
+        for _ in range(steps + 2):
+            bonus[key] = (low + high) / 2
+            if run()[index] >= target:
+                high = bonus[key]
+            else:
+                low = bonus[key]
+        bonus[key] = high
+
+    def calibrate(round_number, target):
+        """The round's bonus (positive or negative) whose bracket lands closest to the target, others held fixed."""
+        start = seed_bonus[round_number]
+        seed_bonus[round_number] = 0.0
+        if abs(run()[4].get(round_number, 0) - target) < 0.5:
+            return
+        low, high = -limit / 4, limit / 4
+        best = (abs(run()[4].get(round_number, 0) - target), 0.0)
+        seed_bonus[round_number] = start
+        current = abs(run()[4].get(round_number, 0) - target)
+        if current < best[0]:
+            best = (current, start)
+        for _ in range(steps):
+            seed_bonus[round_number] = (low + high) / 2
+            total = run()[4].get(round_number, 0)
+            if abs(total - target) < best[0]:
+                best = (abs(total - target), seed_bonus[round_number])
+            if total >= target:
+                high = seed_bonus[round_number]
+            else:
+                low = seed_bonus[round_number]
+        seed_bonus[round_number] = best[1]
+
+    def miss():
+        sums = run()[4]
+        return sum(abs(sums.get(r, 0) - t) / max(t, 1) for r, t in (sum_targets or {}).items())
+
+    best_fit = None
+    for number in range(passes):
+        bisect("deep", deep_target, 1)
+        bisect("cinderella", cinderella_target, 2)
+        bisect("elite_eight", elite_eight_target, 3)
+        order = sorted(sum_targets or {})
+        for round_number in (order if number % 2 == 0 else order[::-1]):
+            calibrate(round_number, sum_targets[round_number])
+        if sum_targets:
+            fit = miss()
+            if best_fit is None or fit < best_fit[0]:
+                best_fit = (fit, dict(seed_bonus))
+    if best_fit:
+        seed_bonus.update(best_fit[1])
+    return run()
 
 
-def _enforce_deep_runs(entries, limit):
-    """Hold the number of double-digit seeds that advance to what nearly every real tournament has shown."""
-    if limit is None:
-        return
-    def deep():
-        return [e for e in entries if e["teams"][e["pick"]].get("seed", 0) >= 10]
-    droppable = sorted((e for e in deep() if e["worse"] is not None and e["pick"] == e["worse"] and e["threshold"] is not None and not e["forced"]),
-                       key=lambda e: e["excess"])
-    while len(deep()) > limit and droppable:
-        entry = droppable.pop(0)
-        entry["pick"] = 1 - entry["worse"]
+def path_odds(root, slot_team, p_win):
+    """A team's chance to win each round from a given round-of-64 slot, taking over `slot_team`'s place.
+
+    Exact given the rest of the bracket: at every game on the path, the chance to win is summed over who the
+    other side could send there (its solved node["dist"]). `p_win(rival)` is the team's chance to beat `rival`.
+    Returns {round: chance to win that round's game}, conditional on starting in the slot. Requires _solve.
+    """
+    parent, holder = {}, None
+    for node in _walk(root):
+        if node["leaf"]:
+            if node["pick"] == slot_team:
+                holder = node
+            continue
+        for child in node["children"]:
+            parent[id(child)] = node
+    if holder is None:
+        raise KeyError(slot_team)
+    node, below, reach, out = parent.get(id(holder)), holder, 1.0, {}
+    while node is not None:
+        if node["round"] >= 1:
+            other = next(child for child in node["children"] if child is not below)
+            reach *= sum(share * p_win(rival) for rival, share in other["dist"].items())
+            out[node["round"]] = reach
+        below, node = node, parent.get(id(node))
+    return out
+
+
+def _walk(node):
+    yield node
+    if not node["leaf"]:
+        for child in node["children"]:
+            yield from _walk(child)
 
 
 def simulate_projection(projection, predict, uncertainty=None):
-    """Advance winners through the bracket on a fixed, pre-tournament snapshot.
+    """Pick a winner for every game in a fixed, pre-tournament bracket.
 
     `predict(a, b)` returns (points_a, points_b[, margin_sd[, games[, kenpom_margin]]]).
-    Without `uncertainty` the better-scoring team always wins. With it, every
-    game has a win probability; the likelier team is picked unless the worse
-    seed's probability clears the threshold for that seed pairing, in which case
-    the upset is picked. Title odds come from a Monte Carlo run.
+    Without `uncertainty` the team predicted to score more advances and the
+    cells show the predicted points. With it, each game's margin is the points
+    blended with KenPom plus the optional `preseason_margin(a, b)` term; that
+    margin becomes a calibrated win probability, and every team's chance to
+    reach every round is computed exactly. The picks then follow a strategy
+    (BRACKET_STRATEGIES; "best" maximizes expected points), and the cells show
+    each team's chance to win the game, not points, since the margin alone no
+    longer decides who advances. result["strategies"] holds every strategy's
+    bracket from the same probabilities; result["games"] is the main one.
     """
     config = {**DEFAULT_UNCERTAINTY, **uncertainty} if uncertainty is not None else None
     calibration = (config["calibration"] or load_calibration()) if config else None
     result = copy.deepcopy(projection)
-    result["games"] = []
-    number = [0]
-    round_stats = []
-    cache = {}
+    teams = {team["team"]: team for region in result["regions"] for entry in region["games"]
+             for side in (entry["top"], entry["bottom"]) for team in side["teams"]}
+    cache, margins = {}, {}
 
     def prediction(a, b):
-        key = (a["team"], b["team"])
+        key = (a, b)
         if key not in cache:
-            cache[key] = _unpack(predict(a["team"], b["team"]))
+            cache[key] = _unpack(predict(a, b))
         return cache[key]
 
-    def probability(a, b):
-        score_a, score_b, _, games, kenpom = prediction(a, b)
-        return win_probability(score_a - score_b, kenpom, games, config)
+    def rank_key(name):
+        team = teams[name]
+        return (-(team.get("seed") or 99), -(team.get("selection_rank") or team.get("net_rank") or 999))
 
-    def play_round(round_number, matchups):
-        """matchups: [(region, slot, [team_a, team_b])] -> winners in order."""
-        entries = []
-        for region, slot, teams in matchups:
-            a, b = teams
+    def margin(a, b):
+        """Projected points a scores over b."""
+        key = (a, b)
+        if key not in margins:
+            score_a, score_b, _, games, kenpom = prediction(a, b)
+            value = score_a - score_b
+            if config is not None:
+                value = ensemble_margin(value, kenpom, games, config)
+                if config.get("preseason_margin"):
+                    value += config["preseason_margin"](a, b)
+            margins[key], margins[(b, a)] = value, -value
+        return margins[key]
+
+    def p_win(a, b):
+        return _sigmoid(calibration["logistic_slope"] * margin(a, b))
+
+    def winner(a, b):
+        return a if (round(margin(a, b), 9), rank_key(a)) > (0, rank_key(b)) else b
+
+    def seed_of(name):
+        return teams[name].get("seed") or 0
+
+    root, nodes = _build_tree(result["regions"])
+    result["region_names"] = [region["name"] for region in result["regions"]]
+    if not config:
+        # Only the games actually played need a prediction to pick the bracket.
+        for node in nodes:
+            node["pick"] = winner(*(child["pick"] for child in node["children"]))
+        result["games"] = []
+        for number, node in enumerate(nodes, 1):
+            a, b = (child["pick"] for child in node["children"])
             score_a, score_b, _, _, _ = prediction(a, b)
-            entry = {"region": region, "slot": slot, "teams": teams, "scores": (score_a, score_b), "p": None, "worse": None,
-                     "threshold": None, "pick": None, "forced": False, "excess": None}
-            if config is None:
-                entry["pick"] = max((0, 1), key=lambda i: ((score_a, score_b)[i], -(teams[i].get("net_rank") or 999)))
-            else:
-                p = entry["p"] = probability(a, b)
-                entry["pick"] = 0 if p > 0.5 or (p == 0.5 and (a.get("selection_rank") or 999) <= (b.get("selection_rank") or 999)) else 1
-                seed_a, seed_b = a.get("seed") or 0, b.get("seed") or 0
-                if seed_a != seed_b:
-                    worse = entry["worse"] = 0 if seed_a > seed_b else 1
-                    p_worse = p if worse == 0 else 1 - p
-                    threshold = entry["threshold"] = (upset_threshold(calibration, round_number, abs(seed_a - seed_b), min(seed_a, seed_b), max(seed_a, seed_b))
-                                                      if config["use_thresholds"] and round_number <= config["upset_rounds"] else None)
-                    margin_worse = (score_a - score_b) if worse == 0 else (score_b - score_a)
-                    entry["pick"] = worse if combined_upset_pick(p_worse, margin_worse, min(seed_a, seed_b), max(seed_a, seed_b)) else 1 - worse
-                    # Both signals now determine picks; historical quotas must
-                    # never flip a matchup against their combined evidence.
-                    entry["threshold"] = None
-                    entry["forced"] = entry["pick"] == worse
-            entries.append(entry)
-        if config and config["use_thresholds"]:
-            key = ROUND_KEYS.get(round_number)
-            pair_limits = ((calibration.get("pair_count_limits") or {}).get(key) or
-                           _binomial_limits(entries, ((calibration.get("pair_rates") or {}).get(key) or {})))
-            _enforce_pair_counts(entries, pair_limits)
-            _enforce_range(entries, (calibration.get("upset_range_per_round") or {}).get(key), pair_limits)
-            _enforce_deep_runs(entries, (calibration.get("double_digit_limits") or {}).get(key))
-        winners, upsets, expected = [], 0, 0.0
-        for entry in entries:
-            a, b = entry["teams"]
-            number[0] += 1
-            sides = [{**team, "score": round(float(score), 1)} for team, score in zip(entry["teams"], entry["scores"])]
-            pick = entry["pick"]
-            winner = sides[pick]
-            game = {"id": f"projected-{number[0]}", "teams": sides, "winner": winner, "region": entry["region"],
-                    "round": round_number, "slot": entry["slot"], "gameid": None, "played": False}
-            if config:
-                p = entry["p"]
-                sides[0]["win_prob"], sides[1]["win_prob"] = round(p, 3), round(1 - p, 3)
-                game["win_probability"] = round(p if pick == 0 else 1 - p, 3)
-                if entry["worse"] is not None:
-                    worse = entry["worse"]
-                    expected += p if worse == 0 else 1 - p
-                    game["upset"] = pick == worse
-                    if pick == worse:
-                        upsets += 1
-                        if entry["threshold"] is not None:
-                            game["upset_threshold"] = round(entry["threshold"], 3)
-            result["games"].append(game)
-            winners.append(winner)
-        if config:
-            typical = (calibration.get("typical_upsets_per_round") or {}).get(ROUND_KEYS.get(round_number) or "")
-            round_stats.append({"round": round_number, "games": len(matchups), "expected_upsets": round(expected, 1),
-                                "upsets_picked": upsets, "historical_average": typical})
-        return winners
+            sides = [{**teams[name], "score": round(float(score), 1)} for name, score in zip((a, b), (score_a, score_b))]
+            pick = 0 if node["pick"] == a else 1
+            result["games"].append({"id": f"projected-{number}", "teams": sides, "winner": sides[pick], "region": node["region"],
+                                    "round": node["round"], "slot": node["slot"], "gameid": None, "played": False})
+        result["champion"] = result["games"][-1]["winner"]
+        return result
 
-    names = [region["name"] for region in result["regions"]]
-    slots = {name: {} for name in names}
-    opening = []
-    for region in result["regions"]:
-        for game in region["games"]:
-            for side in (game["top"], game["bottom"]):
-                if side["play_in"]:
-                    opening.append((region["name"], side["seed"], side["teams"]))
-                else:
-                    slots[region["name"]][side["seed"]] = side["teams"][0]
-    if opening:
-        for (region, seed, _), winner in zip(opening, play_round(0, opening)):
-            slots[region][seed] = winner
+    _solve(root, p_win)
+    points = config["round_points"]
+    expected_upsets = expected_first_round_upsets(nodes, seed_of)
+    expected_deep, expected_cinderellas, expected_elite_eight = expected_madness(nodes, seed_of)
+    history = calibration.get("madness") or {}
+    typical = calibration.get("typical_upsets_per_round") or {}
 
-    first = [(region["name"], index, [slots[region["name"]][game["top"]["seed"]], slots[region["name"]][game["bottom"]["seed"]]])
-             for region in result["regions"] for index, game in enumerate(region["games"])]
-    advancing = {name: [] for name in names}
-    for (region, _, _), winner in zip(first, play_round(1, first)):
-        advancing[region].append(winner)
-    for round_number in (2, 3, 4):
-        matchups = [(name, i // 2, advancing[name][i:i + 2]) for name in names for i in range(0, len(advancing[name]), 2)]
-        advancing = {name: [] for name in names}
-        for (region, _, _), winner in zip(matchups, play_round(round_number, matchups)):
-            advancing[region].append(winner)
-    champions = [advancing[name][0] for name in names]
-    # Projected regions pair up for the national bracket; that pairing is an estimate.
-    semis = [("National", i // 2, champions[i:i + 2]) for i in (0, 2)]
-    finalists = play_round(5, semis)
-    result["champion"] = play_round(6, [("National", 0, finalists)])[0]
-    result["region_names"] = names
-    if config:
-        result["uncertainty"] = {
-            "trials": config["trials"], "logistic_slope": calibration["logistic_slope"],
-            "margin_sd_equivalent": round(1.702 / calibration["logistic_slope"], 1),
-            "calibration_years": calibration.get("years", [])[:1] + calibration.get("years", [])[-1:],
-            "calibration_games": calibration.get("games", 0), "backtest": calibration.get("backtest"), "rounds": round_stats,
-            "second_round_thresholds": [{"pairing": pair, "rate": rate, "threshold": ((calibration.get("pair_thresholds") or {}).get("32") or {}).get(pair)}
-                                        for pair, rate in sorted(((calibration.get("pair_rates") or {}).get("32") or {}).items(), key=lambda kv: tuple(map(int, kv[0].split("-"))))
-                                        if pair in ("1-8", "1-9", "2-7", "2-10", "3-6", "3-11", "4-5", "4-12")],
-            "first_round_thresholds": [{"pairing": key, **{k: v for k, v in row.items() if k in ("games", "upsets", "raw_rate", "rate", "pick_rate")},
-                                        "threshold": ((calibration.get("pair_thresholds") or {}).get("64") or {}).get(key, row.get("threshold"))}
-                                       for key, row in sorted((calibration.get("pairings") or {}).items(), key=lambda kv: int(kv[0].split("-")[0]))]}
-        result["odds"] = _title_odds(result["regions"], probability, config)
+    def pick(settings):
+        """Pick the bracket for one strategy and describe it (games, champion, expected points, upset counts)."""
+        mode, deep_mode, cinderella_mode, elite_eight_mode, sums_mode, credit_cap = (settings.get(key) for key in STRATEGY_SETTINGS)
+        history_sums = history.get("round_seed_sums") or {}
+        bands = {"typical": ("p25", "p75"), "wild": ("median", "p75")}
+        if sums_mode in bands:
+            sum_targets = {int(r): (levels[bands[sums_mode][0]], levels[bands[sums_mode][1]]) for r, levels in history_sums.items()}
+        else:
+            sum_targets = {int(r): levels[sums_mode] for r, levels in history_sums.items() if sums_mode and sums_mode in levels}
+        lowest_seed = {int(r): levels["lowest_seed"] for r, levels in history_sums.items() if "lowest_seed" in levels}
+
+        def target(setting, expected, historical, likely_enough=True):
+            if setting == "calibrated":
+                return round(expected)
+            if setting == "at_least_history":
+                return max(round(expected), round(historical or 0))
+            return setting if likely_enough else 0
+        quota = target(mode, expected_upsets, typical.get("64"))
+        deep_target = target(deep_mode, expected_deep, history.get("deep_first_round_upsets"))
+        cinderella_target = target(cinderella_mode, expected_cinderellas, history.get("double_digit_sweet_16"), expected_cinderellas >= 0.5)
+        elite_eight_target = target(elite_eight_mode, expected_elite_eight, history.get("double_digit_elite_8"), expected_elite_eight >= 0.15)
+        if quota is not None and deep_target:
+            deep_target = min(deep_target, quota)
+        if sum_targets:
+            _pick_by_round(nodes, p_win, seed_of, sum_targets, lowest_seed)
+            picked = bracket_counts(nodes, seed_of)
+        else:
+            picked = _pick_with_targets(root, nodes, points, seed_of, quota, deep_target, cinderella_target, elite_eight_target)
+        games, round_stats, watch = [], {}, []
+        for number, node in enumerate(nodes, 1):
+            a, b = (child["pick"] for child in node["children"])
+            p = p_win(a, b)
+            sides = [{**teams[a], "win_prob": round(p, 3)}, {**teams[b], "win_prob": round(1 - p, 3)}]
+            choice = 0 if node["pick"] == a else 1
+            game = {"id": f"projected-{number}", "teams": sides, "winner": sides[choice], "region": node["region"],
+                    "round": node["round"], "slot": node["slot"], "gameid": None, "played": False,
+                    "win_probability": round(p if choice == 0 else 1 - p, 3),
+                    # The pick's chance of winning this slot in the real tournament, whoever it ends up facing.
+                    "advance_probability": round(node["dist"][node["pick"]], 3)}
+            if config.get("preseason_margin"):
+                # Points the preseason term added to the pick's side of the margin (negative: it cut against them).
+                swing = config["preseason_margin"](a, b)
+                game["preseason_points"] = round(swing if choice == 0 else -swing, 2)
+            stats = round_stats.setdefault(node["round"], {"round": node["round"], "games": 0, "expected_upsets": 0.0, "upsets_picked": 0,
+                                                            "historical_average": typical.get(ROUND_KEYS[node["round"]] or "")})
+            stats["games"] += 1
+            seed_a, seed_b = sides[0].get("seed") or 0, sides[1].get("seed") or 0
+            if seed_a != seed_b:
+                worse = 0 if seed_a > seed_b else 1
+                p_worse = p if worse == 0 else 1 - p
+                game["upset"] = choice == worse
+                stats["expected_upsets"] += p_worse
+                stats["upsets_picked"] += choice == worse
+                if node["round"] in (1, 2) and choice != worse and p_worse >= UPSET_WATCH_PROBABILITY:
+                    watch.append({"round": node["round"], "region": node["region"], "underdog": sides[worse]["team"],
+                                  "underdog_seed": sides[worse].get("seed"), "favorite": sides[1 - worse]["team"],
+                                  "favorite_seed": sides[1 - worse].get("seed"), "underdog_win_prob": round(p_worse, 3)})
+            games.append(game)
+        quota_info = {"mode": "calibrated" if mode == "calibrated" else ("free" if mode is None else "fixed"), "first_round_target": quota,
+                      "first_round_picked": picked[0], "expected_first_round_upsets": round(expected_upsets, 2),
+                      "historical_first_round_average": typical.get("64"),
+                      "deep_upsets": {"target": deep_target, "picked": picked[1], "expected": round(expected_deep, 2),
+                                      "historical_average": history.get("deep_first_round_upsets")},
+                      "cinderellas": {"target": cinderella_target, "picked": picked[2], "expected": round(expected_cinderellas, 2),
+                                      "historical_average": history.get("double_digit_sweet_16"),
+                                      "tournaments_with_one": history.get("tournaments_with_double_digit_sweet_16"), "tournaments": history.get("tournaments")},
+                      "seed_sums": {"level": sums_mode, "rounds": [{"round": r, "target": sum_targets.get(r), "picked": picked[4].get(r),
+                                                                    "historical": history_sums.get(str(r))} for r in range(1, 7)]},
+                      "elite_eight_cinderellas": {"target": elite_eight_target, "picked": picked[3], "expected": round(expected_elite_eight, 2),
+                                                  "historical_average": history.get("double_digit_elite_8"),
+                                                  "tournaments_with_one": history.get("tournaments_with_double_digit_elite_8")}}
+        return {"games": games, "champion": games[-1]["winner"],
+                "expected_points": round(sum(points.get(node["round"], 0) * node["dist"][node["pick"]] for node in nodes), 1),
+                "upset_quota": quota_info,
+                "rounds": [{**stats, "expected_upsets": round(stats["expected_upsets"], 1)} for _, stats in sorted(round_stats.items())],
+                "upset_watch": sorted(watch, key=lambda row: -row["underdog_win_prob"])}
+
+    main_key = config["strategy"]
+    main_settings = {**{key: BRACKET_STRATEGIES[main_key][key] for key in STRATEGY_SETTINGS},
+                     **{key: uncertainty[key] for key in STRATEGY_SETTINGS if key in uncertainty}}
+    custom = any(key in uncertainty for key in STRATEGY_SETTINGS)
+    strategies = {}
+    if config["strategies"]:
+        for key, settings in BRACKET_STRATEGIES.items():
+            if key != main_key or not custom:
+                strategies[key] = {"key": key, "label": settings["label"], **pick(settings)}
+    main = strategies.get(main_key) if not custom and main_key in strategies else pick(main_settings)
+    # The tree holds the last strategy picked; the main bracket's games are already built, so nothing reads it after this.
+    result["games"], result["champion"] = main["games"], main["champion"]
+    if strategies:
+        result["strategies"] = {key: {k: v for k, v in entry.items()} for key, entry in strategies.items()}
+        result["strategy_order"] = list(strategies)
+    result["uncertainty"] = {
+        "method": "max_expected_points", "strategy": main_key if not custom else "custom", "round_points": {str(k): v for k, v in points.items()},
+        "expected_points": main["expected_points"], "logistic_slope": calibration["logistic_slope"],
+        "margin_sd_equivalent": round(1.702 / calibration["logistic_slope"], 1),
+        "calibration_years": calibration.get("years", [])[:1] + calibration.get("years", [])[-1:],
+        "calibration_games": calibration.get("games", 0), "backtest": calibration.get("backtest"),
+        "preseason": calibration.get("preseason"), "ablation": calibration.get("ablation"), "upset_quota": main["upset_quota"],
+        "rounds": main["rounds"], "upset_watch": main["upset_watch"],
+        "first_round_history": [{"pairing": key, **{k: v for k, v in row.items() if k in ("games", "upsets", "raw_rate", "rate")}}
+                                for key, row in sorted((calibration.get("pairings") or {}).items(), key=lambda kv: int(kv[0].split("-")[0]))]}
+    result["odds"] = _title_odds(nodes, teams)
+    # Path odds for teams placed into a projected team's slot: {"team": (slot_team, p_win(rival) function)}.
+    if config.get("path_odds"):
+        result["path_odds"] = {team: path_odds(root, slot, p) for team, (slot, p) in config["path_odds"].items()}
     return result
 
 
-def _title_odds(regions, probability, config, rng_seed=2027):
-    """Monte Carlo advancement odds for every team in the projected field."""
-    rng = random.Random(rng_seed)
-    labels = ("second_round", "sweet_16", "elite_8", "final_four", "title_game", "champion")
-    teams, counts, pair_cache = {}, {}, {}
-
-    def p_win(a, b):
-        key = (a["team"], b["team"])
-        if key not in pair_cache:
-            pair_cache[key] = probability(a, b)
-            pair_cache[(b["team"], a["team"])] = 1 - pair_cache[key]
-        return pair_cache[key]
-
-    def play(a, b, stage):
-        winner = a if rng.random() < p_win(a, b) else b
-        if stage is not None:
-            counts[winner["team"]][stage] += 1
-        return winner
-
-    opening_names = set()
-    for region in regions:
-        for game in region["games"]:
-            for side in (game["top"], game["bottom"]):
-                for team in side["teams"]:
-                    teams[team["team"]] = team
-                    counts[team["team"]] = [0] * 7
-                    if side["play_in"]:
-                        opening_names.add(team["team"])
-    for _ in range(config["trials"]):
-        champions = []
-        for region in regions:
-            slots = {}
-            for game in region["games"]:
-                for side in (game["top"], game["bottom"]):
-                    if side["play_in"]:
-                        slots[side["seed"]] = play(side["teams"][0], side["teams"][1], 6)
-                    else:
-                        slots[side["seed"]] = side["teams"][0]
-            winners = [play(slots[game["top"]["seed"]], slots[game["bottom"]["seed"]], 0) for game in region["games"]]
-            for stage in (1, 2, 3):
-                winners = [play(winners[i], winners[i + 1], stage) for i in range(0, len(winners), 2)]
-            champions.append(winners[0])
-        finalists = [play(champions[0], champions[1], 4), play(champions[2], champions[3], 4)]
-        play(finalists[0], finalists[1], 5)
-    trials = config["trials"]
+def _title_odds(nodes, teams):
+    """Every team's exact chance to reach each round, from the solved bracket tree."""
+    labels = {1: "second_round", 2: "sweet_16", 3: "elite_8", 4: "final_four", 5: "title_game", 6: "champion"}
+    reach = {name: {} for name in teams}
+    for node in nodes:
+        for name, p in node["dist"].items():
+            reach[name][node["round"]] = p
     odds = []
     for name, team in teams.items():
-        row = counts[name]
         entry = {"team": name, "seed": team.get("seed"), "region": team.get("region"), "conference": team.get("conference"),
                  "logo_url": team.get("logo_url"), "bid_type": team.get("bid_type")}
-        entry.update({label: round(row[i] / trials, 4) for i, label in enumerate(labels)})
-        entry["opening_round"] = round(row[6] / trials, 4) if name in opening_names else None
+        entry.update({label: round(reach[name].get(round_number, 0.0), 4) for round_number, label in labels.items()})
+        entry["opening_round"] = round(reach[name][0], 4) if 0 in reach[name] else None
         odds.append(entry)
     return sorted(odds, key=lambda row: (-row["champion"], -row["final_four"], row["seed"] or 99))

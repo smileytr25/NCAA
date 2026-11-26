@@ -63,22 +63,10 @@ export function activeNotebook(entries) {
     return Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry.kind !== "game" || !entry.watched));
 }
 
-// Completed games remain one durable record, viewed under each participating team.
-export function aggregateTeamNotes(entries) {
-    const teams = new Map();
-    for (const entry of Object.values(entries)) {
-        if (entry.kind !== "game" || !entry.watched) continue;
-        const names = gameTeams(entry);
-        for (const team of names) {
-            if (!teams.has(team)) teams.set(team, []);
-            teams.get(team).push({ id: entry.id, title: entry.title, date: entry.date,
-                opponent: names.filter((name) => name !== team).join(" / "),
-                notes: entry.team_notes?.[team] || "", sharedNotes: entry.notes || "", confidence: entry.confidence,
-                aiAssessment: entry.ai_assessment || null });
-        }
-    }
-    return [...teams].sort(([a], [b]) => a.localeCompare(b)).map(([team, games]) => ({ team,
-        games: games.sort((a, b) => (b.date || "").localeCompare(a.date || "") || a.id.localeCompare(b.id)) }));
+// Games marked watched, newest first. They leave Saved games and are listed here instead.
+export function watchedGames(entries) {
+    return Object.values(entries).filter((entry) => entry.kind === "game" && entry.watched)
+        .sort((a, b) => (b.watched_at || b.date || "").localeCompare(a.watched_at || a.date || "") || a.id.localeCompare(b.id));
 }
 
 export function updateNotebookEntry(entries, id, changes) {

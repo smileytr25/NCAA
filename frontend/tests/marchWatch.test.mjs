@@ -7,11 +7,11 @@ import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { gameEntry } from '../src/lib/marchNotebook.js';
 
-test('film and notebook show original streaming listing and the shared source link', async () => {
+test('film and saved games show original streaming listing and the shared source link', async () => {
     const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, ws: false }, appType: 'custom' });
     try {
         const { FilmStudyCard, TeamStudyCard } = await server.ssrLoadModule('/src/components/march/StudyCards.jsx');
-        const { default: Notebook } = await server.ssrLoadModule('/src/components/march/StudyNotebook.jsx');
+        const { default: Notebook } = await server.ssrLoadModule('/src/components/march/SavedGames.jsx');
         const game = { date: '2026-11-04', away_team: 'VCU', home_team: 'Duke', away_points: 70, home_points: 75,
             away_kenpom_rank: 40, home_kenpom_rank: 3, neutral_site: true,
             team_profiles: { VCU: { off_rating_rank: 30, def_rating_rank: 45, style: { labels: ['Fast pace'], description: 'Pushes the tempo.' } } },
@@ -33,8 +33,9 @@ test('film and notebook show original streaming listing and the shared source li
             React.createElement(Notebook, { entries: { [entry.id]: entry } })));
         assert.doesNotMatch(notebookHtml, />Discard<\/button>/);
         assert.doesNotMatch(notebookHtml, />70<|>75<|Duke shot 48%|Duke: 35% earlier/);
-        assert.match(notebookHtml, /VCU notes for VCU vs Duke/);
-        assert.match(notebookHtml, /Duke notes for VCU vs Duke/);
+        // Saved games: a Watched button, and no notes to fill in or "My read".
+        assert.match(notebookHtml, />Watched<\/button>/);
+        assert.doesNotMatch(notebookHtml, /<textarea|My read|notes for/);
         const revealedFilm = renderToStaticMarkup(React.createElement(MemoryRouter, null,
             React.createElement(FilmStudyCard, { game, index: 0, showScores: true })));
         assert.match(revealedFilm, />70</);

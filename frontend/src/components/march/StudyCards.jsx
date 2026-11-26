@@ -17,7 +17,7 @@ function PlayingStyle({ style }) {
 
 function SaveButton({ saved, onClick, children }) {
     return <button type="button" onClick={onClick} aria-pressed={saved} className={`btn btn-sm ${saved ? "btn-secondary text-accent" : "btn-secondary"}`}>
-        {saved ? <BookmarkCheck aria-hidden="true" size={15} strokeWidth={2} /> : <BookmarkPlus aria-hidden="true" size={15} strokeWidth={2} />}{saved ? "In notebook" : children}
+        {saved ? <BookmarkCheck aria-hidden="true" size={15} strokeWidth={2} /> : <BookmarkPlus aria-hidden="true" size={15} strokeWidth={2} />}{saved ? "Saved" : children}
     </button>;
 }
 
@@ -68,7 +68,7 @@ export function FilmGameDetails({ game, showScores = true, saved, watched, onSav
                 <PlayingStyle style={profile?.style} />
             </div>;
         })}</div>
-        <p className="mt-5 text-[13px] text-slate-500">{game.neutral_site ? "Neutral floor" : "Away / home"}{watched ? " · Studied" : ""}</p>
+        <p className="mt-5 text-[13px] text-slate-500">{game.neutral_site ? "Neutral floor" : "Away / home"}{watched ? " · Watched" : ""}</p>
         <WatchOptions game={game} compact completed className="mt-3" />
         <div className="mt-5 flex flex-wrap items-center gap-1.5">
             <a href={game.replay_search_url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm"><Play aria-hidden="true" size={14} strokeWidth={2.2} />Find replay<ArrowUpRight aria-hidden="true" size={14} strokeWidth={2} className="-ml-0.5 opacity-70" /></a>

@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { BookmarkPlus, Check, Circle, LoaderCircle, Maximize2, Minimize2, Minus, RotateCcw, Telescope } from "lucide-react";
+import { Check, Circle, LoaderCircle, Maximize2, Minimize2, Minus, RotateCcw } from "lucide-react";
 import { useCompanion } from "../../context/CompanionContext";
-import { assessmentRecord, notebookAssessment, saveAssessmentToNotebook } from "../../lib/marchNotebook";
+import { assessmentRecord } from "../../lib/marchNotebook";
 import { formatDate } from "../../lib/api";
 import AiAssessmentCard from "./AiAssessmentCard";
-import { modelName } from "../../lib/claudeModels";
 import PivotButton, { PivotBadge } from "./PivotButton";
 
-const STEPS = [["queued", "Queued"], ["building_context", "Gathering game evidence"], ["generating", "Writing the assessment"], ["validating", "Checking every citation"]];
+const STEPS = [["queued", "Queued"], ["building_context", "Gathering game evidence"], ["generating", "Writing the answer"], ["validating", "Checking every citation"]];
+// Starting points for a question; any question about the game works.
+const SUGGESTIONS = ["What’s your read on this game?", "Why did the winner win?", "What should I watch for on film?", "How did this compare with the pregame forecast?"];
 
 function moodFor(job, pending) {
     if (pending || (job && !job.terminal)) return "working";
@@ -26,44 +27,25 @@ function Stages({ job }) {
     })}</ol>;
 }
 
-function NotebookAction({ job, launch }) {
-    const game = launch || job.game;
-    const season = job.game.season;
-    const [state, setState] = useState(() => notebookAssessment(season, game)?.job_id === job.job_id ? "saved" : "");
-    const [message, setMessage] = useState("");
-    const existing = notebookAssessment(season, game);
-    const add = () => {
-        if (existing?.edited && existing.job_id !== job.job_id && !window.confirm("Replace the AI assessment you edited for this game? Your own notes are not affected.")) return;
-        const result = saveAssessmentToNotebook(season, game, assessmentRecord(job));
-        setState(result.ok ? "saved" : "error");
-        setMessage(result.ok ? "Added to this game’s March Lab notebook entry. Your notes were left as they were." : result.error);
-    };
-    return <div className="mt-4">
-        <button type="button" onClick={add} disabled={state === "saved"} className="btn btn-primary btn-sm w-full justify-center">
-            {state === "saved" ? <><Check aria-hidden="true" size={15} />In your notebook</> : <><BookmarkPlus aria-hidden="true" size={15} />{existing ? "Replace notebook assessment" : "Add to notebook"}</>}
-        </button>
-        {message && <p role="status" className={`mt-2 text-[12px] leading-5 ${state === "error" ? "text-negative" : "text-slate-400"}`}>{message}</p>}
-        {state === "saved" && <p className="mt-1 text-[12px] leading-5 text-slate-500">Mark the game studied in March Lab to see it in Team notes.</p>}
-    </div>;
-}
-
-function FollowUp({ onAsk, disabled }) {
+function Ask({ onAsk, disabled, first }) {
     const [question, setQuestion] = useState("");
-    return <form className="mt-4 border-t border-line pt-4" onSubmit={(event) => { event.preventDefault(); if (question.trim()) { onAsk(question.trim()); setQuestion(""); } }}>
-        <label htmlFor="pivot-question" className="text-[12px] font-medium text-slate-400">Ask Pivot about this game</label>
+    const send = (text) => { if (text.trim()) { onAsk(text.trim()); setQuestion(""); } };
+    return <form className={first ? "mt-4" : "mt-4 border-t border-line pt-4"} onSubmit={(event) => { event.preventDefault(); send(question); }}>
+        <label htmlFor="pivot-question" className="text-[12px] font-medium text-slate-400">{first ? "Ask Pivot about this game" : "Ask another question"}</label>
         <div className="mt-1.5 flex gap-2"><input id="pivot-question" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={500} placeholder="e.g. How did the late-game scoring compare?" className="field min-w-0 flex-1 text-[13px]" />
             <button type="submit" disabled={disabled || !question.trim()} className="btn btn-secondary btn-sm">Ask</button></div>
-        <p className="mt-1 text-[11.5px] text-slate-500">Starts a new assessment answered only from this game’s evidence.</p>
+        {first && <div className="mt-3 flex flex-wrap gap-1.5">{SUGGESTIONS.map((text) => <button key={text} type="button" disabled={disabled} onClick={() => send(text)} className="chip text-[12px]">{text}</button>)}</div>}
+        <p className="mt-2 text-[11.5px] leading-4 text-slate-500">Pivot answers only from this game’s data and cites every number. Answers are read-only; the game’s full report is in the booklet, built automatically.</p>
     </form>;
 }
 
 function Body() {
-    const { launch, job, error, pending, status, retry, cancel, ask, clear, deepDive } = useCompanion();
+    const { launch, job, error, pending, status, retry, cancel, ask, clear } = useCompanion();
     const provider = status?.provider;
     if (!launch && !job) return <div className="mt-3 text-[13.5px] leading-6 text-slate-400">
-        <p>I’m Pivot, your courtside scout. Open a finished game or a Film Room card and choose <span className="text-slate-200">Assess with Pivot</span>. I’ll compare the result with the pregame forecast and each team’s earlier averages, citing every number.</p>
+        <p>I’m Pivot, your courtside scout. Open a finished game or a film assignment and choose <span className="text-slate-200">Ask Pivot</span>, then ask me anything about that game. I answer from its data, compared with the pregame forecast and each team’s earlier games, and cite every number.</p>
         {status?.unreachable && <p className="mt-3 text-negative">The Courtside API isn’t reachable right now.</p>}
-        {provider && !provider.configured && <p className="mt-3 rounded-lg bg-caution/10 p-3 text-[12.5px] text-caution">Assessments are unavailable: {provider.message}</p>}
+        {provider && !provider.configured && <p className="mt-3 rounded-lg bg-caution/10 p-3 text-[12.5px] text-caution">Pivot is unavailable: {provider.message}</p>}
     </div>;
     const game = job?.game || launch;
     return <div className="mt-3">
@@ -71,22 +53,20 @@ function Body() {
         {job?.game?.away_points != null && <p className="text-[12px] tabular-nums text-slate-500">Final {job.game.away_points}–{job.game.home_points}</p>}
         {job?.question && <p className="mt-2 text-[12.5px] italic text-slate-400">“{job.question}”</p>}
         {error && <p role="alert" className="mt-3 text-[13px] leading-5 text-negative">{error}</p>}
-        {error && !job && <button type="button" onClick={retry} className="btn btn-secondary btn-sm mt-3"><RotateCcw aria-hidden="true" size={14} />Try again</button>}
+        {!job && !pending && <Ask onAsk={ask} disabled={pending} first />}
         {(pending && !job) && <Stages job={null} />}
         {job && !job.terminal && <><Stages job={job} />
-            <p className="mt-3 text-[12px] leading-5 text-slate-500">This runs in the background; keep browsing and I’ll stay here. Progress isn’t measured in percent because the model doesn’t report it.</p>
+            <p className="mt-3 text-[12px] leading-5 text-slate-500">This runs in the background; keep browsing and I’ll stay here.</p>
             {job.status === "queued" && <button type="button" onClick={cancel} className="btn btn-ghost btn-sm -ml-3 mt-1">Cancel</button>}</>}
-        {job?.status === "failed" && <div className="mt-4 rounded-lg bg-negative/10 p-3"><p className="text-[13px] leading-5 text-slate-200">{job.error?.message || "The assessment failed."}</p>
+        {job?.status === "failed" && <div className="mt-4 rounded-lg bg-negative/10 p-3"><p className="text-[13px] leading-5 text-slate-200">{job.error?.message || "Pivot couldn’t answer."}</p>
             <button type="button" onClick={retry} className="btn btn-secondary btn-sm mt-3"><RotateCcw aria-hidden="true" size={14} />Retry</button></div>}
-        {job?.status === "cancelled" && <p className="mt-4 text-[13px] text-slate-400">Cancelled. <button type="button" onClick={retry} className="link">Start again</button></p>}
+        {job?.status === "cancelled" && <p className="mt-4 text-[13px] text-slate-400">Cancelled. <button type="button" onClick={retry} className="link">Ask again</button></p>}
         {job?.status === "complete" && job.assessment && <div className="mt-4">
             <AiAssessmentCard record={{ ...assessmentRecord(job), evidence: job.evidence || [], analytics: job.analytics }} />
             {job.cost?.usd != null && <p className="mt-2 text-[11.5px] tabular-nums text-slate-500">Cost ${job.cost.usd.toFixed(4)} · {(job.cost.input_tokens || 0).toLocaleString()} input / {(job.cost.output_tokens || 0).toLocaleString()} output tokens</p>}
-            {job.mode !== "deep" && !job.question && <button type="button" onClick={deepDive} disabled={pending} className="btn btn-secondary btn-sm mt-3 w-full justify-center"><Telescope aria-hidden="true" size={15} />Deep dive with {modelName(status?.deep_model || "claude-sonnet-5-5")}</button>}
-            <NotebookAction key={job.job_id} job={job} launch={launch} />
-            <FollowUp onAsk={ask} disabled={pending} />
         </div>}
-        {job?.terminal && <button type="button" onClick={clear} className="btn btn-ghost btn-sm -ml-3 mt-3">Clear</button>}
+        {job?.terminal && <Ask onAsk={ask} disabled={pending} />}
+        {(job?.terminal || launch) && <button type="button" onClick={clear} className="btn btn-ghost btn-sm -ml-3 mt-3">Close this game</button>}
     </div>;
 }
 
@@ -109,16 +89,16 @@ export default function Companion() {
         return () => window.removeEventListener("keydown", onKey);
     }, [open, expanded]);
     if (!open) return <PivotButton mood={mood} onOpen={() => setOpen(true)}
-        label={`Open Pivot, the game assessment companion${mood === "working" ? " (assessment in progress)" : mood === "done" ? " (assessment ready)" : ""}`} />;
+        label={`Open Pivot, the game question companion${mood === "working" ? " (answer in progress)" : mood === "done" ? " (answer ready)" : ""}`} />;
     const frame = expanded
         ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface sm:inset-4 sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-line-strong"
         : "fixed inset-x-3 bottom-3 z-40 flex max-h-[min(78vh,680px)] flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-line-strong sm:inset-x-auto sm:right-4 sm:w-[400px]";
     return <>
         {expanded && <div aria-hidden="true" onClick={toggleExpanded} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />}
-        <aside aria-label="Pivot game assessment companion" aria-modal={expanded || undefined} role={expanded ? "dialog" : undefined} className={`companion-panel ${frame}`}>
+        <aside aria-label="Pivot, ask about a game" aria-modal={expanded || undefined} role={expanded ? "dialog" : undefined} className={`companion-panel ${frame}`}>
             <header className="flex items-center gap-3 border-b border-line px-4 py-3">
                 <PivotBadge mood={mood} />
-                <div className="min-w-0 flex-1"><p className="text-[14px] font-semibold text-slate-100">Pivot</p><p className="text-[11.5px] text-slate-500">Courtside scout · AI assessments</p></div>
+                <div className="min-w-0 flex-1"><p className="text-[14px] font-semibold text-slate-100">Pivot</p><p className="text-[11.5px] text-slate-500">Courtside scout · ask about any finished game</p></div>
                 <button type="button" onClick={toggleExpanded} aria-label={expanded ? "Exit full screen" : "Expand Pivot to full screen"} title={expanded ? "Exit full screen (Esc)" : "Full screen"} className="icon-btn h-8 w-8">
                     {expanded ? <Minimize2 aria-hidden="true" size={15} /> : <Maximize2 aria-hidden="true" size={15} />}
                 </button>

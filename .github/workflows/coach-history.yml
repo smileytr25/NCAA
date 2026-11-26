@@ -1,0 +1,32 @@
+name: Coach and school tournament history
+'on':
+  schedule:
+  - cron: 40 17 * * 1
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: Refetch every season since 1980, not just missing ones and the last two
+        required: false
+        default: false
+        type: boolean
+jobs:
+  coach-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUNBUFFERED: '1'
+      COACH_HISTORY_REFRESH: ${{ inputs.refresh || false }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+    - name: Install dependencies
+      run: pip install -r requirements.txt
+    - name: Update and publish the local SQLite snapshot
+      run: python -u -m utility.sqlite_ci --task coach-history
+permissions:
+  contents: write

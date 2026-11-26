@@ -1,7 +1,7 @@
 // Primary destinations sit in the header; secondary ones live under "More".
 export const PRIMARY_NAV = [
     ["Games", "/today"], ["Teams", "/teams"], ["Players", "/players"],
-    ["Leaders", "/stats"], ["Rankings", "/rankings"], ["Bracket", "/bracketology"],
+    ["Leaders", "/stats"], ["Rankings", "/rankings"], ["Season Forecast", "/bracketology"],
     ["March Lab", "/march-lab"],
 ];
 
