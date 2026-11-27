@@ -110,7 +110,7 @@ def provider_status(model=None):
                     message='The anthropic package is not installed. Run pip install -r requirements.txt.')
     if not _key():
         return dict(base, configured=False, code='missing_token',
-                    message='Add ANTHROPIC_API_KEY to .env, then restart the API.')
+                    message='Add your Claude API key in Settings (or ANTHROPIC_API_KEY in .env) to turn on Pivot.')
     return dict(base, configured=True, code=None, message=None)
 
 

@@ -4,16 +4,31 @@
 
 import Cocoa
 import WebKit
+import UserNotifications
+import SQLite3
 
 struct Config {
     let repo: URL
     let python: String
     let port: Int
     let extraPath: String
+    /// A shared build (desktop/package.sh): it installs itself into Application Support and keeps its own tools there.
+    var portable = false
+    var uv: String? = nil
+
+    static let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Courtside")
 
     static func load() -> Config {
         let info = Bundle.main.infoDictionary ?? [:]
         let env = ProcessInfo.processInfo.environment
+        if info["CourtsidePortable"] as? Bool == true && env["COURTSIDE_REPO"] == nil {
+            let repo = support.appendingPathComponent("app")
+            let tools = support.appendingPathComponent("tools")
+            return Config(repo: repo, python: repo.appendingPathComponent("venv/bin/python").path,
+                          port: info["CourtsidePort"] as? Int ?? 4310,
+                          extraPath: [tools.appendingPathComponent("node/bin").path, tools.appendingPathComponent("uv").path].joined(separator: ":"),
+                          portable: true, uv: tools.appendingPathComponent("uv/uv").path)
+        }
         let repo = env["COURTSIDE_REPO"] ?? info["CourtsideRepoPath"] as? String ?? FileManager.default.currentDirectoryPath
         let repoURL = URL(fileURLWithPath: (repo as NSString).expandingTildeInPath)
         let venvPython = repoURL.appendingPathComponent("venv/bin/python").path
@@ -71,10 +86,14 @@ final class Server {
         let log = try FileHandle(forWritingTo: logFile)
 
         var env = ProcessInfo.processInfo.environment
-        // Apps launched from Finder get a minimal PATH; git, npm and node live elsewhere.
-        let paths = [config.extraPath, "/opt/homebrew/bin", "/usr/local/bin", env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"]
+        // Apps launched from Finder get a minimal PATH; git, npm and node live elsewhere. A shared build uses only its own.
+        let system = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        let paths = config.portable ? [config.extraPath, "/usr/bin:/bin:/usr/sbin:/sbin"] : [config.extraPath, "/opt/homebrew/bin", "/usr/local/bin", system]
         env["PATH"] = paths.filter { !$0.isEmpty }.joined(separator: ":")
         env["PYTHONUNBUFFERED"] = "1"
+        if let uv = config.uv { env["COURTSIDE_UV"] = uv }
+
+        if config.portable { try await bootstrap(env: env, log: log) }
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: config.python)
@@ -93,6 +112,28 @@ final class Server {
         }
         try process.run()
         self.process = process
+    }
+
+    /// Sets up (or repairs) a shared build's install before the API starts: desktop/bootstrap.sh, bundled with the app.
+    private func bootstrap(env: [String: String], log: FileHandle) async throws {
+        guard let script = Bundle.main.path(forResource: "bootstrap", ofType: "sh"),
+              let seed = Bundle.main.path(forResource: "install-seed", ofType: "json") else {
+            throw NSError(domain: "Courtside", code: 2, userInfo: [NSLocalizedDescriptionKey: "This copy of Courtside is missing its setup files. Ask for a new installer."])
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = [script, seed]
+        process.environment = env
+        process.standardOutput = log
+        process.standardError = log
+        let status: Int32 = try await withCheckedThrowingContinuation { continuation in
+            process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+            do { try process.run() } catch { continuation.resume(throwing: error) }
+        }
+        guard status == 0 else {
+            throw NSError(domain: "Courtside", code: 3, userInfo: [NSLocalizedDescriptionKey:
+                "Setting up Courtside didn't finish. Check your internet connection and try again."])
+        }
     }
 
     func waitUntilReady(timeout: TimeInterval = 900) async -> Bool {
@@ -130,14 +171,14 @@ final class ScriptBridge: NSObject, WKScriptMessageHandler {
     init(_ target: AppDelegate) { self.target = target }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any], let action = body["action"] as? String else { return }
-        MainActor.assumeIsolated { target?.handle(action: action) }
+        MainActor.assumeIsolated { target?.handle(action: action, body: body) }
     }
 }
 
 // MARK: - App
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, UNUserNotificationCenterDelegate {
     let config = Config.load()
     lazy var server = Server(config: config)
     var window: NSWindow!
@@ -146,6 +187,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var pendingURL: URL?
     var tailTimer: Timer?
     var downloads: [ObjectIdentifier: URL] = [:]
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Set before launch finishes so a click on a notification that opened the app is delivered here.
+        UNUserNotificationCenter.current().delegate = self
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
@@ -181,6 +227,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         server.onExit = { [weak self] status in self?.serverExited(status) }
         launch()
+        // Keep the background notifier pointed at this copy of the app (it moves when the app is rebuilt or reinstalled).
+        if Notifier.settings(config: config)?.enabled == true { Notifier.installAgent() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -359,6 +407,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         <script>
         // Plain-language stages, matched against the startup log (latest stage wins; it never goes backwards).
         const stages = [
+          [/Downloading tools/, "Downloading tools"],
+          [/Downloading Courtside/, "Downloading Courtside"],
+          [/Setting up Python/, "Setting up Python"],
+          [/Installing packages/, "Installing packages"],
+          [/Loading the season data/, "Unpacking the season"],
           [/Python requirements changed|pip install/, "Updating packages"],
           [/Installing frontend packages|npm (ci|install)/, "Installing packages"],
           [/Building the frontend|npm run build|vite/i, "Building the app"],
@@ -381,7 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.setLog = (text) => {
           stages.forEach(([pattern, label], index) => { if (index > reached && pattern.test(text)) { reached = index; } });
           if (reached >= 0) say(stages[reached][1]);
-          if (reached >= 0 && reached <= 2) document.getElementById("hint").classList.add("show");
+          if (reached >= 0 && reached <= 7) document.getElementById("hint").classList.add("show");
         };
         window.finish = () => document.getElementById("main").classList.add("out");
         const initial = \(initial);
@@ -397,12 +450,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         showStatus(title: "Courtside couldn't start", detail: message + " The end of the log is below.", error: true)
     }
 
-    func handle(action: String) {
+    func handle(action: String, body: [String: Any] = [:]) {
         switch action {
+        case "notifications":
+            let enabled = body["enabled"] as? Bool ?? false
+            if !enabled {
+                Notifier.removeAgent()
+                replyNotifications()
+                return
+            }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { [weak self] granted, _ in
+                if granted { Notifier.installAgent() }
+                Task { @MainActor in self?.replyNotifications() }
+            }
+        case "notificationStatus": replyNotifications()
+        case "testNotification":
+            Notifier.post(id: "test-\(Date().timeIntervalSince1970)", title: "Upset alert", subtitle: "Clemson 61, No. 5 Duke 55",
+                          body: "7:42 left in the 2nd half. This is how Courtside alerts will look.", thread: "test") { _ in }
         case "retry": server.stop(); launch()
         case "openLog": NSWorkspace.shared.open(logFile)
         case "print": printPage()
         default: break
+        }
+    }
+
+    /// Tells the Settings page whether macOS allows Courtside's notifications and whether the background job is installed.
+    func replyNotifications() {
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
+            let status: String
+            switch settings.authorizationStatus {
+            case .authorized, .provisional: status = "authorized"
+            case .denied: status = "denied"
+            default: status = "not_determined"
+            }
+            let agent = Notifier.agentInstalled()
+            Task { @MainActor in
+                self?.webView.evaluateJavaScript("""
+                    window.dispatchEvent(new CustomEvent("courtside-notifications", { detail: { status: "\(status)", agent: \(agent) } }))
+                    """)
+            }
+        }
+    }
+
+    // Alerts show even while Courtside is open; clicking one opens the page it points to.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let path = response.notification.request.content.userInfo["path"] as? String ?? "/today"
+        Task { @MainActor in
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            let url = URL(string: path, relativeTo: config.base)?.absoluteURL ?? config.base
+            if showingSite { webView.load(URLRequest(url: url)) } else { pendingURL = url }
+            completionHandler()
         }
     }
 
@@ -631,6 +735,274 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         panel.canChooseDirectories = parameters.allowsDirectories
         panel.beginSheetModal(for: window) { completionHandler($0 == .OK ? panel.urls : nil) }
     }
+}
+
+// MARK: - Notifications
+
+/// Game alerts on this Mac, even with Courtside closed. A launchd agent (~/Library/LaunchAgents/local.courtside.notifier.plist)
+/// runs this app with --notify every minute; each run reads ESPN's scoreboard, decides which alerts are new, posts them
+/// through Notification Center, and records them so each fires once per game.
+///
+/// Alerts (each switchable in Settings, saved in .local/app-settings.json under "notifications"):
+/// - Upset alert: a ranked team trails a worse-ranked or unranked one by 3+ with 10:00 or less in the 2nd half or in OT.
+///   Upset final: it lost. Upsets always involve a ranked team, so they ignore the scope setting.
+/// - Close game: within 5 points in the last 3:00 of the 2nd half; and when a game goes to overtime.
+/// - Final score: games in scope ("ranked_watchlist": a ranked team or a watchlist game; "watchlist"; "all").
+/// Finals are only sent for games this notifier saw before they ended, so turning alerts on never floods old results.
+enum Notifier {
+    static let label = "local.courtside.notifier"
+    static var agentURL: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist") }
+    static var stateURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Courtside/notifier-state.json")
+    }
+    static let scoreboard = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
+
+    struct Settings { var enabled = false, upsets = true, close = true, finals = true, scope = "ranked_watchlist" }
+
+    static func settings(config: Config) -> Settings? {
+        let url = config.repo.appendingPathComponent(".local/app-settings.json")
+        guard let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let raw = json["notifications"] as? [String: Any] ?? [:]
+        var s = Settings()
+        s.enabled = raw["enabled"] as? Bool ?? false
+        s.upsets = raw["upsets"] as? Bool ?? true
+        s.close = raw["close"] as? Bool ?? true
+        s.finals = raw["finals"] as? Bool ?? true
+        s.scope = raw["scope"] as? String ?? "ranked_watchlist"
+        return s
+    }
+
+    // MARK: launchd agent
+
+    static func installAgent() {
+        guard let executable = Bundle.main.executablePath else { return }
+        let logs = logDirectory.path
+        let plist: [String: Any] = [
+            "Label": label, "ProgramArguments": [executable, "--notify"], "StartInterval": 60, "RunAtLoad": true,
+            "LowPriorityIO": true, "StandardOutPath": "\(logs)/notifier.log", "StandardErrorPath": "\(logs)/notifier.log",
+        ]
+        try? FileManager.default.createDirectory(at: logDirectory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: agentURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let existing = (try? Data(contentsOf: agentURL)).flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? NSDictionary }
+        let loaded = launchctl(["print", "gui/\(getuid())/\(label)"]) == 0
+        if existing == (plist as NSDictionary), loaded { return }
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) else { return }
+        try? data.write(to: agentURL)
+        _ = launchctl(["bootout", "gui/\(getuid())/\(label)"])
+        _ = launchctl(["bootstrap", "gui/\(getuid())", agentURL.path])
+    }
+
+    static func removeAgent() {
+        _ = launchctl(["bootout", "gui/\(getuid())/\(label)"])
+        try? FileManager.default.removeItem(at: agentURL)
+    }
+
+    static func agentInstalled() -> Bool { FileManager.default.fileExists(atPath: agentURL.path) }
+
+    @discardableResult
+    static func launchctl(_ arguments: [String]) -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return -1 }
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+
+    static func post(id: String, title: String, subtitle: String, body: String, thread: String, path: String = "/today",
+                     completion: @escaping (Error?) -> Void) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.subtitle = subtitle
+        content.body = body
+        content.sound = .default
+        content.threadIdentifier = thread
+        content.userInfo = ["path": path]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil), withCompletionHandler: completion)
+    }
+
+    // MARK: One pass
+
+    struct Side { let name: String; let names: [String]; let rank: Int?; let score: Int }
+    struct Game { let id: String; let away: Side; let home: Side; let state: String; let period: Int; let clock: Double; let detail: String; let date: String }
+
+    /// `dryRun` (--notify --dry-run) prints what would be sent, as if every game had been seen in progress, and
+    /// changes nothing: no permission needed, no state saved.
+    static func run(config: Config, dryRun: Bool = false) {
+        guard var settings = settings(config: config) ?? (dryRun ? Settings() : nil) else { return }
+        if dryRun { settings.enabled = true }
+        guard settings.enabled else { return }
+        if !dryRun {
+            let authorized = DispatchSemaphore(value: 0)
+            var allowed = false
+            UNUserNotificationCenter.current().getNotificationSettings { s in allowed = [.authorized, .provisional].contains(s.authorizationStatus); authorized.signal() }
+            authorized.wait()
+            guard allowed else { return }
+        }
+
+        var eastern = Calendar(identifier: .gregorian)
+        eastern.timeZone = TimeZone(identifier: "America/New_York")!
+        let now = Date()
+        let format = DateFormatter()
+        format.timeZone = eastern.timeZone
+        format.dateFormat = "yyyyMMdd"
+        var dates = [format.string(from: now)]
+        if eastern.component(.hour, from: now) < 4, let yesterday = eastern.date(byAdding: .day, value: -1, to: now) {
+            dates.insert(format.string(from: yesterday), at: 0)   // late West Coast games end after midnight Eastern
+        }
+        let games = dates.flatMap { fetch(date: $0) }
+        guard !games.isEmpty else { return }
+        let watch = watchlist(config: config)
+
+        // State: each game's last seen state and the alerts already sent. A first run only records.
+        var state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String: Any]] }
+        let firstRun = state == nil && !dryRun
+        var games_state = state ?? [:]
+        var outgoing: [(id: String, title: String, subtitle: String, body: String)] = []
+
+        for game in games {
+            var record = games_state[game.id] ?? ["sent": [String](), "date": game.date]
+            var sent = Set(record["sent"] as? [String] ?? [])
+            let lastState = record["state"] as? String ?? (dryRun ? "in" : nil)
+            func send(_ kind: String, _ title: String, _ body: String) {
+                guard !sent.contains(kind) else { return }
+                sent.insert(kind)
+                if !firstRun { outgoing.append((id: "\(game.id)-\(kind)", title: title, subtitle: line(game), body: body)) }
+            }
+            let ranked = game.away.rank != nil || game.home.rank != nil
+            let watched = watch.contains { pair in matches(pair, game) }
+            let inScope = settings.scope == "all" || watched || (settings.scope == "ranked_watchlist" && ranked)
+            // The favorite is the better-ranked team; an upset needs it ranked and the other team worse or unranked.
+            let (favorite, underdog) = (game.away.rank ?? 99) < (game.home.rank ?? 99) ? (game.away, game.home) : (game.home, game.away)
+            let upsetPossible = favorite.rank != nil && (underdog.rank ?? 99) > favorite.rank!
+            let late = game.period > 2 || (game.period == 2 && game.clock <= 600)
+            let crunch = game.period > 2 || (game.period == 2 && game.clock <= 180)
+
+            if game.state == "in" {
+                if settings.upsets, upsetPossible, late, underdog.score - favorite.score >= 3 {
+                    send("upset_alert", "Upset alert", "\(label(favorite)) trails · \(game.detail)")
+                }
+                if settings.close, inScope || upsetPossible {
+                    if crunch, game.period == 2, abs(game.away.score - game.home.score) <= 5 { send("close", "Close game", game.detail) }
+                    if game.period > 2 { send("overtime", "Overtime", "Tied at the end of regulation · \(game.detail)") }
+                }
+            } else if game.state == "post", let last = lastState, last != "post" {
+                if settings.upsets, upsetPossible, underdog.score > favorite.score {
+                    send("upset_final", "Upset final", game.detail)
+                } else if settings.finals, inScope {
+                    send("final", "Final", game.detail)
+                }
+            }
+            record["state"] = game.state
+            record["sent"] = Array(sent)
+            games_state[game.id] = record
+        }
+        // Forget games more than three days old.
+        let cutoff = format.string(from: eastern.date(byAdding: .day, value: -3, to: now)!)
+        games_state = games_state.filter { ($0.value["date"] as? String ?? "") >= cutoff }
+        if dryRun {
+            print("\(games.count) games, \(watch.count) watchlist games")
+            outgoing.forEach { print("\($0.title): \($0.subtitle) · \($0.body)") }
+            return
+        }
+        state = games_state
+        try? FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONSerialization.data(withJSONObject: state!) { try? data.write(to: stateURL, options: .atomic) }
+
+        let group = DispatchGroup()
+        for alert in outgoing {
+            group.enter()
+            post(id: alert.id, title: alert.title, subtitle: alert.subtitle, body: alert.body, thread: alert.id.components(separatedBy: "-").first ?? alert.id) { error in
+                if let error { print("Courtside notifier: \(error.localizedDescription)") }
+                group.leave()
+            }
+        }
+        _ = group.wait(timeout: .now() + 10)
+    }
+
+    static func label(_ side: Side) -> String { side.rank.map { "No. \($0) \(side.name)" } ?? side.name }
+
+    /// "Clemson 61, No. 5 Duke 55": the leader first.
+    static func line(_ game: Game) -> String {
+        let (first, second) = game.away.score >= game.home.score ? (game.away, game.home) : (game.home, game.away)
+        return "\(label(first)) \(first.score), \(label(second)) \(second.score)"
+    }
+
+    static func fetch(date: String) -> [Game] {
+        guard let url = URL(string: "\(scoreboard)?dates=\(date)&groups=50&limit=500") else { return [] }
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        request.setValue("Courtside/1.0", forHTTPHeaderField: "User-Agent")
+        let done = DispatchSemaphore(value: 0)
+        var payload: Data?
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            if (response as? HTTPURLResponse)?.statusCode == 200 { payload = data }
+            done.signal()
+        }.resume()
+        _ = done.wait(timeout: .now() + 25)
+        guard let payload, let json = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
+              let events = json["events"] as? [[String: Any]] else { return [] }
+        return events.compactMap { event in
+            guard let id = event["id"] as? String,
+                  let competition = (event["competitions"] as? [[String: Any]])?.first,
+                  let competitors = competition["competitors"] as? [[String: Any]],
+                  let status = competition["status"] as? [String: Any] ?? event["status"] as? [String: Any],
+                  let type = status["type"] as? [String: Any] else { return nil }
+            func side(_ where_: String) -> Side? {
+                guard let c = competitors.first(where: { $0["homeAway"] as? String == where_ }),
+                      let team = c["team"] as? [String: Any] else { return nil }
+                let rank = (c["curatedRank"] as? [String: Any])?["current"] as? Int
+                let name = team["location"] as? String ?? team["shortDisplayName"] as? String ?? "Team"
+                let names = ["location", "shortDisplayName", "displayName", "name"].compactMap { team[$0] as? String }
+                return Side(name: name, names: names, rank: rank.flatMap { (1...25).contains($0) ? $0 : nil },
+                            score: Int(c["score"] as? String ?? "") ?? 0)
+            }
+            guard let away = side("away"), let home = side("home") else { return nil }
+            return Game(id: id, away: away, home: home, state: type["state"] as? String ?? "pre",
+                        period: status["period"] as? Int ?? 0, clock: status["clock"] as? Double ?? 0,
+                        detail: type["shortDetail"] as? String ?? type["detail"] as? String ?? "", date: date)
+        }
+    }
+
+    // MARK: Watchlists (read straight from the local personal database)
+
+    static func normalize(_ name: String) -> String {
+        var s = name.lowercased()
+        if let paren = s.range(of: "(") { s = String(s[..<paren.lowerBound]) }
+        s = s.replacingOccurrences(of: "&", with: " and ").replacingOccurrences(of: "'", with: "").replacingOccurrences(of: ".", with: "")
+        s = s.replacingOccurrences(of: "saint ", with: "st ").replacingOccurrences(of: "state", with: "st")
+        return s.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    static func watchlist(config: Config) -> [(String, String)] {
+        let path = config.repo.appendingPathComponent(".local/personal.sqlite").path
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_close(db) }
+        var statement: OpaquePointer?
+        let sql = "SELECT away_team, home_team FROM watch_list_items WHERE game_date >= date('now', '-2 day')"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(statement) }
+        var pairs: [(String, String)] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let a = sqlite3_column_text(statement, 0), let b = sqlite3_column_text(statement, 1) else { continue }
+            pairs.append((normalize(String(cString: a)), normalize(String(cString: b))))
+        }
+        return pairs
+    }
+
+    static func matches(_ pair: (String, String), _ game: Game) -> Bool {
+        let away = Set(game.away.names.map(normalize)), home = Set(game.home.names.map(normalize))
+        return (away.contains(pair.0) && home.contains(pair.1)) || (away.contains(pair.1) && home.contains(pair.0))
+    }
+}
+
+// The background notifier (run by launchd every minute): one pass over the scoreboard, then exit. No window, no Dock icon.
+if CommandLine.arguments.contains("--notify") {
+    Notifier.run(config: Config.load(), dryRun: CommandLine.arguments.contains("--dry-run"))
+    exit(0)
 }
 
 let app = NSApplication.shared

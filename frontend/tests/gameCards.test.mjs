@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,7 @@ test('ESPN final cards show scores without a premature box-score link', async ()
         for (const child of [React.createElement(Summary, { game }), React.createElement(Card, { gamePayload: game })]) {
             const html = renderToStaticMarkup(React.createElement(TimepointContext.Provider, { value: { asOf: '2026-11-01', loading: false } }, child));
             assert.match(html, /Final · ESPN/);
-            assert.match(html, /Box score pending/);
+            assert.doesNotMatch(html, /Box score pending/);
             assert.match(html, />72</);
             assert.match(html, />74</);
             assert.doesNotMatch(html, /href="\/games\//);
@@ -25,6 +26,26 @@ test('ESPN final cards show scores without a premature box-score link', async ()
             assert.doesNotMatch(html, /Loading prediction/);
             assert.doesNotMatch(html, /overflow-y-auto/);
         }
+    } finally {
+        await server.close();
+    }
+});
+
+test('upset and marquee pills move to the bottom band during a game', async () => {
+    const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true, ws: false }, appType: 'custom' });
+    try {
+        const { default: Card } = await server.ssrLoadModule('/src/components/GameCard.jsx');
+        const { TimepointContext } = await server.ssrLoadModule('/src/context/timepoint.js');
+        const render = (game) => renderToStaticMarkup(React.createElement(TimepointContext.Provider, { value: { asOf: '2026-11-03', loading: false } },
+            React.createElement(MemoryRouter, null, React.createElement(Card, { gamePayload: game, isUpset: true, isMarquee: true }))));
+        const base = { gameid: 'g1', date: '2026-11-03', away_team: 'Clemson', home_team: 'Duke', away_points: 50, home_points: 44, away_rank: null, home_rank: 5 };
+        const live = render({ ...base, score_source: 'espn', score_status: 'in_progress' });
+        const band = live.slice(live.indexOf('border-t border-line'));
+        const top = live.slice(0, live.indexOf('border-t border-line'));
+        assert.match(band, />Upset</); assert.match(band, />Marquee</);
+        assert.doesNotMatch(top, />Upset</);
+        const final = render({ ...base, box_score_available: true });
+        assert.match(final.slice(0, final.indexOf('border-t border-line')), />Upset</);
     } finally {
         await server.close();
     }

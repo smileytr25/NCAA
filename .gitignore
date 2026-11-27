@@ -39,3 +39,10 @@ artifacts/
 
 # Desktop app build output
 desktop/build/
+
+# Packaging: the read-only token and built installers never go in the repository
+desktop/.read-token
+desktop/dist/
+
+# The SQLite snapshot lives on the data branch (utility/data_branch.py), not in main's history
+data/sqlite/

@@ -37,8 +37,20 @@ def _file_hash(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
 
 
+def _content_fingerprint():
+    """Without Git (a friend's install): a digest of every frontend source file."""
+    digest = hashlib.sha256()
+    for path in sorted(FRONTEND.rglob("*")):
+        relative = path.relative_to(FRONTEND).as_posix()
+        if path.is_file() and not relative.startswith(("node_modules/", "dist/")):
+            digest.update(relative.encode() + b"\0" + path.read_bytes())
+    return "files-" + digest.hexdigest()
+
+
 def frontend_fingerprint():
     """Identify the frontend sources: the committed tree plus any uncommitted edits."""
+    if not (ROOT / ".git").exists():
+        return _content_fingerprint()
     try:
         tree = _git("rev-parse", "HEAD:frontend")
         dirty = _git("status", "--porcelain", "--untracked-files=normal", "--", "frontend")
@@ -76,8 +88,12 @@ def ensure_python_packages(stamp):
     requirements = _file_hash(ROOT / "requirements.txt")
     if requirements and stamp.get("requirements") != requirements:
         log("Python requirements changed; installing")
-        _run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-              "-r", "requirements.txt"], ROOT)
+        uv = os.getenv("COURTSIDE_UV")
+        if uv:      # the packaged app's environment is made by uv and has no pip
+            _run([uv, "pip", "install", "--quiet", "--python", sys.executable, "-r", "requirements.txt"], ROOT)
+        else:
+            _run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+                  "-r", "requirements.txt"], ROOT)
         stamp["requirements"] = requirements
         _save_stamp(stamp)
 
@@ -108,6 +124,18 @@ def ensure_frontend(stamp, force=False):
     _save_stamp(stamp)
 
 
+KEYCHAIN_SERVICE = "Courtside Claude API key"
+
+
+def keychain_claude_key():
+    """The Claude API key saved in Settings (macOS Keychain), for installs without a .env key."""
+    try:
+        return subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", "courtside", "-w"],
+                              capture_output=True, text=True, timeout=10).stdout.strip() or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def build_info():
     """What the desktop shell and Settings show about this build."""
     stamp = _load_stamp()
@@ -125,6 +153,10 @@ def serve(port, rebuild=False):
         ensure_python_packages(stamp)
     except (OSError, subprocess.CalledProcessError) as error:
         log(f"Warning: installing Python requirements failed ({error}); starting with the current packages")
+    # The data snapshot comes from its own branch (utility.data_branch): fetch what changed before starting.
+    from utility import repo_sync
+    if repo_sync.env_enabled() and repo_sync.sync_data() is None and not (ROOT / "data/sqlite/manifest.json").exists():
+        log("Warning: no data snapshot could be fetched yet")
     try:
         ensure_frontend(stamp, force=rebuild)
     except (OSError, subprocess.CalledProcessError) as error:
@@ -132,6 +164,10 @@ def serve(port, rebuild=False):
             raise SystemExit(f"The frontend build failed and there is no earlier build to serve: {error}")
         log(f"Warning: the frontend build failed ({error}); serving the previous build")
     env = os.environ.copy()
+    if not env.get("ANTHROPIC_API_KEY"):
+        key = keychain_claude_key()
+        if key:
+            env["ANTHROPIC_API_KEY"] = key
     env.update({
         "NCAA_DESKTOP": "1",
         "NCAA_SERVE_FRONTEND": "1",

@@ -140,14 +140,19 @@ class SQLiteWorkflowTests(unittest.TestCase):
                 run('daily-scraper')
 
     def test_publication_race_reloads_and_replays_instead_of_overwriting(self):
+        # The snapshot is published to the data branch with a compare-and-swap push: when another job published first,
+        # the push is refused and the task replays on the newer data. Nothing is force-overwritten.
         from types import SimpleNamespace
-        from unittest.mock import call
         from utility.sqlite_ci import run
-        pushes = [1, 0]
-        def fake_git(*args, **kwargs):
-            return SimpleNamespace(returncode=pushes.pop(0) if args[0] == 'push' else 1 if args[:3] == ('diff', '--cached', '--quiet') else 0)
+        published = iter(['first-publisher', 'second-publisher'])
+        pushes = []
         with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true', 'GITHUB_REF_NAME': 'main'}), \
-             patch('utility.sqlite_ci.git', side_effect=fake_git) as git, \
+             patch('utility.sqlite_ci.git', return_value=SimpleNamespace(returncode=0)), \
+             patch('utility.sqlite_ci.data_branch.fetch', side_effect=lambda: next(published)), \
+             patch('utility.sqlite_ci.data_branch.checkout') as checkout, \
+             patch('utility.sqlite_ci.data_branch.commit_snapshot', return_value='mine'), \
+             patch('utility.sqlite_ci.data_branch.tree_of', side_effect=lambda commit: f'tree-{commit}'), \
+             patch('utility.sqlite_ci.data_branch.push', side_effect=lambda commit, expected: pushes.append(expected) or len(pushes) == 2), \
              patch('utility.sqlite_ci.restore') as restore_db, \
              patch('utility.sqlite_ci.publish') as publish_db, \
              patch('utility.sqlite_ci.subprocess.run') as task, \
@@ -156,7 +161,8 @@ class SQLiteWorkflowTests(unittest.TestCase):
         self.assertEqual(restore_db.call_count, 2)
         self.assertEqual(task.call_count, 2)
         self.assertEqual(publish_db.call_count, 2)
-        self.assertFalse(any('--force' in item.args for item in git.call_args_list))
+        self.assertEqual([c.args[0] for c in checkout.call_args_list], ['first-publisher', 'second-publisher'])
+        self.assertEqual(pushes, ['first-publisher', 'second-publisher'])   # each push only replaces what it built on
 
     def test_failed_scrape_cannot_publish_a_snapshot(self):
         import subprocess

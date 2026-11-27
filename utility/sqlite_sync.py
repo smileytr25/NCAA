@@ -77,14 +77,20 @@ def publish(source, directory=SNAPSHOTS, seed_personal=True):
             connection.execute('DELETE FROM watch_list_items')
             connection.execute('DELETE FROM watch_lists')
             connection.commit()
-            connection.execute('VACUUM')
+            # VACUUM rewrites the whole file, which changes every 4 MiB part and makes every reader download the
+            # whole snapshot again. Without it new rows land in reused or appended pages, so only the parts that
+            # really changed differ. Compact only once free pages pass a quarter of the file.
+            pages = connection.execute('PRAGMA page_count').fetchone()[0]
+            free = connection.execute('PRAGMA freelist_count').fetchone()[0]
+            if pages and free / pages > 0.25:
+                connection.execute('VACUUM')
             integrity = connection.execute('PRAGMA integrity_check').fetchone()[0]
             if integrity != 'ok': raise RuntimeError(integrity)
             if connection.execute('PRAGMA foreign_key_check').fetchone(): raise RuntimeError('Foreign-key verification failed')
             counts = {name: connection.execute('SELECT COUNT(*) FROM "' + name.replace('"','""') + '"').fetchone()[0]
                       for (name,) in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")}
         # Independently compressed 4 MiB page ranges keep unchanged regions
-        # byte-identical in Git instead of replacing one large gzip each run.
+        # byte-identical between snapshots, so readers fetch only changed parts.
         chunks = []
         with open(clean, 'rb') as stream:
             number = 0

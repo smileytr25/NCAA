@@ -1,27 +1,59 @@
 import { useContext, useEffect, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
-import { getData } from "../services/apiClient";
+import { getData, sendData } from "../services/apiClient";
 import { modelName } from "../lib/claudeModels";
 import { ThemeContext } from "../context/theme";
 import { TEAM_THEMES } from "../lib/teamTheme";
 import { PageHeading, PageShell, TeamMark } from "../components/ui";
 import SearchPicker from "../components/SearchPicker";
 import { UpdatesCard } from "../components/AppUpdates";
+import NotificationSettings from "../components/NotificationSettings";
 
 function money(value, digits = 2) {
     return value == null ? "—" : `$${Number(value).toFixed(digits)}`;
 }
 
+// The Claude API key Pivot uses: kept in this Mac's Keychain (a key in the project's .env takes precedence).
+function ClaudeKey({ onChange }) {
+    const [state, setState] = useState(null);
+    const [value, setValue] = useState("");
+    const [error, setError] = useState(null);
+    const [saving, setSaving] = useState(false);
+    useEffect(() => { getData("/app/claude-key").then(setState).catch(() => setState({ configured: false, source: null })); }, []);
+    const save = async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        try { setState(await sendData("/app/claude-key", { method: "PUT", body: { key: value } })); setValue(""); setError(null); onChange?.(); }
+        catch (reason) { setError(reason.message); }
+        finally { setSaving(false); }
+    };
+    const remove = async () => { setState(await sendData("/app/claude-key", { method: "DELETE" })); onChange?.(); };
+    if (!state) return null;
+    if (state.source === "env") return <p className="mt-4 text-[13px] text-slate-500">Using the Claude API key from this project’s .env file.</p>;
+    return <form onSubmit={save} className="mt-5 space-y-2">
+        <label htmlFor="claude-key" className="field-label">Claude API key</label>
+        {state.configured
+            ? <div className="flex flex-wrap items-center gap-3"><p className="inline-flex items-center gap-1.5 text-[13px] text-slate-300"><Check aria-hidden="true" size={15} strokeWidth={2.4} className="text-positive" />Saved in this Mac’s Keychain</p><button type="button" onClick={remove} className="btn btn-ghost btn-sm">Remove</button></div>
+            : <div className="flex flex-wrap gap-2">
+                <input id="claude-key" type="password" autoComplete="off" spellCheck={false} value={value} onChange={(event) => setValue(event.target.value)} placeholder="sk-ant-…" className="field field-sm min-w-0 flex-1 sm:max-w-sm" />
+                <button type="submit" disabled={!value.trim() || saving} className="btn btn-primary btn-sm">{saving ? "Saving…" : "Save key"}</button>
+            </div>}
+        {!state.configured && <p className="text-[12px] text-slate-500">Pivot reports need your own key from <a href="https://platform.claude.com" target="_blank" rel="noreferrer" className="link">platform.claude.com</a>. Usage bills to that account. Everything else in Courtside works without one.</p>}
+        {error && <p role="alert" className="text-[13px] text-negative">{error}</p>}
+    </form>;
+}
+
 // Month-to-date Claude spend for Pivot reports, against the monthly budget guard.
 function PivotSpend() {
     const [state, setState] = useState({ loading: true });
+    const [version, setVersion] = useState(0);
     useEffect(() => {
         let active = true;
         getData("/assessments/status")
             .then((data) => active && setState({ data }))
             .catch((reason) => active && setState({ error: reason.message }));
         return () => { active = false; };
-    }, []);
+    }, [version]);
     const { data, error, loading } = state;
     const spend = data?.spend;
     const provider = data?.provider;
@@ -32,6 +64,7 @@ function PivotSpend() {
         {loading && <p className="mt-4 text-[13px] text-slate-500">Loading spend…</p>}
         {error && <p role="alert" className="mt-4 text-[13px] text-negative">Can’t reach the Courtside API ({error}).</p>}
         {provider && !provider.configured && <p className="mt-4 rounded-lg bg-caution/10 p-3 text-[13px] text-caution">{provider.message}</p>}
+        <ClaudeKey onChange={() => setVersion((value) => value + 1)} />
         {spend && <div className="mt-5 space-y-5">
             <div>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -87,6 +120,7 @@ export default function Settings() {
                     <p className="text-[12px] leading-5 text-slate-500">Team colors come from ESPN’s college team directory and are adjusted for contrast.</p>
                 </div>
             </section>
+            <NotificationSettings />
             <UpdatesCard />
             <PivotSpend />
         </div>

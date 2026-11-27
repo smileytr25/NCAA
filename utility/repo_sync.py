@@ -1,5 +1,8 @@
 """Keep a running API process aligned with its tracked Git branch.
 
+Friends' installs of the packaged app have no Git checkout; for them the same checks and updates go through GitHub's
+API instead (utility.install_source), against the same branch.
+
 A background thread fetches the upstream branch on an interval. When the
 "auto update" preference is on (the default), it fast-forwards and restarts
 the API; otherwise it only records that updates are waiting so Settings can
@@ -73,13 +76,17 @@ def auto_update_enabled():
     return env_enabled() and bool(load_settings().get("auto_update", True))
 
 
-def set_auto_update(enabled):
-    settings = load_settings()
-    settings["auto_update"] = bool(enabled)
+def save_settings(settings):
     SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
     temporary = SETTINGS_PATH.with_suffix(".tmp")
     temporary.write_text(json.dumps(settings, indent=2) + "\n")
     temporary.replace(SETTINGS_PATH)
+
+
+def set_auto_update(enabled):
+    settings = load_settings()
+    settings["auto_update"] = bool(enabled)
+    save_settings(settings)
     return auto_update_enabled()
 
 
@@ -103,11 +110,59 @@ def _pending_commits(upstream, limit=30):
     return commits
 
 
+def _archive_status(result):
+    from utility import install_source
+    try:
+        archive = install_source.status()
+        _set_state(checked_at=_now(), error=None)
+        changed = archive.pop("changed")
+        result.update(archive, checked_at=_state["checked_at"], error=None,
+                      code_update=bool(archive["behind"]) and (changed is None or needs_restart(changed)))
+    except Exception as error:          # network, GitHub, or a revoked token: the app keeps running as it is
+        message = _archive_error(error)
+        _set_state(error=message)
+        result["error"] = message
+    return result
+
+
+def _archive_error(error):
+    """A friend-readable reason an update check failed."""
+    code = getattr(getattr(error, "response", None), "status_code", None)
+    if code in (401, 403, 404):
+        return "Courtside's update access was turned off or has expired. Ask for a new installer to keep getting updates."
+    if code is None and "Connection" in type(error).__name__:
+        return "Couldn't reach GitHub to check for updates. Courtside will try again shortly."
+    return f"Checking for updates failed ({error})."
+
+
+def _archive_sync(restart):
+    from utility import install_source
+    try:
+        archive = install_source.status()
+    except Exception as error:
+        raise RuntimeError(_archive_error(error)) from error
+    _set_state(checked_at=_now(), error=None)
+    if not archive["behind"]:
+        return False
+    _set_state(updating=True)
+    before, after, changed = install_source.apply(archive["latest"])
+    _set_state(updating=False, last_update={"at": _now(), "from": before, "commits": archive["behind"]})
+    if needs_restart(changed):
+        LOGGER.warning("Install updated to %s; restarting API", after[:7])
+        (restart or restart_process)()
+    else:
+        LOGGER.warning("Install data updated to %s; no restart needed", after[:7])
+    return True
+
+
 def status(fetch=False):
     """Describe how the local checkout compares with its upstream branch."""
     with _state_lock:
         result = dict(_state)
     result.update({"auto_update": auto_update_enabled(), "sync_enabled": env_enabled()})
+    from utility import install_source
+    if install_source.is_archive():
+        return _archive_status(result)
     try:
         if fetch:
             with _sync_lock:
@@ -160,6 +215,9 @@ def sync_once(restart=None, fetch=True, wait=False):
         LOGGER.info("Repository sync skipped: another sync is running")
         return False
     try:
+        from utility import install_source
+        if install_source.is_archive():
+            return _archive_sync(restart)
         if _dirty_files():
             LOGGER.warning("Repository sync skipped: working tree is not clean")
             return False
@@ -191,7 +249,7 @@ def sync_once(restart=None, fetch=True, wait=False):
         else:
             LOGGER.warning("Repository data updated from %s; no restart needed", upstream)
         return True
-    except (OSError, subprocess.SubprocessError, ValueError) as error:
+    except Exception as error:          # Git, network, GitHub: the API keeps running unchanged
         message = (getattr(error, "stderr", None) or str(error)).strip()
         _set_state(updating=False, error=message)
         LOGGER.warning("Repository sync failed; API will continue unchanged: %s", message)
@@ -232,10 +290,32 @@ def _interval(name, default):
         return default
 
 
+def sync_data():
+    """Bring data/sqlite up to the published snapshot (utility.data_branch), fetching only changed parts.
+
+    The snapshot lives off the code branch, so data arrives on its own schedule, whatever the code is doing; the API
+    reloads it on its next request. Returns the changed file names, [] when current, or None when unavailable.
+    """
+    try:
+        from utility import install_source
+        if install_source.is_archive():
+            changed = install_source.sync_data()
+        else:
+            from utility import data_branch
+            changed = data_branch.sync()
+        if changed:
+            LOGGER.warning("Data snapshot updated (%d files)", len(changed))
+        return changed
+    except Exception as error:          # offline, or the branch isn't published yet: keep the current data
+        LOGGER.warning("Data sync failed; keeping the current snapshot: %s", error)
+        return None
+
+
 def _run():
     if _stop.wait(_interval("NCAA_REPO_SYNC_STARTUP_DELAY", DEFAULT_STARTUP_DELAY)):
         return
     while not _stop.is_set():
+        sync_data()
         if auto_update_enabled():
             sync_once()
         else:

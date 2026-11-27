@@ -68,6 +68,11 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
     const time = gamePayload.espn_scheduled_at ? formatGameTime(gamePayload.espn_scheduled_at) : null;
     // The schedule files late West Coast and Hawaii tips under the Eastern date; take the date from the tip-off itself.
     const day = formatGameDate(gamePayload.espn_scheduled_at) || formatShortDate(gamePayload.date);
+    // During a game the pills sit in the bottom band (there is no box score link yet); otherwise beside the status.
+    const pills = isUpset || isMarquee ? <>
+        {isUpset && <span className="badge badge-accent">Upset</span>}
+        {isMarquee && <span className="badge">Marquee</span>}
+    </> : null;
 
     return (
         <article className="game-card card card-interactive flex min-w-0 flex-col">
@@ -76,8 +81,7 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
                     <div className="flex min-h-6 items-center gap-2 text-[13px]">
                         {live && <span aria-hidden="true" className="live-dot" />}
                         <span className={live ? "font-semibold tabular-nums text-[#ff8a82]" : "font-medium text-slate-400"}>{status}</span>
-                        {isUpset && <span className="badge badge-accent">Upset</span>}
-                        {isMarquee && <span className="badge">Marquee</span>}
+                        {!live && pills}
                         <span className="ml-auto truncate text-[12px] tabular-nums text-slate-500">{day}{time ? ` · ${time}` : ""}</span>
                     </div>
                     <div className="mt-2.5 space-y-1.5">
@@ -88,9 +92,8 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
                 </CardLink>
                 <WatchOptions game={gamePayload} compact showTime={false} className="px-4 pb-3.5" />
                 <div className="mt-auto flex min-h-11 items-center gap-1 border-t border-line px-2">
-                    {pendingBox && !live && !scheduled
-                        ? <p className="px-2 text-[13px] text-slate-500">Box score pending</p>
-                        : !live && !scheduled && <Link to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="btn btn-accent-ghost btn-sm gap-0.5 pr-2">Box score<ChevronRight aria-hidden="true" size={15} strokeWidth={2} /></Link>}
+                    {live && pills && <div className="flex items-center gap-1.5 px-2">{pills}</div>}
+                    {!live && !scheduled && !pendingBox && <Link to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="btn btn-accent-ghost btn-sm gap-0.5 pr-2">Box score<ChevronRight aria-hidden="true" size={15} strokeWidth={2} /></Link>}
                     <div className="ml-auto flex items-center gap-0.5">
                         {watchlistAction ?? <WatchlistControl game={gamePayload} />}
                         <button ref={toggleRef} inert={predictionOpen} type="button" aria-expanded={predictionOpen} aria-controls={drawerId} onClick={() => { setPredictionLoaded(true); setPredictionOpen(true); }} className="btn btn-ghost btn-sm">

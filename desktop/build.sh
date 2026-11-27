@@ -3,6 +3,8 @@
 #
 #   desktop/build.sh            # builds desktop/build/Courtside.app
 #   desktop/build.sh --install  # also copies it to /Applications (or ~/Applications)
+#   desktop/build.sh --portable # a shareable build (desktop/build/portable/Courtside.app) that installs itself into
+#                               # ~/Library/Application Support/Courtside; desktop/package.sh wraps it into a .dmg
 #
 # The app records this repository's path, so rebuild it if you move the folder.
 # Override defaults with COURTSIDE_PORT (4310) or COURTSIDE_PYTHON (venv/bin/python).
@@ -12,10 +14,13 @@ DESKTOP="${0:A:h}"
 REPO="${DESKTOP:h}"
 BUILD="$DESKTOP/build"
 APP="$BUILD/Courtside.app"
+PORTABLE=0
+for arg in "$@"; do [[ "$arg" == "--portable" ]] && PORTABLE=1; done
+if (( PORTABLE )); then APP="$BUILD/portable/Courtside.app"; fi
 PORT="${COURTSIDE_PORT:-4310}"
 PYTHON="${COURTSIDE_PYTHON:-$REPO/venv/bin/python}"
 
-if [[ ! -x "$PYTHON" ]]; then
+if (( ! PORTABLE )) && [[ ! -x "$PYTHON" ]]; then
   echo "No Python at $PYTHON. Create the venv (python3 -m venv venv && venv/bin/pip install -r requirements.txt) or set COURTSIDE_PYTHON." >&2
   exit 1
 fi
@@ -59,18 +64,22 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.sports</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-  <key>CourtsideRepoPath</key><string>$REPO</string>
-  <key>CourtsidePython</key><string>$PYTHON</string>
+$( (( PORTABLE )) && print -r -- "  <key>CourtsidePortable</key><true/>" || print -r -- "  <key>CourtsideRepoPath</key><string>$REPO</string>
+  <key>CourtsidePython</key><string>$PYTHON</string>")
   <key>CourtsidePort</key><integer>$PORT</integer>
-  <key>CourtsideExtraPath</key><string>$NODE_DIR:$GIT_DIR</string>
+$( (( PORTABLE )) || print -r -- "  <key>CourtsideExtraPath</key><string>$NODE_DIR:$GIT_DIR</string>")
 </dict>
 </plist>
 PLIST
 
+if (( PORTABLE )); then
+  cp "$DESKTOP/bootstrap.sh" "$APP/Contents/Resources/bootstrap.sh"
+fi
+
 codesign --force --deep --sign - "$APP" >/dev/null
 echo "Built $APP"
 
-if [[ "${1:-}" == "--install" ]]; then
+if [[ " $* " == *" --install "* ]] && (( ! PORTABLE )); then
   DEST="/Applications"
   [[ -w "$DEST" ]] || DEST="$HOME/Applications"
   mkdir -p "$DEST"
