@@ -284,11 +284,22 @@ def madness(games):
                 "p75": round(float(totals.quantile(0.75))), "min": int(totals.min()), "max": int(totals.max()), "years": int(len(totals)),
                 "lowest_seed": int(winner_seed.max())}
 
+    def seed_counts(rnd):
+        """Average number of each seed among the teams that won round `rnd`, over complete years."""
+        played = games[games["round"] == rnd]
+        full = played.groupby("year").size() == rnd // 2
+        played = played[played.year.isin(full[full].index)]
+        winner_seed = pd.Series(np.where(played.a_won == 1, played.a_seed, played.b_seed))
+        counts = winner_seed.value_counts() / full.sum()
+        return {str(int(seed)): round(float(counts.get(seed, 0.0)), 3) for seed in range(1, 17)}
+
     return {"deep_first_round_upsets": round(len(deep) / years, 2), "double_digit_sweet_16": round(float(sweet_16.mean()), 2),
             "tournaments_with_double_digit_sweet_16": int((sweet_16 > 0).sum()), "double_digit_elite_8": round(float(elite_8.mean()), 2),
             "tournaments_with_double_digit_elite_8": int((elite_8 > 0).sum()), "tournaments": int(len(sweet_16)),
             # Keyed by the bracket engine's round: 1 = first-round winners (the round-of-32 field) ... 6 = the champion.
-            "round_seed_sums": {str(number): seed_sums(rnd) for number, rnd in enumerate(ROUNDS, 1)}}
+            "round_seed_sums": {str(number): seed_sums(rnd) for number, rnd in enumerate(ROUNDS, 1)},
+            # The historical pillars the bracket is built around: {round: {seed: average winners of that seed}}.
+            "round_seed_counts": {str(number): seed_counts(rnd) for number, rnd in enumerate(ROUNDS, 1)}}
 
 
 def typical_upsets(games):
@@ -404,7 +415,7 @@ def _strategies():
 
 
 def replay(prepared, games, preseason=True, upset_quota="calibrated", deep_upsets="calibrated", cinderellas=1, elite_eight_cinderellas=0,
-           seed_sums=None, seed_credit_cap=None):
+           seed_sums=None, seed_credit_cap=None, seed_counts=None):
     """Score each tournament's projected bracket against what happened.
 
     The weights are refit without the year being scored, so the scores are out of sample.
@@ -418,15 +429,17 @@ def replay(prepared, games, preseason=True, upset_quota="calibrated", deep_upset
         # Historical chaos from the other years only, for strategies that play at least a typical March.
         calibration = {"logistic_slope": fit["slope"], "typical_upsets_per_round": typical_upsets(train), "madness": madness(train)}
         config = {"calibration": calibration, "upset_quota": upset_quota, "deep_upsets": deep_upsets, "cinderellas": cinderellas,
-                  "elite_eight_cinderellas": elite_eight_cinderellas, "seed_sums": seed_sums, "seed_credit_cap": seed_credit_cap, "strategies": False,
+                  "elite_eight_cinderellas": elite_eight_cinderellas, "seed_sums": seed_sums, "seed_credit_cap": seed_credit_cap, "seed_counts": seed_counts, "strategies": False,
                   "preseason_margin": lambda a, b: preseason_margin(ratings[a]["ap"], ratings[b]["ap"], weight)}
         result = simulate_projection(entry["projection"], entry["predict"], uncertainty=config)
         correct, points, upsets, hits, deep, deep_hits, cinderellas_picked, cinderella_hits = {r: 0 for r in ROUNDS}, 0, 0, 0, 0, 0, 0, 0
         elite_eight_picked = elite_eight_hits = 0
+        picked_seeds = {r: [] for r in ROUNDS}
         for game in result["games"]:
             r = ENGINE_ROUNDS.get(game["round"])
             if r is None:
                 continue
+            picked_seeds[r].append(int(game["winner"]["seed"]))
             hit = game["winner"]["team"] in entry["winners"][r]
             correct[r] += hit
             points += POINTS[r] * hit
@@ -446,7 +459,8 @@ def replay(prepared, games, preseason=True, upset_quota="calibrated", deep_upset
         years.append({"year": entry["year"], "correct": correct, "points": points, "first_round_upsets": upsets, "first_round_upset_hits": hits,
                       "deep_upsets": deep, "deep_upset_hits": deep_hits, "cinderellas": cinderellas_picked, "cinderella_hits": cinderella_hits,
                       "elite_eight_cinderellas": elite_eight_picked, "elite_eight_hits": elite_eight_hits,
-                      "expected_points": result["uncertainty"]["expected_points"], "champion": result["champion"]["team"] in entry["winners"][2]})
+                      "expected_points": result["uncertainty"]["expected_points"], "champion": result["champion"]["team"] in entry["winners"][2],
+                      "picked_seeds": picked_seeds})
     return years
 
 

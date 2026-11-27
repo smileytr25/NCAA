@@ -281,7 +281,7 @@ class UpsetModelTests(unittest.TestCase):
         self.assertGreater(late, 0.5)
         self.assertEqual(win_probability(None, kenpom_margin=10), win_probability(10))
 
-    def test_ambitious_bracket_picks_as_many_first_round_upsets_as_the_model_expects(self):
+    def test_a_calibrated_bracket_picks_as_many_first_round_upsets_as_the_model_expects(self):
         from utility.tournament import ROUND_POINTS
         field, rank = self.field()
         result = simulate_projection(field, self.predictor(rank), uncertainty={"upset_quota": "calibrated", "deep_upsets": "calibrated", "cinderellas": 1, "seed_sums": None})
@@ -371,48 +371,63 @@ class UpsetModelTests(unittest.TestCase):
         self.assertTrue(all("score" not in t for g in result["games"] for t in g["teams"]))   # no point predictions
         self.assertEqual(game["win_probability"], probability[game["winner"]["team"]])
 
-    def test_best_and_ambitious_share_the_probabilities_and_best_has_the_most_expected_points(self):
-        from utility.tournament import BRACKET_STRATEGIES, load_calibration
+    def test_the_one_bracket_is_the_main_projection(self):
+        from utility.tournament import BRACKET_STRATEGIES
         field, rank = self.field()
         result = simulate_projection(field, self.predictor(rank), uncertainty={})
         strategies = result["strategies"]
-        self.assertEqual(result["strategy_order"], ["best", "ambitious"])
-        self.assertEqual(list(BRACKET_STRATEGIES), ["best", "ambitious"])
+        self.assertEqual(result["strategy_order"], ["best"])
+        self.assertEqual(list(BRACKET_STRATEGIES), ["best"])
         self.assertEqual(result["uncertainty"]["strategy"], "best")
         self.assertEqual(result["games"], strategies["best"]["games"])
         self.assertEqual(strategies["best"]["expected_points"], result["uncertainty"]["expected_points"])
-        self.assertLess(strategies["ambitious"]["expected_points"], strategies["best"]["expected_points"])
-        for entry in strategies.values():
-            self.assertEqual(len(entry["games"]), 75)
-            self.assertEqual(entry["champion"], entry["games"][-1]["winner"])
-        # Ambitious plays at least a typical March: the historical counts or the model's, whichever is more.
-        history = load_calibration()["madness"]
-        quota = strategies["ambitious"]["upset_quota"]
-        self.assertGreaterEqual(quota["first_round_picked"], round(load_calibration()["typical_upsets_per_round"]["64"]))
-        self.assertGreaterEqual(quota["deep_upsets"]["picked"], round(history["deep_first_round_upsets"]))
-        self.assertGreaterEqual(quota["cinderellas"]["picked"], round(history["double_digit_sweet_16"]))
-        self.assertGreaterEqual(quota["elite_eight_cinderellas"]["picked"], 1)
-        elite_eight = [g["winner"] for g in strategies["ambitious"]["games"] if g["round"] == 3]
-        self.assertGreaterEqual(sum(t["seed"] >= 10 for t in elite_eight), 1)
+        self.assertEqual(len(strategies["best"]["games"]), 75)
+        self.assertEqual(strategies["best"]["champion"], strategies["best"]["games"][-1]["winner"])
 
     def test_round_by_round_hits_each_band_with_the_likeliest_results(self):
-        from utility.tournament import BRACKET_STRATEGIES, load_calibration
+        # The older seed-sum method, still available as a setting.
+        from utility.tournament import load_calibration
         field, rank = self.field()
-        result = simulate_projection(field, self.predictor(rank), uncertainty={})
+        result = simulate_projection(field, self.predictor(rank), uncertainty={"seed_sums": "typical"})
         sums = load_calibration()["madness"]["round_seed_sums"]
-        for key in BRACKET_STRATEGIES:
-            for row in result["strategies"][key]["upset_quota"]["seed_sums"]["rounds"]:
-                low, high = row["target"]
-                levels = sums[str(row["round"])]
-                self.assertTrue(levels["p25"] <= low <= high <= levels["p75"], (key, row))
-            games = result["strategies"][key]["games"]
-            for number in (3, 4):                                               # no seed lower than history allows
-                limit = sums[str(number)]["lowest_seed"]
-                self.assertTrue(all(g["winner"]["seed"] <= limit for g in games if g["round"] == number), (key, number))
-        best = result["strategies"]["best"]["upset_quota"]["seed_sums"]["rounds"]
-        for row in best[:4]:                                                    # the early rounds always have room to land
+        rows = result["uncertainty"]["upset_quota"]["seed_sums"]["rounds"]
+        for row in rows:
+            low, high = row["target"]
+            levels = sums[str(row["round"])]
+            self.assertTrue(levels["p25"] <= low <= high <= levels["p75"], row)
+        for number in (3, 4):                                                   # no seed lower than history allows
+            limit = sums[str(number)]["lowest_seed"]
+            self.assertTrue(all(g["winner"]["seed"] <= limit for g in result["games"] if g["round"] == number), number)
+        for row in rows[:4]:                                                    # the early rounds always have room to land
             low, high = row["target"]
             self.assertTrue(low <= row["picked"] <= high, row)
+
+    def test_the_bracket_is_built_around_the_historical_seed_counts(self):
+        # Each round's picks sit near how many of each seed real tournaments advance (the pillars), much nearer than
+        # the likeliest picks alone; no seed goes further than history has seen; the matchups decide who survives.
+        from collections import Counter
+        from utility.tournament import load_calibration
+        madness = load_calibration()["madness"]
+        pillars, lowest = madness["round_seed_counts"], madness["round_seed_sums"]
+        field, rank = self.field()
+        predictor = self.predictor(rank)
+        built = simulate_projection(field, predictor, uncertainty={})["games"]
+        plain = simulate_projection(field, predictor, uncertainty={"seed_counts": 0.000001})["games"]
+
+        def miss(games):
+            total = 0.0
+            for number in range(1, 7):
+                picked = Counter(g["winner"]["seed"] for g in games if g["round"] == number)
+                total += sum(abs(picked[seed] - pillars[str(number)].get(str(seed), 0.0)) for seed in range(1, 17))
+            return total
+        self.assertLess(miss(built), 0.6 * miss(plain))
+        first = [g for g in built if g["round"] == 1]
+        self.assertTrue(7 <= sum(bool(g["upset"]) for g in first) <= 11)        # a typical March: about 9
+        for number in range(1, 7):
+            limit = lowest[str(number)]["lowest_seed"]
+            self.assertTrue(all(g["winner"]["seed"] <= limit for g in built if g["round"] == number), number)
+        # Who survives follows the matchups: no long shots (a 13-over-4 at about 20% is what history's 13 seeds win).
+        self.assertTrue(all(g["win_probability"] >= 0.15 for g in first if g["upset"]))
 
     def test_madness_targets_find_the_best_bracket_with_those_counts(self):
         # Eight teams on real seed lines: 12s and 13s can make deep upsets and Sweet 16 runs (round 2 here).
@@ -594,18 +609,15 @@ class CalibrationFileTests(unittest.TestCase):
     def test_backtest_realistic_brackets_and_what_they_cost(self):
         bt, history = self.calibration["backtest"], self.calibration["madness"]
         self.assertEqual(bt["tournaments"], 16)
-        best, ambitious, ratings, top = bt["best"], bt["ambitious"], bt["ratings_max_ev"], bt["max_expected_points"]
+        best, ratings, top = bt["best"], bt["ratings_max_ev"], bt["max_expected_points"]
         self.assertGreater(top["points"], ratings["points"] + 25)                                    # the preseason term pays
         # Real-looking brackets cost points against the pure maximum-expected-points bracket.
-        self.assertGreaterEqual(top["points"], max(best["points"], ambitious["points"]))
+        self.assertGreaterEqual(top["points"], best["points"])
         # Best looks like a typical March, round by round.
         self.assertLess(abs(best["first_round_upsets_picked"] - bt["actual_first_round_upsets"]), 1.0)
         self.assertLess(abs(best["cinderellas_picked"] - history["double_digit_sweet_16"]), 0.75)
         self.assertLess(abs(best["elite_eight_cinderellas_picked"] - history["double_digit_elite_8"]), 0.5)
         self.assertGreater(best["first_round_upset_precision"], 0.45)
-        # Ambitious is wilder.
-        self.assertGreater(ambitious["first_round_upsets_picked"], best["first_round_upsets_picked"])
-        self.assertGreater(ambitious["cinderellas_picked"], best["cinderellas_picked"])
 
     def test_round_seed_sums_are_in_the_calibration(self):
         sums = self.calibration["madness"]["round_seed_sums"]

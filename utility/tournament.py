@@ -47,8 +47,7 @@ DEFAULT_DEEP_UPSETS = "calibrated"
 # (about two a year), but no single one is ever likely enough to be picked on expected points alone.
 # 1 picks the one that costs the fewest expected points (when the model expects at least half of one).
 DEFAULT_CINDERELLAS = 1
-# The brackets the page offers, all from the same probabilities. "best" has the most expected points under
-# 10-20-40-80-160-320 scoring; "ambitious" trades some expected points for a typical March's chaos.
+# The bracket the page offers: sensible, historically backed chaos rather than maximum expected points.
 # Each bracket is calibrated to how real tournaments look round by round: the seed sum of the teams that win each
 # round (the round-of-32 field, the Sweet 16, ... the champion) is held to a historical band from every tournament
 # since 2008 ("typical": the middle half, 25th-75th percentile; "wild": median to 75th; or one level: "median",
@@ -57,16 +56,16 @@ DEFAULT_CINDERELLAS = 1
 # The older count settings (upset_quota, deep_upsets, cinderellas, elite_eight_cinderellas) still work when given:
 # an int, None (off), "calibrated" (the model's expected number) or "at_least_history".
 BRACKET_STRATEGIES = {
-    # A typical March: every round's seed sum inside the middle half of real tournaments. Backtest: 9.1 first-round
-    # upsets, 1.9 double-digit Sweet 16 and 0.4 Elite Eight teams a year (real: 8.9, 2.2, 0.65).
+    # Built around the historical pillars: how many of each seed win each round in real tournaments (2008-2026),
+    # with the model's matchup probabilities deciding who pulls off the upsets and who survives (_pick_by_seed_counts).
+    # seed_counts is the price, in log-probability, of each team away from a pillar. Backtest over 16 tournaments with
+    # the committee's seeds, out of sample: weight 2 scores 926 points a year (the old seed-sum method: 830) with the
+    # most realistic shape of any weight tried, and picks 8.8 first-round upsets a year (real: 8.9).
     "best": {"label": "Best", "upset_quota": None, "deep_upsets": None, "cinderellas": 0, "elite_eight_cinderellas": 0,
-             "seed_sums": "typical", "seed_credit_cap": None},
-    # A wilder March: every round between the historical median and 75th percentile.
-    "ambitious": {"label": "Ambitious", "upset_quota": None, "deep_upsets": None, "cinderellas": 0, "elite_eight_cinderellas": 0,
-                  "seed_sums": "wild", "seed_credit_cap": None},
+             "seed_sums": None, "seed_credit_cap": None, "seed_counts": 2.0},
 }
 DEFAULT_STRATEGY = "best"
-STRATEGY_SETTINGS = ("upset_quota", "deep_upsets", "cinderellas", "elite_eight_cinderellas", "seed_sums", "seed_credit_cap")
+STRATEGY_SETTINGS = ("upset_quota", "deep_upsets", "cinderellas", "elite_eight_cinderellas", "seed_sums", "seed_credit_cap", "seed_counts")
 
 # Include the scoring, the rating settings, the preseason weight and the upset rule in the cache key so changing any regenerates saved brackets.
 def _field_settings():
@@ -82,7 +81,7 @@ def _preseason_weight():
         return None
 
 
-MODEL_VERSION = 'round-by-round-v57-' + hashlib.sha256(repr((sorted(ROUND_POINTS.items()), sorted(TOURNAMENT_SETTINGS.items()), _preseason_weight(), _field_settings(),
+MODEL_VERSION = 'round-by-round-v61-' + hashlib.sha256(repr((sorted(ROUND_POINTS.items()), sorted(TOURNAMENT_SETTINGS.items()), _preseason_weight(), _field_settings(),
                                                          DEFAULT_STRATEGY, sorted((k, sorted(v.items())) for k, v in BRACKET_STRATEGIES.items()))).encode()).hexdigest()[:12]
 
 
@@ -453,8 +452,13 @@ def _pick_bracket(root, round_points, seed_of, quota, deep_bonus=0.0, cinderella
     return expected
 
 
-def _pick_by_round(nodes, p_win, seed_of, sum_targets, lowest_seed=None):
+def _pick_by_round(nodes, p_win, seed_of, sum_targets, lowest_seed=None, top_seed_targets=None):
     """Round by round: hit each round's seed-sum target, then fill it with the likeliest results.
+
+    `top_seed_targets` ({round: count}) is how many 1 seeds should win that round (normally the model's own expected
+    number, rounded), weighed together with the seed-sum target (a 1 seed off target counts like 3 seed points).
+    Without it the sum is cheapest to reach by keeping one Cinderella alive while every 1 seed advances, a combination
+    real tournaments almost never produce.
 
     In every round, each game's two possible winners are the teams the bracket has already advanced. The winners are
     chosen so the round's seed sum lands as close as it can to `sum_targets[round]`, and among choices that do, the one
@@ -463,35 +467,126 @@ def _pick_by_round(nodes, p_win, seed_of, sum_targets, lowest_seed=None):
     the Opening Round) go to the likelier team. Exact: a knapsack over the round's games. Sets node["pick"].
     """
     lowest_seed = lowest_seed or {}
-    for round_number in sorted({node["round"] for node in nodes}):
-        games = [node for node in nodes if node["round"] == round_number]
-        options = []
-        for node in games:
+    rounds = sorted({node["round"] for node in nodes})
+    by_round = {number: [node for node in nodes if node["round"] == number] for number in rounds}
+
+    def options(number):
+        """Each game's possible winners (the teams the bracket advanced into it) with their log win chances."""
+        out = []
+        for node in by_round[number]:
             a, b = (child["pick"] for child in node["children"])
             p = p_win(a, b)
             choices = [(a, math.log(max(p, 1e-12))), (b, math.log(max(1 - p, 1e-12)))]
-            limit = lowest_seed.get(round_number, 99)
-            allowed = [c for c in choices if seed_of(c[0]) <= limit] or choices
-            options.append(allowed)
-        target = (sum_targets or {}).get(round_number)
-        if target is None:
-            for node, allowed in zip(games, options):
-                node["pick"] = max(allowed, key=lambda c: c[1])[0]
-            continue
-        # Knapsack over seed sums: best[s] = (log likelihood, choices) for winners summing to s.
-        best = {0: (0.0, [])}
-        for allowed in options:
+            limit = lowest_seed.get(number, 99)
+            out.append([c for c in choices if seed_of(c[0]) <= limit] or choices)
+        return out
+
+    def knapsack(choices):
+        """best[(seed sum, 1 seeds)] = (log likelihood, winners): the likeliest winners for every reachable outcome."""
+        best = {(0, 0): (0.0, [])}
+        for allowed in choices:
             step = {}
-            for total, (score, chosen) in best.items():
+            for (total, ones), (score, chosen) in best.items():
                 for team, logp in allowed:
-                    key = total + seed_of(team)
+                    key = (total + seed_of(team), ones + (seed_of(team) == 1))
                     if key not in step or score + logp > step[key][0]:
                         step[key] = (score + logp, chosen + [team])
             best = step
+        return best
+
+    def miss(number, key):
+        """Distance from the round's targets, in seed points: a 1 seed off target counts like 3 points of seed sum
+        (about what a 1 seed's loss adds), so neither target is bought at any price of the other."""
+        target = (sum_targets or {}).get(number)
+        if target is None:
+            return 0
         low, high = target if isinstance(target, (tuple, list)) else (target, target)
-        total = min(best, key=lambda s: (max(low - s, s - high, 0), -best[s][0]))
-        for node, team in zip(games, best[total][1]):
+        ones_target = (top_seed_targets or {}).get(number)
+        return max(low - key[0], key[0] - high, 0) + (3 * abs(key[1] - ones_target) if ones_target is not None else 0)
+
+    for index, number in enumerate(rounds):
+        games = by_round[number]
+        if (sum_targets or {}).get(number) is None:
+            for node, allowed in zip(games, options(number)):
+                node["pick"] = max(allowed, key=lambda c: c[1])[0]
+            continue
+        best = knapsack(options(number))
+        following = rounds[index + 1] if index + 1 < len(rounds) else None
+        candidates = sorted(best, key=lambda k: (miss(number, k), -best[k][0]))
+        if following is not None and (sum_targets or {}).get(following) is not None:
+            # One round of look-ahead: a choice that strands the next round (say a Cinderella history says can't go
+            # further) loses to one that lets both rounds land. Ties go to the likelier picks.
+            def total_miss(key):
+                for node, team in zip(games, best[key][1]):
+                    node["pick"] = team
+                ahead = knapsack(options(following))
+                return miss(number, key) + min(miss(following, k) for k in ahead)
+            scored = {key: total_miss(key) for key in candidates[:40]}
+            choice = min(scored, key=lambda k: (scored[k], miss(number, k), -best[k][0]))
+        else:
+            choice = candidates[0]
+        for node, team in zip(games, best[choice][1]):
             node["pick"] = team
+
+
+def _pick_by_seed_counts(nodes, seed_of, seed_counts, weight, lowest_seed=None):
+    """The whole bracket at once: the likeliest picks, held near how many of each seed real tournaments advance.
+
+    `seed_counts` is {round: {seed: average winners}} from every tournament since 2008 (round 1's winners are the
+    round-of-32 field ... round 6's is the champion): the historical pillars. Each pick earns the log of its chance to
+    win that slot in the real tournament (node["dist"], every matchup on its path included), so the model decides
+    who pulls off the upsets and who survives; each round's seed counts pay `weight` per team away from the pillar.
+    A seed lower than any that has won a round (`lowest_seed`) can't win it. Solved exactly as one integer program
+    over every round together, so no round strands the next. Sets node["pick"].
+    """
+    import numpy as np
+    from scipy.optimize import Bounds, LinearConstraint, milp
+    lowest_seed = lowest_seed or {}
+    games = [node for node in nodes if not node["leaf"]]
+    index = {}
+    costs = []
+    upper = []
+    for g, node in enumerate(games):
+        for team, p in node["dist"].items():
+            index[(g, team)] = len(costs)
+            costs.append(-math.log(max(p, 1e-9)))
+            upper.append(0.0 if node["round"] >= 1 and seed_of(team) > lowest_seed.get(node["round"], 99) else 1.0)
+    picks = len(costs)
+    rounds = sorted({int(r) for r in seed_counts if any(node["round"] == int(r) for node in games)})
+    deviation = {(r, seed): picks + i for i, (r, seed) in enumerate((r, seed) for r in rounds for seed in range(1, 17))}
+    size = picks + len(deviation)
+    costs += [weight] * len(deviation)
+    rows, low, high = [], [], []
+
+    def row(entries, lo, hi):
+        vector = np.zeros(size)
+        for column, value in entries:
+            vector[column] += value
+        rows.append(vector)
+        low.append(lo)
+        high.append(hi)
+
+    position = {id(node): g for g, node in enumerate(games)}
+    for g, node in enumerate(games):
+        row([(index[(g, team)], 1.0) for team in node["dist"]], 1, 1)              # one winner per game
+        for team in node["dist"]:                                                    # who wins a game won the one below
+            child = next(c for c in node["children"] if team in c["dist"])
+            if not child["leaf"]:
+                row([(index[(g, team)], 1.0), (index[(position[id(child)], team)], -1.0)], -np.inf, 0)
+    for r in rounds:                                                                 # |seed count - pillar| <= deviation
+        for seed in range(1, 17):
+            target = float(seed_counts[str(r)].get(str(seed), 0.0))
+            members = [(index[(g, team)], 1.0) for g, node in enumerate(games) if node["round"] == r
+                       for team in node["dist"] if seed_of(team) == seed]
+            row(members + [(deviation[(r, seed)], -1.0)], -np.inf, target)
+            row(members + [(deviation[(r, seed)], 1.0)], target, np.inf)
+    result = milp(np.array(costs), constraints=LinearConstraint(np.array(rows), low, high),
+                  integrality=np.r_[np.ones(picks), np.zeros(len(deviation))],
+                  bounds=Bounds(np.zeros(size), np.r_[upper, np.full(len(deviation), np.inf)]))
+    if not result.success:
+        raise RuntimeError(f"Bracket optimization failed: {result.message}")
+    for g, node in enumerate(games):
+        node["pick"] = max(node["dist"], key=lambda team: result.x[index[(g, team)]])
 
 
 def bracket_counts(nodes, seed_of):
@@ -718,9 +813,13 @@ def simulate_projection(projection, predict, uncertainty=None):
     history = calibration.get("madness") or {}
     typical = calibration.get("typical_upsets_per_round") or {}
 
+    # How many 1 seeds the model expects to survive each round (Sweet 16, Elite Eight, Final Four); the brackets match it.
+    top_seed_targets = {number: round(sum(p for node in nodes if node["round"] == number for team, p in node["dist"].items() if seed_of(team) == 1))
+                        for number in (2, 3, 4)}
+
     def pick(settings):
         """Pick the bracket for one strategy and describe it (games, champion, expected points, upset counts)."""
-        mode, deep_mode, cinderella_mode, elite_eight_mode, sums_mode, credit_cap = (settings.get(key) for key in STRATEGY_SETTINGS)
+        mode, deep_mode, cinderella_mode, elite_eight_mode, sums_mode, credit_cap, counts_weight = (settings.get(key) for key in STRATEGY_SETTINGS)
         history_sums = history.get("round_seed_sums") or {}
         bands = {"typical": ("p25", "p75"), "wild": ("median", "p75")}
         if sums_mode in bands:
@@ -741,8 +840,11 @@ def simulate_projection(projection, predict, uncertainty=None):
         elite_eight_target = target(elite_eight_mode, expected_elite_eight, history.get("double_digit_elite_8"), expected_elite_eight >= 0.15)
         if quota is not None and deep_target:
             deep_target = min(deep_target, quota)
-        if sum_targets:
-            _pick_by_round(nodes, p_win, seed_of, sum_targets, lowest_seed)
+        if counts_weight and history.get("round_seed_counts"):
+            _pick_by_seed_counts(nodes, seed_of, history["round_seed_counts"], counts_weight, lowest_seed)
+            picked = bracket_counts(nodes, seed_of)
+        elif sum_targets:
+            _pick_by_round(nodes, p_win, seed_of, sum_targets, lowest_seed, top_seed_targets)
             picked = bracket_counts(nodes, seed_of)
         else:
             picked = _pick_with_targets(root, nodes, points, seed_of, quota, deep_target, cinderella_target, elite_eight_target)
@@ -799,6 +901,8 @@ def simulate_projection(projection, predict, uncertainty=None):
     main_settings = {**{key: BRACKET_STRATEGIES[main_key][key] for key in STRATEGY_SETTINGS},
                      **{key: uncertainty[key] for key in STRATEGY_SETTINGS if key in uncertainty}}
     custom = any(key in uncertainty for key in STRATEGY_SETTINGS)
+    if custom and "seed_counts" not in uncertainty:
+        main_settings["seed_counts"] = None      # a custom request for the older pick methods doesn't get the pillars too
     strategies = {}
     if config["strategies"]:
         for key, settings in BRACKET_STRATEGIES.items():
