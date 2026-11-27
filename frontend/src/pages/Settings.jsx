@@ -8,6 +8,7 @@ import { PageHeading, PageShell, TeamMark } from "../components/ui";
 import SearchPicker from "../components/SearchPicker";
 import { UpdatesCard } from "../components/AppUpdates";
 import NotificationSettings from "../components/NotificationSettings";
+import StreamingSettings from "../components/StreamingSettings";
 
 function money(value, digits = 2) {
     return value == null ? "—" : `$${Number(value).toFixed(digits)}`;
@@ -121,6 +122,7 @@ export default function Settings() {
                 </div>
             </section>
             <NotificationSettings />
+            <StreamingSettings />
             <UpdatesCard />
             <PivotSpend />
         </div>
