@@ -68,7 +68,8 @@ export function cursorsForTeam(team) {
     const fill = team.primary;
     const edge = contrast(team.secondary, fill) >= 1.5 ? team.secondary : (luminance(fill) > .3 ? "#000000" : "#ffffff");
     const arrow = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M5 3 L5 25 L10.5 20 L14.5 28.5 L18.5 26.7 L14.6 18.4 L22 18 Z" fill="${fill}" stroke="${edge}" stroke-width="2" stroke-linejoin="round"/></svg>`;
-    const pointer = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M5 3 L5 25 L10.5 20 L14.5 28.5 L18.5 26.7 L14.6 18.4 L22 18 Z" fill="${edge}" stroke="${fill}" stroke-width="2" stroke-linejoin="round"/><circle cx="25" cy="7" r="5" fill="${fill}" stroke="${edge}" stroke-width="2"/></svg>`;
+    // Over something clickable: the same arrow with its colors swapped (no extra dot).
+    const pointer = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M5 3 L5 25 L10.5 20 L14.5 28.5 L18.5 26.7 L14.6 18.4 L22 18 Z" fill="${edge}" stroke="${fill}" stroke-width="2" stroke-linejoin="round"/></svg>`;
     return { cursor: cursorUrl(arrow, 5, 3, "default"), "cursor-pointer": cursorUrl(pointer, 5, 3, "pointer") };
 }
 
