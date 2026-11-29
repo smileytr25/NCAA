@@ -19,8 +19,10 @@ import Conferences from "./pages/Conferences";
 import Matchup from "./pages/Matchup";
 import ModelEvaluation from "./pages/ModelEvaluation";
 import Settings from "./pages/Settings";
+import PivotLive from "./pages/PivotLive";
 import { TimepointProvider } from "./context/TimepointContext";
 import { CompanionProvider } from "./context/CompanionContext";
+import { TeamColorsProvider } from "./context/TeamColorsContext";
 import Companion from "./components/companion/Companion";
 import { UpdateBanner } from "./components/AppUpdates";
 
@@ -35,10 +37,17 @@ function RoutePosition() {
   return null;
 }
 
+/** The site-wide extras, left off the Watch with Pivot panel. */
+function AppChrome() {
+  const { pathname } = useLocation();
+  if (pathname.startsWith("/pivot/")) return null;
+  return <><Companion /><UpdateBanner /></>;
+}
+
 function App() {
   return (
       <BrowserRouter>
-          <TimepointProvider><CompanionProvider><RoutePosition /><Routes>
+          <TimepointProvider><TeamColorsProvider><CompanionProvider><RoutePosition /><Routes>
               <Route path="/" element={<Home />} />
               <Route path="/today" element={<Today />} />
               <Route path="/teams" element={<Teams />} />
@@ -59,8 +68,9 @@ function App() {
               <Route path="/booklet" element={<Suspense fallback={<PageShell><DataState loading skeleton={<SkeletonCards count={4} />} /></PageShell>}><Booklet /></Suspense>} />
               <Route path="/model-evaluation" element={<ModelEvaluation />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/pivot/:gameid" element={<PivotLive />} />
               <Route path="*" element={<PageShell><div className="flex flex-col items-center py-24 text-center"><p className="text-[13px] font-semibold tabular-nums text-accent">404</p><h1 className="mt-3 text-4xl font-semibold tracking-[-0.03em] text-slate-100 sm:text-5xl">This page is out of bounds.</h1><p className="mt-4 max-w-md text-[15px] leading-7 text-slate-400">It may have moved, or the address is incomplete.</p><div className="mt-8 flex flex-wrap justify-center gap-3"><Link to="/today" className="btn btn-primary btn-lg">Today’s games</Link><Link to="/" className="btn btn-secondary btn-lg">Home</Link></div></div></PageShell>} />
-          </Routes><Companion /><UpdateBanner /></CompanionProvider></TimepointProvider>
+          </Routes><AppChrome /></CompanionProvider></TeamColorsProvider></TimepointProvider>
       </BrowserRouter>
   );
 }

@@ -4,6 +4,7 @@ import "./index.css";
 import App from "./App";
 import { ThemeProvider } from "./context/ThemeProvider";
 import { applyTeamTheme, readFavoriteTeam } from "./lib/teamTheme";
+import { installTvRemote, isPhone, isTvApp } from "./lib/tvRemote";
 
 applyTeamTheme(readFavoriteTeam());
 
@@ -17,8 +18,23 @@ if (window.webkit?.messageHandlers?.courtside) {
   window.addEventListener("resize", syncFullScreen);
 }
 
-createRoot(document.getElementById("root")).render(
-  <StrictMode>
-    <ThemeProvider><App /></ThemeProvider>
-  </StrictMode>,
-);
+// The Google TV app (tv/) gets its own interface, built for a remote (src/tv), loaded only there.
+if (isTvApp()) {
+  installTvRemote();
+  import("./tv/TvApp").then(({ default: TvApp }) => createRoot(document.getElementById("root")).render(
+    <StrictMode><TvApp /></StrictMode>,
+  ));
+} else if (isPhone() || import.meta.env.VITE_STATIC === "1") {
+  // Phones get their own interface too (src/phone), also loaded only there. The static site (no server) has no
+  // desktop app to offer, so computers get the phone app there too, centered.
+  document.documentElement.classList.add("phone-app");
+  import("./phone/PhoneApp").then(({ default: PhoneApp }) => createRoot(document.getElementById("root")).render(
+    <StrictMode><PhoneApp /></StrictMode>,
+  ));
+} else {
+  createRoot(document.getElementById("root")).render(
+    <StrictMode>
+      <ThemeProvider><App /></ThemeProvider>
+    </StrictMode>,
+  );
+}

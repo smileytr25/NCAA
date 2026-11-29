@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { STREAMING_SERVICES, useStreamingServices } from "../lib/streaming";
+import TvSettings from "./TvSettings";
 
 /** The streaming services the person subscribes to; games on their networks get a button that searches that service. */
 export default function StreamingSettings() {
@@ -19,5 +20,6 @@ export default function StreamingSettings() {
             </div>
         </fieldset>
         <p className="mt-4 text-[12px] leading-5 text-slate-500">Saved in this browser. Regional sports networks aren’t matched, since carriage depends on your zip code. A recording only shows up if your service recorded it.</p>
+        <TvSettings />
     </section>;
 }

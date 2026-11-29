@@ -56,7 +56,7 @@ class VenuePredictionTests(unittest.TestCase):
     def test_api_uses_neutral_venue_and_returns_uncached_live_forecast(self):
         app = Flask(__name__)
         tree = ast.parse(Path('api.py').read_text())
-        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'game_prediction')
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('game_prediction', '_pregame_forecast')]
         game = dict(gameid='id', date='2026-11-02', away_team='A', home_team='B',
                     away_points=36, home_points=46, away_rank=14, home_rank=1)
         def attach(games):
@@ -69,7 +69,7 @@ class VenuePredictionTests(unittest.TestCase):
                          apply_ranking_perspective=apply_ranking_perspective,
                          jsonify=jsonify, _normalize=lambda x: x,
                          PREDICTION_SAMPLES=6000, PREDICTION_SIMS=60)
-        exec(compile(ast.Module(body=[node], type_ignores=[]), 'api.py', 'exec'), namespace)
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), 'api.py', 'exec'), namespace)
         with patch('modeling.data.game_location', return_value='away'), \
                 patch('modeling.game_prediction.get_or_create_prediction', return_value=default_prediction('A', 'B')) as predict, \
                 patch('modeling.game_prediction.get_or_create_metrics', return_value=metrics), \

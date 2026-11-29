@@ -175,10 +175,89 @@ final class ScriptBridge: NSObject, WKScriptMessageHandler {
     }
 }
 
+// MARK: - Fit the browser beside Pivot
+
+/// Finds the Chrome or Safari window showing a streaming site and moves it with AppleScript (macOS asks once for
+/// permission to control the browser). Bounds are AppleScript's: points from the top-left of the main screen.
+enum BrowserFit {
+    struct Window: Sendable { let bundle: String; let id: Int; let bounds: [Int] }
+
+    static let browsers = [("com.google.Chrome", "active tab"), ("com.apple.Safari", "current tab")]
+    static let queue = DispatchQueue(label: "local.courtside.browser-fit")
+
+    static func run(_ source: String) -> String? {
+        var error: NSDictionary?
+        let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
+        return error == nil ? result?.stringValue : nil
+    }
+
+    /// The first window, in a running Chrome then Safari, whose current tab is on one of ``hosts``.
+    static func find(hosts: [String]) -> Window? {
+        let list = hosts.map { "\"\($0)\"" }.joined(separator: ", ")
+        for (bundle, tab) in browsers where !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty {
+            let script = """
+            tell application id "\(bundle)"
+                repeat with w in windows
+                    try
+                        set u to URL of \(tab) of w
+                        repeat with h in {\(list)}
+                            if u contains h then
+                                set b to bounds of w
+                                return ((id of w) as text) & "," & (item 1 of b as text) & "," & (item 2 of b as text) & "," & (item 3 of b as text) & "," & (item 4 of b as text)
+                            end if
+                        end repeat
+                    end try
+                end repeat
+            end tell
+            return ""
+            """
+            let parts = (run(script) ?? "").split(separator: ",").compactMap { Int($0) }
+            if parts.count == 5 { return Window(bundle: bundle, id: parts[0], bounds: Array(parts[1...])) }
+        }
+        return nil
+    }
+
+    static func bounds(of window: Window) -> [Int]? {
+        let text = run("""
+        tell application id "\(window.bundle)"
+            set b to bounds of (first window whose id is \(window.id))
+            return (item 1 of b as text) & "," & (item 2 of b as text) & "," & (item 3 of b as text) & "," & (item 4 of b as text)
+        end tell
+        """) ?? ""
+        let parts = text.split(separator: ",").compactMap { Int($0) }
+        return parts.count == 4 ? parts : nil
+    }
+
+    @discardableResult
+    static func set(_ window: Window, to bounds: [Int]) -> Bool {
+        run("""
+        tell application id "\(window.bundle)"
+            set bounds of (first window whose id is \(window.id)) to {\(bounds.map(String.init).joined(separator: ", "))}
+            return "ok"
+        end tell
+        """) == "ok"
+    }
+
+    /// AppleScript bounds for a Cocoa rect (bottom-left origin on the primary screen).
+    static func scriptBounds(_ rect: NSRect) -> [Int] {
+        let top = (NSScreen.screens.first?.frame.maxY ?? rect.maxY)
+        return [Int(rect.minX.rounded()), Int((top - rect.maxY).rounded()), Int(rect.maxX.rounded()), Int((top - rect.minY).rounded())]
+    }
+}
+
+// MARK: - Watch with Pivot panel
+
+/// Pivot's slide-out panel: floats over other apps (full-screen video included) without taking focus from them,
+/// and only becomes key when you click into it to type a clock.
+final class PivotPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
 // MARK: - App
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, UNUserNotificationCenterDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, UNUserNotificationCenterDelegate {
     let config = Config.load()
     lazy var server = Server(config: config)
     var window: NSWindow!
@@ -187,6 +266,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     var pendingURL: URL?
     var tailTimer: Timer?
     var downloads: [ObjectIdentifier: URL] = [:]
+    // Watch with Pivot: the menu bar icon appears once you open or watch a live game.
+    var statusItem: NSStatusItem?
+    var watching: (gameid: String, title: String)?
+    var pivotPanel: PivotPanel?
+    var pivotWebView: WKWebView?
+    var pivotGame: String?
+    var pivotShown = false
+    /// The browser window Pivot resized, its original bounds, and the bounds Pivot gave it.
+    var fittedBrowser: (window: BrowserFit.Window, original: [Int], fitted: [Int])?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Set before launch finishes so a click on a notification that opened the app is delivered here.
@@ -231,7 +319,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if Notifier.settings(config: config)?.enabled == true { Notifier.installAgent() }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // While you're watching a game, closing the window keeps Courtside in the menu bar (like Docker).
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { statusItem == nil }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { window.makeKeyAndOrderFront(nil) }
+        return true
+    }
     func applicationWillTerminate(_ notification: Notification) { server.stop() }
 
     // MARK: Startup
@@ -470,6 +564,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         case "retry": server.stop(); launch()
         case "openLog": NSWorkspace.shared.open(logFile)
         case "print": printPage()
+        case "watching":
+            if let id = body["gameid"] as? String { setWatching(gameid: id, title: body["title"] as? String ?? "This game") }
+        case "openPivot":
+            if let id = body["gameid"] as? String {
+                setWatching(gameid: id, title: body["title"] as? String ?? "This game")
+                showPivot()
+            }
+        case "closePivot": hidePivot()
+        case "pivotScore": setStatusScore(body["score"] as? String)
         default: break
         }
     }
@@ -566,6 +669,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             item("Zoom In", #selector(zoomIn), "="),
             item("Zoom Out", #selector(zoomOut), "-"),
             .separator(),
+            item("Watch with Pivot", #selector(togglePivot), "p", [.command, .shift]),
+            .separator(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ])
         let windowMenu = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
@@ -598,6 +703,276 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         launch(target: current)
     }
 
+    // MARK: Watch with Pivot
+
+    var pivotSideLeft: Bool {
+        get { UserDefaults.standard.string(forKey: "pivotSide") == "left" }
+        set { UserDefaults.standard.set(newValue ? "left" : "right", forKey: "pivotSide") }
+    }
+
+    func setWatching(gameid: String, title: String) {
+        let changed = watching?.gameid != gameid
+        watching = (gameid, title)
+        if statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            if let button = item.button {
+                let image = NSImage(systemSymbolName: "basketball.fill", accessibilityDescription: "Courtside")
+                image?.isTemplate = true
+                button.image = image
+                button.imagePosition = .imageLeading
+                button.toolTip = "Courtside · Watch with Pivot"
+            }
+            statusItem = item
+        }
+        if changed { setStatusScore(nil) }
+        rebuildStatusMenu()
+        // Watching a different game while the panel is out: switch it over.
+        if changed, pivotShown { loadPivot(gameid) }
+    }
+
+    func rebuildStatusMenu() {
+        guard let statusItem else { return }
+        let menu = NSMenu()
+        let header = NSMenuItem(title: watching?.title ?? "No game", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(.separator())
+        let toggle = NSMenuItem(title: pivotShown ? "Hide Pivot" : "Watch with Pivot", action: #selector(togglePivot), keyEquivalent: "p")
+        toggle.keyEquivalentModifierMask = [.command, .shift]
+        toggle.target = self
+        menu.addItem(toggle)
+        let fit = NSMenuItem(title: "Fit Browser Beside Pivot", action: #selector(toggleFitBrowser), keyEquivalent: "")
+        fit.target = self
+        fit.state = fitBrowserEnabled ? .on : .off
+        menu.addItem(fit)
+        let side = NSMenuItem(title: pivotSideLeft ? "Move Pivot to the Right" : "Move Pivot to the Left", action: #selector(switchPivotSide), keyEquivalent: "")
+        side.target = self
+        menu.addItem(side)
+        menu.addItem(.separator())
+        let open = NSMenuItem(title: "Open Game in Courtside", action: #selector(openWatchedGame), keyEquivalent: "")
+        open.target = self
+        menu.addItem(open)
+        let stop = NSMenuItem(title: "Stop Watching", action: #selector(stopWatching), keyEquivalent: "")
+        stop.target = self
+        menu.addItem(stop)
+        statusItem.menu = menu
+    }
+
+    /// The score at your synced moment, next to the icon.
+    func setStatusScore(_ score: String?) {
+        guard let button = statusItem?.button else { return }
+        guard let score, !score.isEmpty else { button.attributedTitle = NSAttributedString(string: ""); return }
+        button.attributedTitle = NSAttributedString(string: " " + score, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+        ])
+    }
+
+    func makePivotPanel() -> PivotPanel {
+        let panel = PivotPanel(contentRect: NSRect(x: 0, y: 0, width: 380, height: 760),
+                               styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
+                               backing: .buffered, defer: false)
+        panel.title = "Pivot"
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.becomesKeyOnlyIfNeeded = true
+        // Above full-screen video, on every Space, and out of the Cmd-` cycle.
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.isMovableByWindowBackground = true
+        panel.minSize = NSSize(width: 320, height: 420)
+        panel.backgroundColor = NSColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1)
+        panel.delegate = self
+        panel.isReleasedWhenClosed = false
+
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .default()
+        configuration.userContentController.add(ScriptBridge(self), name: "courtside")
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.setValue(false, forKey: "drawsBackground")
+        if #available(macOS 13.3, *) { web.isInspectable = true }
+        panel.contentView = web
+        pivotWebView = web
+        return panel
+    }
+
+    func loadPivot(_ gameid: String) {
+        guard let web = pivotWebView else { return }
+        let path = "/pivot/" + (gameid.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? gameid)
+        web.load(URLRequest(url: URL(string: path, relativeTo: config.base)!.absoluteURL))
+        pivotGame = gameid
+    }
+
+    /// The panel's resting frame: full height of the screen you're on, along the chosen edge.
+    func pivotFrame(on screen: NSScreen, width: CGFloat) -> NSRect {
+        let visible = screen.visibleFrame, margin: CGFloat = 10
+        let x = pivotSideLeft ? visible.minX + margin : visible.maxX - width - margin
+        return NSRect(x: x, y: visible.minY + margin, width: width, height: visible.height - 2 * margin)
+    }
+
+    func pivotScreen() -> NSScreen {
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
+    }
+
+    func showPivot() {
+        guard let watching else { return }
+        let panel = pivotPanel ?? makePivotPanel()
+        pivotPanel = panel
+        if pivotGame != watching.gameid { loadPivot(watching.gameid) }
+        let screen = pivotScreen()
+        let width = pivotShown ? panel.frame.width : max(panel.minSize.width, min(panel.frame.width, 420))
+        let target = pivotFrame(on: screen, width: width)
+        if !pivotShown {
+            // Start just past the edge and slide in.
+            var start = target
+            start.origin.x += pivotSideLeft ? -(width + 20) : width + 20
+            panel.setFrame(start, display: false)
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.38
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1)
+                panel.animator().setFrame(target, display: true)
+                panel.animator().alphaValue = 1
+            }
+        } else {
+            panel.orderFrontRegardless()
+        }
+        pivotShown = true
+        rebuildStatusMenu()
+        fitBrowser(beside: target, on: screen)
+    }
+
+    func hidePivot() {
+        guard let panel = pivotPanel, pivotShown else { return }
+        pivotShown = false
+        rebuildStatusMenu()
+        restoreBrowser()
+        var end = panel.frame
+        end.origin.x += pivotSideLeft ? -(end.width + 20) : end.width + 20
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.28
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().setFrame(end, display: true)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated { if self?.pivotShown == false { panel.orderOut(nil) } }
+        })
+    }
+
+    // The panel's close button slides it away instead of destroying it (your sync is kept).
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === pivotPanel { hidePivot(); return false }
+        return true
+    }
+
+    @objc func togglePivot() {
+        if pivotShown { hidePivot(); return }
+        if watching == nil, showingSite, let path = webView.url?.path, path.hasPrefix("/games/") {
+            // From the app's own menu on a game page: watch that game.
+            let id = String(path.dropFirst("/games/".count))
+            setWatching(gameid: id.removingPercentEncoding ?? id, title: window.title)
+        }
+        showPivot()
+    }
+
+    @objc func switchPivotSide() {
+        pivotSideLeft.toggle()
+        if let panel = pivotPanel, pivotShown {
+            let screen = panel.screen ?? pivotScreen()
+            let target = pivotFrame(on: screen, width: panel.frame.width)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.3
+                panel.animator().setFrame(target, display: true)
+            }
+            fitBrowser(beside: target, on: screen)
+        }
+        rebuildStatusMenu()
+    }
+
+    // MARK: Fit the browser
+
+    var fitBrowserEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "pivotFitBrowser") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "pivotFitBrowser") }
+    }
+
+    @objc func toggleFitBrowser() {
+        fitBrowserEnabled.toggle()
+        if fitBrowserEnabled, pivotShown, let panel = pivotPanel {
+            fitBrowser(beside: panel.frame, on: panel.screen ?? pivotScreen())
+        } else if !fitBrowserEnabled {
+            restoreBrowser()
+        }
+        rebuildStatusMenu()
+    }
+
+    /// Resize the streaming window to fill the rest of ``screen`` beside the panel at ``panelFrame``. A full-screen
+    /// window is left as it is (Pivot floats over it); the window's own size is remembered for ``restoreBrowser``.
+    func fitBrowser(beside panelFrame: NSRect, on screen: NSScreen) {
+        guard fitBrowserEnabled else { return }
+        let visible = screen.visibleFrame, full = screen.frame, gap: CGFloat = 8
+        var area = visible
+        if pivotSideLeft { area.origin.x = panelFrame.maxX + gap; area.size.width = visible.maxX - area.minX }
+        else { area.size.width = panelFrame.minX - gap - visible.minX }
+        guard area.width > 400 else { return }
+        let target = BrowserFit.scriptBounds(area)
+        let fullBounds = BrowserFit.scriptBounds(full)
+        let known = fittedBrowser
+        let hosts = Array(Self.watchHosts)
+        BrowserFit.queue.async {
+            // The window Pivot fitted before, if it's still open; otherwise look for the streaming window again.
+            var window = known?.window, current = window.flatMap(BrowserFit.bounds(of:)), original = known?.original
+            if current == nil {
+                window = BrowserFit.find(hosts: hosts)
+                current = window?.bounds
+                original = nil
+            }
+            guard let window, let current else { return }
+            // Full screen: the window covers the whole display, menu bar included.
+            let isFull = current[0] <= fullBounds[0] && current[1] <= fullBounds[1] && current[2] >= fullBounds[2] && current[3] >= fullBounds[3]
+            guard !isFull, BrowserFit.set(window, to: target) else { return }
+            let saved = original ?? current
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.fittedBrowser = (window, saved, target) } }
+        }
+    }
+
+    /// Put the browser back as it was, unless you've moved or resized it since Pivot fitted it.
+    func restoreBrowser() {
+        guard let fitted = fittedBrowser else { return }
+        fittedBrowser = nil
+        BrowserFit.queue.async {
+            guard let current = BrowserFit.bounds(of: fitted.window), current == fitted.fitted else { return }
+            BrowserFit.set(fitted.window, to: fitted.original)
+        }
+    }
+
+    // Resizing the panel by hand refits the browser.
+    func windowDidEndLiveResize(_ notification: Notification) {
+        guard let panel = pivotPanel, (notification.object as? NSWindow) === panel, pivotShown else { return }
+        fitBrowser(beside: panel.frame, on: panel.screen ?? pivotScreen())
+    }
+
+    @objc func openWatchedGame() {
+        guard let watching else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        open(path: "/games/" + (watching.gameid.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? watching.gameid))
+    }
+
+    @objc func stopWatching() {
+        hidePivot()
+        watching = nil
+        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+        statusItem = nil
+        // With the window already closed there's nothing left on screen: quit as before.
+        if !window.isVisible { NSApp.terminate(nil) }
+    }
+
     @objc func printPage() {
         let info = NSPrintInfo.shared
         info.horizontalPagination = .automatic
@@ -617,12 +992,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         return (url.host == "127.0.0.1" || url.host == "localhost") && (url.port ?? 80) == config.port
     }
 
+    /// Streaming sites where you watch games. They open in Google Chrome when it's installed: Safari blanks protected
+    /// video in screen captures, which would keep Pivot from reading the game clock off your screen.
+    static let watchHosts: Set<String> = [
+        "tv.youtube.com", "www.youtube.com", "youtube.com", "play.hbomax.com", "www.fubo.tv", "www.paramountplus.com",
+        "www.peacocktv.com", "plus.espn.com",
+    ]
+    static let chromeBundle = "com.google.Chrome"
+
+    /// Settings → Watch in Chrome (``watch_browser`` in app-settings.json): on or off, and the profile to open.
+    func chromeChoice() -> (enabled: Bool, profile: String?) {
+        let file = config.repo.appendingPathComponent(".local/app-settings.json")
+        guard let data = try? Data(contentsOf: file),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let raw = json["watch_browser"] as? [String: Any] else { return (true, nil) }
+        var profile = raw["profile"] as? String
+        // Only a plain profile folder name ever reaches Chrome's command line.
+        if let name = profile, name.isEmpty || name.count > 64 || name.range(of: "^[A-Za-z0-9 _-]+$", options: .regularExpression) == nil {
+            profile = nil
+        }
+        return (raw["chrome"] as? Bool ?? true, profile)
+    }
+
+    /// Links off the site open in the default browser, except streaming sites, which open in Chrome in the chosen
+    /// profile (so you're signed in to YouTube TV, not dropped into Guest).
+    func openExternal(_ url: URL) {
+        let choice = chromeChoice()
+        guard choice.enabled, url.scheme == "https", let host = url.host?.lowercased(), Self.watchHosts.contains(host),
+              let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.chromeBundle) else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        let fallback: @Sendable (Error?) -> Void = { error in
+            if error != nil { Task { @MainActor in NSWorkspace.shared.open(url) } }
+        }
+        guard let profile = choice.profile else {
+            NSWorkspace.shared.open([url], withApplicationAt: chrome, configuration: configuration) { _, error in fallback(error) }
+            return
+        }
+        // A new Chrome process with the profile flag hands the link to the running Chrome (like `open -na`).
+        configuration.createsNewApplicationInstance = true
+        configuration.arguments = ["--profile-directory=\(profile)", url.absoluteString]
+        NSWorkspace.shared.openApplication(at: chrome, configuration: configuration) { _, error in fallback(error) }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if action.shouldPerformDownload { return decisionHandler(.download) }
         if isLocal(url) || action.targetFrame?.isMainFrame == false { return decisionHandler(.allow) }
-        NSWorkspace.shared.open(url)  // Links off the site open in the default browser.
+        openExternal(url)
         decisionHandler(.cancel)
     }
 
@@ -639,6 +1060,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard webView === self.webView else { return }  // Pivot's panel just shows its own loading state.
         // The API is restarting (e.g. after an update): wait for it, then return to the same page.
         let nsError = error as NSError
         guard showingSite, nsError.domain == NSURLErrorDomain,
@@ -695,7 +1117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url {
-            if isLocal(url) { webView.load(action.request) } else { NSWorkspace.shared.open(url) }
+            if isLocal(url) { webView.load(action.request) } else { openExternal(url) }
         }
         return nil
     }

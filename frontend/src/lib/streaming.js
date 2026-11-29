@@ -88,3 +88,35 @@ export function useStreamingServices() {
     }, []);
     return { selected, toggle };
 }
+
+const TV_KEY = "courtside-tv:v1";
+const TV_EVENT = "courtside-tv";
+
+function readTv() {
+    try {
+        const value = JSON.parse(localStorage.getItem(TV_KEY) || "null");
+        return value?.host && ["google", "roku"].includes(value.kind)
+            ? { kind: value.kind, host: String(value.host), name: String(value.name || "TV") } : null;
+    } catch { return null; }
+}
+
+/** The TV chosen in Settings ({ kind: "google" | "roku", host, name } or null), shared live like the service list. */
+export function useTv() {
+    const [tv, setTvState] = useState(() => readTv());
+    useEffect(() => {
+        const sync = () => setTvState(readTv());
+        window.addEventListener(TV_EVENT, sync);
+        window.addEventListener("storage", sync);
+        return () => { window.removeEventListener(TV_EVENT, sync); window.removeEventListener("storage", sync); };
+    }, []);
+    const setTv = useCallback((value) => {
+        const next = value ? { kind: value.kind, host: value.host, name: value.name } : null;
+        try {
+            if (next) localStorage.setItem(TV_KEY, JSON.stringify(next));
+            else localStorage.removeItem(TV_KEY);
+        } catch { /* Applies for this visit only. */ }
+        setTvState(next);
+        window.dispatchEvent(new Event(TV_EVENT));
+    }, []);
+    return { tv, setTv };
+}

@@ -1,4 +1,7 @@
 const base = (import.meta.env?.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
+// The static site (GitHub Pages, no server): requests are answered from published files and ESPN (src/static).
+const STATIC_SITE = import.meta.env?.VITE_STATIC === "1";
+const staticApi = () => import("../static/staticApi");
 
 // Bump when response semantics change; discard cached games with missing logos.
 const CACHE_PREFIX = "courtside-api-cache:v41:";
@@ -89,9 +92,14 @@ export async function getData(path, params = {}) {
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     const timeoutMs = path === "/espn/status" ? 8000 : 20000;
     const timeout = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-    const request = fetch(url, controller ? { signal: controller.signal } : undefined).then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    const answer = STATIC_SITE
+        ? staticApi().then(({ staticGet }) => staticGet(path, params))
+        : fetch(url, controller ? { signal: controller.signal } : undefined).then(async (response) => {
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+            return data;
+        });
+    const request = answer.then((data) => {
         writeCache(key, data, cacheTtl(path));
         return data;
     }).catch((error) => {
@@ -108,6 +116,7 @@ export async function getData(path, params = {}) {
 }
 
 export async function sendData(path, options = {}) {
+    if (STATIC_SITE) throw new Error("That needs Courtside on your Mac");
     const url = buildUrl(path, options.params || {});
     const response = await fetch(url, {
         method: options.method || "POST",

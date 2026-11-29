@@ -1,0 +1,189 @@
+/*
+ * Courtside on the TV (src/tv): a 10-foot interface, laid out for a 960x540 CSS viewport (a 1080p Google TV) and
+ * driven by a remote. Everything here is scoped under .tv-app, which only the TV app sets.
+ *
+ * Focus is the only pointer: whatever is focused grows slightly and gets a white ring, so it can be found from
+ * across the room. Content stays inside a title-safe margin.
+ */
+.tv-app {
+    --tv-bg: #0b0b0d;
+    --tv-surface: #17171a;
+    --tv-surface-2: #202025;
+    --tv-line: rgb(255 255 255 / 0.08);
+    --tv-text: #f4f6f8;
+    --tv-muted: #a3adbb;
+    --tv-dim: #6b7482;
+    --tv-live: #ff5f57;
+    --tv-rail: 64px;
+    --tv-pad-x: 40px;
+    color-scheme: dark;
+    background: var(--tv-bg);
+}
+.tv-app body { background: var(--tv-bg); color: var(--tv-text); overflow-x: hidden; }
+.tv-app, .tv-app * { cursor: none !important; }
+.tv-app *:focus { outline: none; }
+.tv-app ::-webkit-scrollbar { display: none; }
+
+/* ---------- Focus ---------- */
+.tv-focusable {
+    position: relative;
+    transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease, opacity 160ms ease;
+    scroll-margin: 72px 48px 48px 96px;
+}
+.tv-focusable:focus {
+    transform: scale(1.045);
+    box-shadow: 0 0 0 3px #fff, 0 14px 34px rgb(0 0 0 / 0.55);
+    z-index: 2;
+}
+.tv-focusable.tv-flat:focus { transform: none; }
+
+/* ---------- Shell ---------- */
+.tv-main {
+    min-height: 100vh;
+    padding: 28px var(--tv-pad-x) 48px calc(var(--tv-rail) + 28px);
+}
+.tv-rail {
+    position: fixed; inset: 0 auto 0 0; z-index: 20;
+    width: var(--tv-rail);
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 24px 10px;
+    background: linear-gradient(90deg, rgb(11 11 13 / 0.98), rgb(11 11 13 / 0.9));
+    border-right: 1px solid var(--tv-line);
+    transition: width 200ms ease, box-shadow 200ms ease;
+    overflow: hidden;
+}
+.tv-rail:focus-within { width: 230px; background: #0d0d10; box-shadow: 24px 0 60px rgb(0 0 0 / 0.75); }
+.tv-rail-brand { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 10px; margin-bottom: 18px; white-space: nowrap; }
+.tv-rail-brand span { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; opacity: 0; transition: opacity 160ms; }
+.tv-rail:focus-within .tv-rail-brand span { opacity: 1; }
+.tv-rail-link {
+    display: flex; align-items: center; gap: 14px;
+    height: 44px; padding: 0 12px; border-radius: 12px;
+    color: var(--tv-muted); white-space: nowrap; font-size: 15px; font-weight: 550;
+}
+.tv-rail-link svg { flex: none; }
+.tv-rail-link span { opacity: 0; transition: opacity 160ms; }
+.tv-rail:focus-within .tv-rail-link span { opacity: 1; }
+.tv-rail-link[aria-current="page"] { color: var(--tv-text); background: var(--tv-surface-2); }
+.tv-rail-link[aria-current="page"] svg { color: var(--color-accent); }
+.tv-rail-link:focus { background: #fff; color: #0b0b0d; transform: none; box-shadow: none; }
+.tv-rail-link:focus svg { color: #0b0b0d; }
+.tv-rail-spacer { flex: 1; }
+
+.tv-clock {
+    position: fixed; top: 22px; right: var(--tv-pad-x); z-index: 10;
+    display: flex; align-items: center; gap: 10px;
+    font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tv-muted);
+    text-shadow: 0 1px 8px rgb(0 0 0 / 0.8);
+}
+
+/* ---------- Type ---------- */
+.tv-title { font-size: 30px; font-weight: 680; letter-spacing: -0.025em; line-height: 1.1; }
+.tv-heading { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.tv-caption { font-size: 13px; color: var(--tv-dim); }
+.tv-eyebrow { font-size: 12px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-accent); }
+.tv-num { font-variant-numeric: tabular-nums; }
+
+/* ---------- Rows ---------- */
+.tv-row { margin-top: 30px; }
+.tv-row-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.tv-row-scroller {
+    position: relative; display: flex; gap: 14px;
+    overflow-x: auto; overflow-y: visible;
+    padding: 10px 12px; margin: -10px -12px;
+    scroll-padding: 0 48px;
+}
+.tv-grid { display: grid; gap: 14px; }
+
+/* ---------- Surfaces ---------- */
+.tv-card { background: var(--tv-surface); border-radius: 16px; }
+.tv-panel { background: var(--tv-surface); border-radius: 18px; padding: 20px 22px; }
+.tv-panel.tv-focusable:focus { transform: none; box-shadow: 0 0 0 3px rgb(255 255 255 / 0.85); }
+
+/* ---------- Game tile ---------- */
+.tv-game {
+    flex: none; width: 262px; padding: 14px 16px 14px;
+    display: flex; flex-direction: column; gap: 9px;
+}
+.tv-game-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--tv-muted); }
+.tv-game-status .tv-network { color: var(--tv-dim); font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-game-team { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tv-game-team .tv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; }
+.tv-game-team .tv-rank { font-size: 12px; font-weight: 650; color: var(--tv-dim); margin-right: 4px; }
+.tv-game-team .tv-score { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tv-game-team.tv-trailing .tv-name, .tv-game-team.tv-trailing .tv-score { color: var(--tv-dim); }
+.tv-live-text { color: var(--tv-live); }
+.tv-live-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--tv-live); flex: none; animation: tv-pulse 1.6s ease-in-out infinite; }
+@keyframes tv-pulse { 50% { opacity: 0.35; } }
+
+/* ---------- Buttons and chips ---------- */
+.tv-button {
+    display: inline-flex; align-items: center; gap: 10px;
+    height: 46px; padding: 0 22px; border-radius: 999px;
+    background: rgb(255 255 255 / 0.12); color: var(--tv-text);
+    font-size: 15.5px; font-weight: 620; white-space: nowrap;
+}
+/* Only what's focused is white; the main action is a brighter glass until then. */
+.tv-button.tv-primary { background: rgb(255 255 255 / 0.24); }
+.tv-button:focus { background: #fff; color: #0b0b0d; }
+.tv-button[disabled] { opacity: 0.5; }
+.tv-chip {
+    flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    min-width: 76px; height: 54px; padding: 0 16px; border-radius: 14px;
+    background: var(--tv-surface); color: var(--tv-muted); font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.tv-chip[aria-selected="true"], .tv-chip[aria-pressed="true"] { background: var(--tv-surface-2); color: var(--tv-text); box-shadow: inset 0 -3px 0 var(--color-accent); }
+.tv-chip:focus { background: #fff; color: #0b0b0d; box-shadow: none; }
+.tv-chip.tv-chip-short { height: 42px; flex-direction: row; }
+.tv-chip small { font-size: 11.5px; font-weight: 550; opacity: 0.75; }
+
+/* ---------- Tabs ---------- */
+.tv-tabs { display: flex; gap: 6px; }
+.tv-tab {
+    height: 42px; padding: 0 20px; border-radius: 999px;
+    font-size: 15.5px; font-weight: 620; color: var(--tv-muted);
+}
+.tv-tab[aria-selected="true"] { color: var(--tv-text); background: var(--tv-surface-2); }
+.tv-tab:focus { background: #fff; color: #0b0b0d; transform: none; box-shadow: none; }
+
+/* ---------- Hero (home and game) ---------- */
+.tv-hero {
+    position: relative; overflow: hidden; border-radius: 22px;
+    background:
+        radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--viz-away, #3987e5) 55%, transparent), transparent 60%),
+        radial-gradient(120% 140% at 100% 100%, color-mix(in srgb, var(--viz-home, #d95926) 55%, transparent), transparent 60%),
+        #141417;
+}
+.tv-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.35)); pointer-events: none; }
+.tv-hero > * { position: relative; z-index: 1; }
+.tv-hero-score { font-size: 64px; font-weight: 720; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; line-height: 1; }
+.tv-hero-team { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; min-width: 0; }
+.tv-hero-team .tv-name { font-size: 21px; font-weight: 660; letter-spacing: -0.01em; max-width: 240px; }
+.tv-logo-plate { display: flex; align-items: center; justify-content: center; border-radius: 999px; background: rgb(255 255 255 / 0.92); box-shadow: 0 8px 26px rgb(0 0 0 / 0.35); }
+
+/* A chance bar: away's share in its color, home's in its. */
+.tv-chance { display: flex; height: 8px; gap: 3px; border-radius: 999px; overflow: hidden; }
+.tv-chance > span { transition: flex-grow 600ms ease; }
+
+/* ---------- Tables ---------- */
+.tv-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.tv-table th { font-size: 11.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tv-dim); text-align: right; padding: 0 6px 8px; }
+.tv-table th:first-child, .tv-table td:first-child { text-align: left; padding-left: 0; }
+.tv-table td { font-size: 14.5px; color: var(--tv-muted); text-align: right; padding: 7px 6px; border-top: 1px solid var(--tv-line); white-space: nowrap; }
+.tv-table td.tv-strong { color: var(--tv-text); font-weight: 650; }
+.tv-table tr.tv-group td { border-top: none; padding-top: 14px; font-size: 11.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tv-dim); }
+
+/* ---------- Loading ---------- */
+.tv-skeleton { background: linear-gradient(90deg, var(--tv-surface) 0%, var(--tv-surface-2) 50%, var(--tv-surface) 100%); background-size: 200% 100%; animation: tv-shimmer 1.4s linear infinite; border-radius: 16px; }
+@keyframes tv-shimmer { to { background-position: -200% 0; } }
+
+.tv-toast {
+    position: fixed; left: 50%; bottom: 36px; z-index: 30; transform: translateX(-50%);
+    padding: 14px 24px; border-radius: 999px; background: #fff; color: #0b0b0d;
+    font-size: 15px; font-weight: 620; box-shadow: 0 16px 40px rgb(0 0 0 / 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tv-focusable, .tv-rail, .tv-chance > span { transition: none; }
+    .tv-focusable:focus { transform: none; }
+}

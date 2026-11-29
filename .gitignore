@@ -18,6 +18,8 @@ lerna-debug.log*
 
 frontend/node_modules
 frontend/dist
+frontend/dist-static
+site/
 dist-ssr
 *.local
 
@@ -46,3 +48,6 @@ desktop/dist/
 
 # The SQLite snapshot lives on the data branch (utility/data_branch.py), not in main's history
 data/sqlite/
+
+# TV overlay build scratch (tv/build.sh); the signed APK itself is checked in
+tv/build/

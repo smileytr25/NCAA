@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import GameSheet from "./GameSheet";
 import GameSheetCharts from "./GameSheetCharts";
 import TeamProfile from "./TeamProfile";
+import { MatchupColors, TeamColor, TeamColorsContext } from "../../context/TeamColorsContext";
 import { formatDate } from "../../lib/api";
 
 /*
@@ -52,9 +53,9 @@ export function BookToc({ pages }) {
 }
 
 /** One team's chapter: its one-page season profile, then two pages for every game it played (the sheet, then players and lineups). */
-export function BookChapter({ chapter, summary, pages, season }) {
-    return <article className="book-chapter">
-        <TeamProfile chapter={chapter} data={summary} season={season} />
+export function BookChapter({ chapter, summary, pages, season, colors = {} }) {
+    return <TeamColorsContext.Provider value={colors}><article className="book-chapter">
+        <TeamColor team={chapter.team}><TeamProfile chapter={chapter} data={summary} season={season} /></TeamColor>
         {chapter.games.map((game) => {
             const page = pages[game.gameid];
             // Every game takes exactly two pages (the sheet, then players and lineups), so page numbers stay predictable.
@@ -62,11 +63,12 @@ export function BookChapter({ chapter, summary, pages, season }) {
                 <h3 className="text-[15px] font-semibold text-slate-100">{chapter.team} · {gameTitle(game)}</h3>
                 <p className="mt-2 text-[12px] text-slate-500">This game’s Analytics page is not saved yet.</p>
             </section>)}</Fragment>;
-            return <Fragment key={game.gameid}>
-                <GameSheet store={page.store} report={page.report?.assessment} us={chapter.team} watch={page.watch}
+            const { away, home } = page.store?.teams || {};
+            return <MatchupColors key={game.gameid} a={chapter.team} b={chapter.team === away ? home : away}>
+                <GameSheet store={page.store} report={page.report?.assessment} us={chapter.team} watch={page.watch} winProbability={page.win_probability}
                     title={gameTitle(game)} result={game.result ? `${game.result} ${game.score}` : null} />
                 <GameSheetCharts store={page.store} us={chapter.team} title={gameTitle(game)} />
-            </Fragment>;
+            </MatchupColors>;
         })}
-    </article>;
+    </article></TeamColorsContext.Provider>;
 }

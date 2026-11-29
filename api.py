@@ -144,7 +144,13 @@ app.teardown_appcontext(close_query_connection)
 
 # Version and update controls; also serves frontend/dist when NCAA_SERVE_FRONTEND=1 (the desktop app).
 from utility.desktop_api import register as register_desktop_routes
+# On a cloud server (NCAA_CLOUD=1): every request needs the access key, and the Mac-only routes are off.
+from utility.cloud import install as install_cloud_gate
+install_cloud_gate(app)
 register_desktop_routes(app)
+# Phone -> TV: the phone opens games on the TV app through whichever server they share.
+from utility.remote import blueprint as remote_blueprint
+app.register_blueprint(remote_blueprint)
 
 from utility.sqlite_sync import SNAPSHOTS
 from modeling.model_prediction import MODEL_DIR, load_models
@@ -988,7 +994,16 @@ def game_detail(gameid):
         FROM display_games g WHERE g.gameid = %s ORDER BY date DESC LIMIT 1
     """, (gameid,), one=True)
     if game is None:
-        return jsonify({"error": "Game not found"}), 404
+        # Live, or final on ESPN before the next-day box score: the schedule row, scored from ESPN below.
+        game = _query(f"""
+            SELECT s.gameid, s.date, s.season, s.team AS away_team, s.opponent AS home_team,
+                   NULL::integer AS away_points, NULL::integer AS home_points,
+                   {_logo_sql('s.opponent')} AS home_logo, {_logo_sql('s.team')} AS away_logo,
+                   {_schedule_ap_rank_sql('s.team')} AS away_rank, {_schedule_ap_rank_sql('s.opponent')} AS home_rank
+            FROM display_schedule s WHERE s.gameid = %s AND s.location = 'away' ORDER BY s.date DESC LIMIT 1
+        """, (gameid,), one=True)
+        if game is None:
+            return jsonify({"error": "Game not found"}), 404
     records = _query("""
         SELECT sides.team,
                COUNT(g.gameid) FILTER (WHERE g.winner = sides.team) AS wins,
@@ -1011,39 +1026,21 @@ def game_detail(gameid):
     return jsonify({"game": game, "players": players})
 
 
-@app.get("/api/games/<gameid>/prediction")
-def game_prediction(gameid):
-    """Return the pregame score distribution and the completed game's outcome."""
-    import pandas as pd
+def _pregame_forecast(game):
+    """The pregame (prediction, metrics) for a game: cached when available, otherwise computed and stored."""
     from modeling.form_projection import estimate_matchup
-    from modeling.data import load_history, game_location, load_net_rankings
     from modeling.game_prediction import (
         get_or_create_metrics,
         get_or_create_prediction,
         matchup_distribution_metrics,
         store_metrics,
     )
-
-    game = _query("""
-        SELECT gameid, date, home_team, away_team, home_points, away_points,
-               home_rank, away_rank
-        FROM display_games WHERE gameid = %s ORDER BY date DESC LIMIT 1
-    """, (gameid,), one=True)
-    if game is None:
-        game = _query("""SELECT gameid, date, season, team AS away_team, opponent AS home_team,
-                        team_rank AS away_rank, opponent_rank AS home_rank,
-                        NULL::integer AS away_points, NULL::integer AS home_points
-                        FROM display_schedule WHERE gameid=%s AND location='away' ORDER BY date DESC LIMIT 1""",
-                      (gameid,), one=True)
-        if game is None:
-            return jsonify({"error": "Game not found"}), 404
-
-    _attach_watch_options([game])
+    from modeling.data import game_location
 
     target = date.fromisoformat(str(game["date"])[:10])
     history, net, adjusted_model, kenpom = _prediction_inputs(target.isoformat())
     with closing(get_db_connection()) as connection:
-        location = game_location(connection, gameid, game["away_team"], "away")
+        location = game_location(connection, game["gameid"], game["away_team"], "away")
         if game.get('neutral_site') is True:
             location = 'neutral'
         try:
@@ -1082,6 +1079,30 @@ def game_prediction(gameid):
                 connection.rollback()
                 app.logger.exception('Could not archive this pregame forecast')
 
+    return prediction, metrics
+
+
+@app.get("/api/games/<gameid>/prediction")
+def game_prediction(gameid):
+    """Return the pregame score distribution and the completed game's outcome."""
+    game = _query("""
+        SELECT gameid, date, home_team, away_team, home_points, away_points,
+               home_rank, away_rank
+        FROM display_games WHERE gameid = %s ORDER BY date DESC LIMIT 1
+    """, (gameid,), one=True)
+    if game is None:
+        game = _query("""SELECT gameid, date, season, team AS away_team, opponent AS home_team,
+                        team_rank AS away_rank, opponent_rank AS home_rank,
+                        NULL::integer AS away_points, NULL::integer AS home_points
+                        FROM display_schedule WHERE gameid=%s AND location='away' ORDER BY date DESC LIMIT 1""",
+                      (gameid,), one=True)
+        if game is None:
+            return jsonify({"error": "Game not found"}), 404
+
+    _attach_watch_options([game])
+
+    prediction, metrics = _pregame_forecast(game)
+
     metrics = apply_ranking_perspective(metrics, game["away_team"], game["home_team"], game.get("away_rank"), game.get("home_rank"))
 
     from modeling.live_projection import live_projection
@@ -1118,6 +1139,108 @@ def game_prediction(gameid):
         },
     }))
 
+
+def _espn_game_row(gameid):
+    """A game's teams, date and ESPN listing (played or scheduled), or None."""
+    game = _query("""SELECT gameid, date, home_team, away_team, home_points, away_points
+                     FROM display_games WHERE gameid = %s ORDER BY date DESC LIMIT 1""", (gameid,), one=True)
+    if game is None:
+        game = _query("""SELECT gameid, date, team AS away_team, opponent AS home_team,
+                         NULL::integer AS away_points, NULL::integer AS home_points
+                         FROM display_schedule WHERE gameid=%s AND location='away' ORDER BY date DESC LIMIT 1""",
+                      (gameid,), one=True)
+    if game is not None:
+        _attach_watch_options([game])
+    return game
+
+
+@app.get("/api/games/<gameid>/win-probability")
+def game_win_probability_route(gameid):
+    """The away team's win probability after every score change, final or live (refetched every 20 seconds)."""
+    from utility.game_win_probability import game_win_probability, stored_prediction
+    game = _espn_game_row(gameid)
+    if game is None:
+        return jsonify({"error": "Game not found"}), 404
+    if game.get('espn_status_state') == 'pre':
+        return jsonify({"series": None, "reason": "the game has not started"})
+    with closing(get_db_connection()) as connection:
+        prediction = stored_prediction(connection, game)
+    if prediction is None:
+        prediction, _ = _pregame_forecast(game)
+    with closing(get_db_connection()) as connection:
+        series, reason = game_win_probability(connection, game, prediction)
+    return jsonify(_normalize({"series": series, "reason": reason}))
+
+
+@app.get("/api/games/<gameid>/live")
+def game_live(gameid):
+    """ESPN's view of a game: status, line score, team stats, box score and recent plays (live: 20-second cache)."""
+    from utility.espn_game_center import game_center
+    from utility.game_win_probability import espn_game
+    game = _espn_game_row(gameid)
+    if game is None:
+        return jsonify({"error": "Game not found"}), 404
+    if game.get('espn_status_state') == 'pre':
+        return jsonify({"center": None, "reason": "the game has not started"})
+    with closing(get_db_connection()) as connection:
+        context, reason = espn_game(connection, game)
+    if context is None:
+        return jsonify({"center": None, "reason": reason})
+    return jsonify(_normalize({"center": game_center(context, game["away_team"], game["home_team"]), "reason": None}))
+
+
+@app.get("/api/games/<gameid>/pivot-live")
+def game_pivot_live(gameid):
+    """Watch with Pivot: the play-by-play on a wall-clock timeline, with Pivot's comments (live: 20-second cache)."""
+    from utility.game_win_probability import espn_game, stored_prediction
+    from utility.game_assessment_context import _mappings, _prediction_teams
+    from utility.game_broadcasts import alias_index
+    from utility.pivot_live import watch_feed
+    game = _espn_game_row(gameid)
+    if game is None:
+        return jsonify({"error": "Game not found"}), 404
+    base = dict(gameid=gameid, away_team=game["away_team"], home_team=game["home_team"], date=str(game["date"])[:10])
+    if game.get('espn_status_state') == 'pre':
+        return jsonify({"feed": None, "game": base, "reason": "the game has not started",
+                        "scheduled_at": game.get('espn_scheduled_at')})
+    with closing(get_db_connection()) as connection:
+        prediction = stored_prediction(connection, game)
+    if prediction is None:
+        forecast, _ = _pregame_forecast(game)
+        with closing(get_db_connection()) as connection:
+            prediction = _prediction_teams(forecast, base, alias_index(_mappings(connection))) if forecast else None
+    with closing(get_db_connection()) as connection:
+        context, reason = espn_game(connection, game)
+    if context is None:
+        return jsonify({"feed": None, "game": base, "reason": reason})
+    season = None
+    try:  # Season averages and KenPom (games before this one); the feed works without them.
+        from utility.espn_game_center import _players, _teams
+        from utility.pivot_analytics import season_context
+        teams, side_of = _teams(context['payload'], context['mapped'], game["away_team"], game["home_team"])
+        _players(context['payload'], teams, side_of)
+        roster = {player['id']: dict(name=player['name'], side=side) for side, team in teams.items()
+                  for player in team.get('players') or [] if player.get('id')}
+        with closing(get_db_connection()) as connection:
+            season = season_context(connection, base, context['mapped'].get('ids') or {}, roster)
+    except Exception:  # noqa: BLE001 - extra context only
+        app.logger.exception("Pivot season context failed for %s", gameid)
+    feed = watch_feed(context, game["away_team"], game["home_team"], prediction, season)
+    return jsonify(_normalize({"feed": feed, "game": base, "reason": None}))
+
+
+
+@app.get("/api/team-colors")
+def team_colors_route():
+    """ESPN primary and secondary colors for every team we have games for (the frontend picks matchup pairs)."""
+    from utility.team_colors import team_colors
+
+    def names():
+        rows = _query("""SELECT away_team AS team FROM display_games UNION SELECT home_team FROM display_games
+                         UNION SELECT team FROM display_schedule""")
+        return sorted({row["team"] for row in rows if row.get("team")})
+    with closing(get_db_connection()) as connection:
+        return jsonify({"teams": team_colors(connection, names)})
 
 @app.get("/api/model/evaluation")
 def model_evaluation():
@@ -1443,6 +1566,14 @@ def booklet_page(gameid):
                                  source_url=listing.get('source_url'))
     except Exception:  # noqa: BLE001 - watch info is optional on a booklet page
         app.logger.exception('Could not load watch info for %s', gameid)
+    page['win_probability'] = None
+    try:  # Only a forecast already on file: computing one per page would stall a full-book export.
+        from utility.game_win_probability import game_win_probability, stored_prediction
+        game = dict(gameid=gameid, date=page['game_date'], away_team=page['away_team'], home_team=page['home_team'])
+        with query_connection() as connection:
+            page['win_probability'], _ = game_win_probability(connection, game, stored_prediction(connection, game))
+    except Exception:  # noqa: BLE001 - the chart is optional on a booklet page
+        app.logger.exception('Could not build win probability for %s', gameid)
     return jsonify(dict(page, report=None))
 
 

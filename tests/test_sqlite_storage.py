@@ -124,8 +124,10 @@ class SQLiteWorkflowTests(unittest.TestCase):
     def test_every_data_job_uses_sqlite_publisher_and_no_neon_secret(self):
         import yaml
         root = Path(__file__).resolve().parents[1]
+        # Not data jobs: code checks, and the static site (it reads the snapshot and publishes to Pages, never writes).
+        not_data_jobs = {'ci', 'static-site'}
         for path in (root / '.github/workflows').glob('*.yml'):
-            if path.stem == 'ci': continue
+            if path.stem in not_data_jobs: continue
             text = path.read_text()
             workflow = yaml.safe_load(text)
             self.assertNotIn('secrets.DATABASE_URL', text)
