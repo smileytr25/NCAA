@@ -255,6 +255,8 @@
     }
     .live-dot { position: relative; width: 7px; height: 7px; border-radius: 999px; background: var(--color-live); flex: none; }
     .live-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: live-ping 1.8s var(--ease-out) infinite; }
+    .wp-ping { transform-box: fill-box; transform-origin: center; animation: live-ping 1.8s var(--ease-out) infinite; }
+    .play-new { animation: fade-rise 420ms var(--ease-out) both; }
 
     /* Segmented control & tabs ------------------------------------- */
     .segmented {
@@ -481,7 +483,7 @@
        transition every inherited `visibility` change and keep freshly opened
        overlays unfocusable for a frame. */
     *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; }
-    .live-dot::after { animation: none; }
+    .live-dot::after, .wp-ping { animation: none; }
 }
 
 .team-wallpaper {
@@ -560,4 +562,34 @@ html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(inp
     .booklet-page { break-before: page; box-shadow: none !important; }
     .booklet-chapter-head { break-after: avoid; }
     figure, table, dl { break-inside: avoid; }
+}
+
+/* Watch with Pivot (/pivot/:gameid): a narrow window or the Mac app's slide-out panel. */
+.pivot-window, .pivot-window body { overflow: hidden; }
+/* On the TV (tv/ overlay): the video shows faintly at the panel's edge, and nothing waits on a pointer. */
+.pivot-tv, .pivot-tv body { background: transparent; }
+.pivot-tv .pivot-root { background: rgb(21 21 23 / 0.93); box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.08); }
+.pivot-tv * { cursor: none !important; }
+/* Side by side: the video's window shows through the hole; black bars fill above and below it. */
+.pivot-frame { position: fixed; inset: 0; display: flex; }
+.pivot-frame[data-side="left"] { flex-direction: row-reverse; }
+.pivot-frame-video { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.pivot-frame-hole { flex: none; height: calc((1 - var(--split)) * 100vw * 9 / 16 - 2px); margin: 1px 0; }
+.pivot-frame-bar { display: flex; min-height: 0; flex: 1; align-items: center; background: #000; padding: 0 28px; }
+.pivot-frame-ticker { font-size: 15px; line-height: 1.4; color: rgb(241 245 249);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pivot-frame-ticker svg { display: inline; margin: 0 8px 0 0; vertical-align: -2px; }
+.pivot-frame .pivot-root { flex: none; width: calc(var(--split) * 100vw); background: #151517; }
+.pivot-titlebar { padding-top: 12px; }
+.desktop-app .pivot-titlebar { padding-top: 32px; -webkit-user-select: none; user-select: none; }
+.pivot-bar { transition: width 600ms var(--ease-out); }
+.pivot-comment-fresh { animation: pivot-arrive 520ms var(--ease-out) both; }
+@keyframes pivot-arrive {
+    from { opacity: 0; transform: translateY(-6px); box-shadow: inset 0 0 0 1px var(--color-accent); }
+    60% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 60%, transparent); }
+    to { opacity: 1; transform: none; box-shadow: inset 0 0 0 1px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pivot-comment-fresh { animation: none; }
+    .pivot-bar { transition: none; }
 }

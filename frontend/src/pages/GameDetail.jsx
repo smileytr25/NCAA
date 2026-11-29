@@ -1,10 +1,20 @@
+import { useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Sparkles } from "lucide-react";
 import WatchOptions from "../components/WatchOptions";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
 import { BackLink, DataState, PageShell, PlayerPortrait, SectionHeading, SkeletonRows, TeamMark } from "../components/ui";
 import GamePredictionDistribution from "../components/GamePredictionDistribution";
+import WinProbabilityChart from "../components/WinProbabilityChart";
 import AssessButton from "../components/companion/AssessButton";
+import LineScore from "../components/game/LineScore";
+import TeamStatsCompare from "../components/game/TeamStatsCompare";
+import PlayByPlay from "../components/game/PlayByPlay";
+import EspnBoxScore from "../components/game/EspnBoxScore";
+import { statusLine } from "../lib/gameCenter";
+import { announceWatching, openPivot } from "../lib/desktop";
+import { MatchupColors } from "../context/TeamColorsContext";
 
 function BoxTable({ team, logo, players }) {
     return <section className="mt-12">
@@ -31,34 +41,69 @@ function Side({ team, logo, rank, record, won }) {
 
 function GameDetail() {
     const { gameid } = useParams();
-    const { data, loading, error } = useApi(`/games/${encodeURIComponent(gameid)}`);
-    const { data: prediction } = useApi(`/games/${encodeURIComponent(gameid)}/prediction`);
+    const id = encodeURIComponent(gameid);
+    const { data, loading, error } = useApi(`/games/${id}`);
+    const { data: prediction, loading: predictionLoading } = useApi(`/games/${id}/prediction`);
     const game = data?.game;
-    const awayWon = game && Number(game.away_points) > Number(game.home_points);
+    const live = game?.espn_status_state === "in" || game?.score_status === "in_progress";
+    // ESPN's live view: every 15 seconds during the game; once for a final (served from the play-by-play cache).
+    const { data: espn } = useApi(game ? `/games/${id}/live` : null, {}, { refreshInterval: live ? 15000 : 0 });
+    const center = espn?.center;
+    const nowLive = center ? center.live && !center.status?.completed : live;
+    // After the forecast settles (it may compute and store one the chart then reuses).
+    const { data: winProbability } = useApi(predictionLoading ? null : `/games/${id}/win-probability`, {}, { refreshInterval: nowLive ? 15000 : 0 });
+    const away = center?.teams?.away, home = center?.teams?.home;
+    const awayPoints = away?.score ?? game?.away_points, homePoints = home?.score ?? game?.home_points;
+    const hasScore = awayPoints !== null && awayPoints !== undefined && homePoints !== null && homePoints !== undefined;
+    const awayWon = hasScore && Number(awayPoints) > Number(homePoints);
+    const homeWon = hasScore && Number(homePoints) > Number(awayPoints);
+    const logos = game ? { [game.away_team]: game.away_logo || away?.logo, [game.home_team]: game.home_logo || home?.logo } : {};
+    const status = center ? statusLine(center.status) : live ? "Live" : hasScore ? "Final" : "Scheduled";
+    const sportsReferenceBox = data?.players?.length > 0;
+    const started = Boolean(center) || live || hasScore;
+    // A live game you open puts Pivot in the Mac menu bar, ready to watch along.
+    useEffect(() => { if (game && nowLive) announceWatching(game); }, [game, nowLive]);
     return <PageShell>
         <BackLink to="/today">Games</BackLink>
         <DataState loading={loading} error={error} skeleton={<div className="mt-6"><SkeletonRows rows={8} /></div>}>
-            {game && <>
-                <h1 className="sr-only">{game.away_team} at {game.home_team} — box score</h1>
+            {game && <MatchupColors a={game.away_team} b={game.home_team}
+                fallback={{ [game.away_team]: away && { primary: away.color, secondary: away.alternate_color }, [game.home_team]: home && { primary: home.color, secondary: home.alternate_color } }}>
+                <h1 className="sr-only">{game.away_team} at {game.home_team} — {nowLive ? "live" : "box score"}</h1>
                 <section className="card mt-5 px-5 pb-6 pt-7 sm:px-10 sm:pb-8 sm:pt-9">
-                    <p className="text-center text-[13px] font-medium text-slate-400">Final · {formatDate(game.date)}{game.ap_poll_date ? ` · AP poll ${formatDate(game.ap_poll_date)}` : ""}</p>
+                    <p className="flex items-center justify-center gap-2 text-center text-[13px] font-medium text-slate-400">
+                        {nowLive && <span aria-hidden="true" className="live-dot" />}
+                        <span className={nowLive ? "font-semibold tabular-nums text-[#ff8a82]" : ""}>{status}</span>
+                        <span>· {formatDate(game.date)}{game.ap_poll_date ? ` · AP poll ${formatDate(game.ap_poll_date)}` : ""}</span>
+                    </p>
                     <div className="mt-6 grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-10">
-                        <Side team={game.away_team} logo={game.away_logo} rank={game.away_rank} record={game.away_record} won={awayWon} />
-                        <div className="flex items-center gap-2 text-[2.5rem] font-semibold tabular-nums tracking-[-0.03em] sm:gap-4 sm:text-6xl">
-                            <span className={awayWon ? "text-slate-100" : "text-slate-500"}>{game.away_points}</span>
+                        <Side team={game.away_team} logo={game.away_logo} rank={game.away_rank} record={game.away_record} won={!homeWon} />
+                        <div aria-live={nowLive ? "polite" : undefined} className="flex items-center gap-2 text-[2.5rem] font-semibold tabular-nums tracking-[-0.03em] sm:gap-4 sm:text-6xl">
+                            <span className={homeWon && !nowLive ? "text-slate-500" : "text-slate-100"}>{awayPoints ?? "–"}</span>
                             <span className="text-2xl text-slate-600 sm:text-4xl">–</span>
-                            <span className={!awayWon ? "text-slate-100" : "text-slate-500"}>{game.home_points}</span>
+                            <span className={awayWon && !nowLive ? "text-slate-500" : "text-slate-100"}>{homePoints ?? "–"}</span>
                         </div>
                         <Side team={game.home_team} logo={game.home_logo} rank={game.home_rank} record={game.home_record} won={!awayWon} />
                     </div>
+                    {center && <LineScore teams={center.teams} logos={logos} />}
                     <div className="mx-auto max-w-2xl">
-                        <div className="mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-line pt-5"><WatchOptions game={game} compact className="text-center" /><AssessButton game={game} /></div>
+                        <div className="mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-line pt-5"><WatchOptions game={game} compact className="text-center" />{started && <button type="button" onClick={() => openPivot(game)} className="btn btn-accent-ghost btn-sm" title="Pivot slides out beside your video, synced to where you are in the game, with stats and comments as it goes"><Sparkles aria-hidden="true" size={14} />Watch with Pivot</button>}<AssessButton game={game} /></div>
                         <GamePredictionDistribution data={prediction ? { ...prediction, game } : null} />
                     </div>
                 </section>
-                <BoxTable team={game.away_team} logo={game.away_logo} players={data.players.filter((row) => row.team === game.away_team)} />
-                <BoxTable team={game.home_team} logo={game.home_logo} players={data.players.filter((row) => row.team === game.home_team)} />
-            </>}
+                {winProbability?.series && <section aria-label="Win probability" className="card mt-5 px-5 py-6 sm:px-8">
+                    <WinProbabilityChart series={winProbability.series} us={game.away_team} hero logos={logos} />
+                </section>}
+                {center && <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+                    <PlayByPlay center={center} logos={logos} />
+                    <TeamStatsCompare teams={center.teams} logos={logos} />
+                </div>}
+                {sportsReferenceBox && !nowLive ? <>
+                    <BoxTable team={game.away_team} logo={game.away_logo} players={data.players.filter((row) => row.team === game.away_team)} />
+                    <BoxTable team={game.home_team} logo={game.home_logo} players={data.players.filter((row) => row.team === game.home_team)} />
+                </> : <EspnBoxScore center={center} />}
+                {center && <p className="mt-6 text-[12px] text-slate-500">Live data from <a href={center.espn_url} target="_blank" rel="noreferrer" className="underline decoration-slate-600 underline-offset-2 hover:text-slate-300">ESPN’s game feed</a> (unofficial).{!sportsReferenceBox && !nowLive ? " The full box score replaces it after the nightly update." : ""}</p>}
+                {!center && !sportsReferenceBox && espn?.reason && <p className="mt-6 text-[13px] text-slate-500">No live data yet: {espn.reason}.</p>}
+            </MatchupColors>}
         </DataState>
     </PageShell>;
 }

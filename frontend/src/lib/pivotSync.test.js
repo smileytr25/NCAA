@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+    DEFAULT_LEAD, delayLabel, learnedLead, snapToBasket, gameSeconds, indexAt, initialSync, nudge, parseClock, pause, playhead, resume,
+    syncToClock, visibleComments, wallclockAt,
+} from "./pivotSync.js";
+
+const T0 = 1_700_000_000_000;
+// Tip at T0; a basket 30s of game time later (40s real); a whistle at 1:00 then 90s of stoppage; halftime; 2nd half.
+const events = [
+    { w: T0, t: 0, period: 1 },
+    { w: T0 + 40_000, t: 30, period: 1, by: "p1", made: true, value: 2, kind: "shot" },
+    { w: T0 + 80_000, t: 60, period: 1, by: "p2", kind: "foul" },
+    { w: T0 + 170_000, t: 60, period: 1, by: "p1", made: true, value: 1, kind: "ft" },
+    { w: T0 + 200_000, t: 90, period: 1, by: "p3", made: true, value: 3, kind: "shot", ast: "p1" },
+    { w: T0 + 5_000_000, t: 1200, period: 1, kind: "period_end" },
+    { w: T0 + 6_200_000, t: 1200, period: 2, kind: "other" },
+    { w: T0 + 6_230_000, t: 1230, period: 2, by: "p2", kind: "reb" },
+];
+
+test("parses the clocks people type", () => {
+    assert.equal(parseClock("12:34"), 754);
+    assert.equal(parseClock("0:45"), 45);
+    assert.equal(parseClock("45.3"), 45);
+    assert.equal(parseClock("3:61"), null);
+    assert.equal(parseClock("soon"), null);
+});
+
+test("game seconds count from tipoff through overtime", () => {
+    assert.equal(gameSeconds(1, 1200), 0);
+    assert.equal(gameSeconds(2, 600), 1800);
+    assert.equal(gameSeconds(3, 0), 2700);
+});
+
+test("the wall clock for a game time runs the clock up to the next play", () => {
+    assert.equal(wallclockAt(events, 0), T0);
+    assert.equal(wallclockAt(events, 20), T0 + 30_000); // 10 game seconds before the basket
+    assert.equal(wallclockAt(events, 60), T0 + 80_000); // the whistle, not the free throw 90s later
+    assert.equal(wallclockAt(events, 80), T0 + 190_000); // clock restarted after the stoppage
+    assert.equal(wallclockAt(events, 1210), T0 + 6_210_000);
+});
+
+test("syncing from the screen's clock works playing and paused", () => {
+    const now = T0 + 9_000_000;
+    const replay = syncToClock(initialSync({ live: false, tipoff: T0 }, now, 0), events, 1, 1180, now);
+    assert.equal(replay.paused, true);
+    assert.equal(playhead(replay, now), T0 + 30_000);
+    const playing = resume(replay, now);
+    assert.equal(playhead(playing, now + 5_000), T0 + 35_000);
+    const paused = pause(playing, now + 5_000);
+    assert.equal(playhead(paused, now + 60_000), T0 + 35_000);
+    assert.equal(playhead(nudge(paused, -5_000, now), now), T0 + 30_000);
+});
+
+test("live starts behind the feed and labels its delay", () => {
+    const now = T0 + 300_000;
+    const sync = initialSync({ live: true, status: { completed: false } }, now, 0);
+    assert.equal(sync.mode, "live");
+    assert.equal(delayLabel(sync, now, T0 + 200_000), "45s behind live");
+    assert.equal(delayLabel({ ...sync, offset: 2_000 }, now, T0 + 200_000), "Live");
+});
+
+test("only comments up to the playhead are shown", () => {
+    const comments = [{ w: T0 + 40_000, text: "a" }, { w: T0 + 200_000, text: "b" }];
+    assert.deepEqual(visibleComments(comments, T0 + 100_000).map((c) => c.text), ["a"]);
+    assert.equal(indexAt(events, T0 + 180_000), 3);
+    assert.equal(indexAt(events, T0 - 1), -1);
+});
+
+test("Pivot runs ahead of ESPN's timestamps by the lead it has learned", () => {
+    const now = T0 + 9_000_000;
+    const start = initialSync({ live: false, tipoff: T0 }, now);
+    assert.equal(start.lead, DEFAULT_LEAD);
+    assert.equal(playhead(start, now), T0 + DEFAULT_LEAD);
+    const matched = syncToClock(start, events, 1, 1180, now);
+    assert.equal(playhead(matched, now), T0 + 30_000 + DEFAULT_LEAD);
+    // Nudging teaches it: the next clock sync carries the new lead.
+    const nudged = nudge(nudge(matched, -5_000, now), -5_000, now);
+    assert.equal(learnedLead(nudged), 0);
+    assert.equal(playhead(syncToClock(nudged, events, 1, 1180, now), now), T0 + 30_000);
+});
+
+test("tapping on a basket snaps to the nearest one and learns the shift", () => {
+    const now = T0 + 9_000_000;
+    const sync = { ...initialSync({ live: false, tipoff: T0 }, now, 0), at: T0 + 32_000 };
+    const found = snapToBasket(sync, events, now);
+    assert.equal(found.event.t, 30);
+    assert.equal(playhead(found.sync, now), T0 + 40_000);
+    assert.equal(learnedLead(found.sync), 8_000);
+    assert.equal(snapToBasket({ ...sync, at: T0 + 2_000_000 }, events, now), null);
+});
+
+test("syncing to a clock reading leans on whether the clock was running", () => {
+    // A defensive rebound at 0:30 game time, then (after an unlogged out-of-bounds) a foul at 0:40, 40s later.
+    const live = [
+        { w: T0, t: 0, period: 1, run: true },
+        { w: T0 + 30_000, t: 30, period: 1, kind: "reb", run: true },
+        { w: T0 + 70_000, t: 40, period: 1, kind: "foul", run: false },
+        { w: T0 + 100_000, t: 50, period: 1, kind: "shot", run: true },
+    ];
+    assert.equal(wallclockAt(live, 35), T0 + 35_000);
+    assert.equal(wallclockAt(live, 45), T0 + 95_000); // after the whistle it holds, then runs up to the next play
+});

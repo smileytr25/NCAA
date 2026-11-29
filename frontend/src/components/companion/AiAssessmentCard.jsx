@@ -3,6 +3,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { modelName } from "../../lib/claudeModels";
 import { formatDate } from "../../lib/api";
 import AnalyticsView from "./AnalyticsView";
+import { MatchupColors } from "../../context/TeamColorsContext";
 
 function Statement({ statement, editing, onEdit, className = "" }) {
     if (!statement) return null;
@@ -77,7 +78,7 @@ export default function AiAssessmentCard({ record, team, onChange, onRemove }) {
         {hasAnalytics && <div role="tablist" aria-label="Assessment views" className="mt-4 flex gap-1 rounded-lg bg-canvas/70 p-1">
             {[["notes", "Scout notes"], ["analytics", "Analytics"]].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)} className={`flex-1 rounded-md px-2 py-1.5 text-[12px] font-medium ${view === key ? "bg-raised text-slate-100 shadow-sm" : "text-slate-500 hover:text-slate-300"}`}>{label}</button>)}
         </div>}
-        {view === "analytics" && hasAnalytics ? <AnalyticsView store={record.analytics} /> : <>
+        {view === "analytics" && hasAnalytics ? <MatchupColors a={record.analytics?.teams?.away} b={record.analytics?.teams?.home}><AnalyticsView store={record.analytics} /></MatchupColors> : <>
         {!team && value.pregame_vs_result && <div className="mt-4"><p className="text-[12px] font-medium text-slate-500">Forecast vs result</p>
             <Statement statement={value.pregame_vs_result} editing={editing} onEdit={(pregame_vs_result) => setDraft({ ...value, pregame_vs_result })} className="mt-1" /></div>}
         {hasNotes

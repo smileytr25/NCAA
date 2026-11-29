@@ -1,0 +1,78 @@
+name: Static site (Courtside on the TV and phone without the Mac)
+# Publishes Courtside's data as files, with the TV and phone apps, to GitHub Pages (utility/static_site.py;
+# frontend/src/static). Live scores, plays and live win probability come from ESPN on the device, so this only has to
+# keep up with the data jobs: every two hours, and whenever the apps or the publisher change on main.
+#
+# One-time setup: the repository's Settings › Pages › Source must be "GitHub Actions" (deploy/static/README.md).
+'on':
+  schedule:
+  - cron: 23 */2 * * *
+  push:
+    branches: [main]
+    paths:
+    - frontend/**
+    - utility/static_site.py
+    - .github/workflows/static-site.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: static-site
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+    - run: pip install -r requirements.txt
+    - name: Get the latest data snapshot
+      run: python -m utility.data_branch sync
+    - name: Publish the data as files
+      run: python -u -m utility.static_site --out site --prediction-seconds 1500
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+    - name: Build the TV and phone apps for the static site
+      working-directory: frontend
+      env:
+        VITE_STATIC: '1'
+        VITE_BASE: /${{ github.event.repository.name }}/
+        VITE_OUT_DIR: dist-static
+      run: |
+        npm ci --no-audit --no-fund
+        npm run build
+    - name: Put the site together
+      run: |
+        cp -R frontend/dist-static/. site/
+        # Pages serves 404.html for any path it doesn't have: the apps' own pages (/games/..., /teams/...) load the app.
+        cp site/index.html site/404.html
+        touch site/.nojekyll
+        du -sh site
+    - uses: actions/upload-pages-artifact@v3
+      with:
+        path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - id: deployment
+      uses: actions/deploy-pages@v4

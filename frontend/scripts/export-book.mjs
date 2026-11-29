@@ -147,6 +147,7 @@ async function main() {
             + `<body class="bg-canvas">${renderToStaticMarkup(element)}</body></html>`;
 
         const index = await getJson("/booklet", { season: options.season });
+        const colors = (await getJson("/team-colors").catch(() => null))?.teams || {};
         const firstLetter = (chapter) => chapter.team.trim().toUpperCase()[0];
         const selected = index.chapters.filter((chapter) => (!options.teams || options.teams.has(chapter.team))
             && (!options.letter || firstLetter(chapter) === options.letter));
@@ -207,7 +208,7 @@ async function main() {
             const file = path.join(work, `chapter-${String(number).padStart(4, "0")}.pdf`);
             parts.push({ team: chapter.team, record: `${chapter.wins}-${chapter.losses}`, rank: summary?.kenpom?.rank ?? null, file,
                 games: chapter.games.map((game) => `${game.date} ${game.venue === "away" ? "at" : "vs"} ${game.opponent}${game.result ? ` (${game.result} ${game.score})` : ""}`),
-                pages: await pdf(React.createElement(book.BookChapter, { chapter, summary, pages, season: options.season }), file) });
+                pages: await pdf(React.createElement(book.BookChapter, { chapter, summary, pages, season: options.season, colors }), file) });
             // Each game appears in two chapters at most: drop it once both have rendered.
             for (const game of chapter.games) {
                 const opponentLater = chapters.slice(number + 1).some((later) => later.games.some((other) => other.gameid === game.gameid));

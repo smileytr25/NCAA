@@ -96,6 +96,50 @@ def app_notifications_update():
     return jsonify(current)
 
 
+# Watch in Chrome: the profile streaming links open in (the Mac app reads it from app-settings.json).
+def _chrome_state():
+    from utility import chrome_profiles
+    return dict(installed=chrome_profiles.installed(), profiles=chrome_profiles.profiles(),
+                courtside_profile=chrome_profiles.COURTSIDE_PROFILE, **chrome_profiles.settings())
+
+
+@blueprint.get("/api/app/chrome")
+def app_chrome():
+    return jsonify(_chrome_state())
+
+
+@blueprint.put("/api/app/chrome")
+def app_chrome_update():
+    from utility import chrome_profiles
+    if not _same_origin():
+        abort(403)
+    body = request.get_json(silent=True) or {}
+    try:
+        chrome_profiles.save({key: body[key] for key in ("chrome", "profile") if key in body}, chrome_profiles.profiles())
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify(_chrome_state())
+
+
+@blueprint.post("/api/app/chrome/open")
+def app_chrome_open():
+    """Open Chrome in the chosen profile on YouTube TV, to sign in once."""
+    import subprocess
+    from utility import chrome_profiles
+    if not _same_origin():
+        abort(403)
+    if not chrome_profiles.installed():
+        return jsonify({"error": "Google Chrome isn't installed in Applications."}), 400
+    profile = (request.get_json(silent=True) or {}).get("profile") or chrome_profiles.settings().get("profile")
+    try:
+        chrome_profiles.open_profile(profile, chrome_profiles.profiles())
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    except (OSError, subprocess.SubprocessError):
+        return jsonify({"error": "Chrome didn't open. Try opening it yourself once, then try again."}), 500
+    return jsonify({"opened": True})
+
+
 # The Claude API key for Pivot. Friends' installs have no .env, so the key is pasted into Settings and kept in the
 # macOS Keychain (utility.desktop reads it at startup); a key in .env still takes precedence.
 @blueprint.get("/api/app/claude-key")
@@ -138,10 +182,187 @@ def app_claude_key_remove():
     return app_claude_key()
 
 
+@blueprint.get("/api/tv/roku")
+def roku_discover():
+    """Roku players on this network (SSDP), or the one at ``?host=`` when discovery is blocked."""
+    from utility.roku import RokuError, device_info, discover
+    host = (request.args.get("host") or "").strip()
+    try:
+        return jsonify({"devices": [device_info(host)] if host else discover()})
+    except (RokuError, OSError) as error:
+        return jsonify({"devices": [], "error": str(error)}), 400 if host else 200
+
+
+@blueprint.post("/api/tv/roku/launch")
+def roku_launch():
+    """Open a streaming service's app on the chosen Roku."""
+    from utility.roku import RokuError, launch
+    payload = request.get_json(silent=True) or {}
+    try:
+        app_name = launch(payload.get("host"), payload.get("service"))
+    except RokuError as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify({"opened": app_name})
+
+
+@blueprint.get("/api/tv/google")
+def google_tv_discover():
+    """Google TVs on this network (mDNS)."""
+    from utility.google_tv import GoogleTVError, discover
+    try:
+        return jsonify({"devices": discover()})
+    except (GoogleTVError, OSError) as error:
+        return jsonify({"devices": [], "error": str(error)})
+
+
+@blueprint.post("/api/tv/google/pair")
+def google_tv_pair():
+    """Start pairing (``{host}``: the TV shows a code) or finish it (``{host, code}``)."""
+    from utility.google_tv import GoogleTVError, finish_pairing, start_pairing
+    from utility.roku import RokuError
+    payload = request.get_json(silent=True) or {}
+    try:
+        if payload.get("code"):
+            return jsonify({"paired": True, "name": finish_pairing(payload.get("host"), payload["code"])})
+        start_pairing(payload.get("host"))
+        return jsonify({"paired": False, "waiting_for_code": True})
+    except (GoogleTVError, RokuError) as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@blueprint.post("/api/tv/google/launch")
+def google_tv_launch():
+    """Open a streaming service on the Google TV; YouTube TV searches for ``query`` and starts the game."""
+    from utility.google_tv import GoogleTVError, launch
+    from utility.roku import RokuError
+    payload = request.get_json(silent=True) or {}
+    try:
+        sent = launch(payload.get("host"), payload.get("service"), payload.get("query"), bool(payload.get("replay")))
+    except (GoogleTVError, RokuError) as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify({"opened": sent})
+
+
+@blueprint.post("/api/tv/pivot")
+def tv_pivot():
+    """Show (``{host, gameid, show: true, side?}``) or hide (``{host, show: false}``) Pivot on the Google TV."""
+    from utility import tv_pivot as pivot
+    from utility.roku import RokuError
+    from utility.tv_adb import AdbError
+    payload = request.get_json(silent=True) or {}
+    port = request.environ.get("SERVER_PORT") or os.getenv("PORT", "4310")
+    try:
+        if payload.get("show", True):
+            placed = pivot.show(payload.get("host"), payload.get("gameid"), port, payload.get("side") or "right")
+            return jsonify({"showing": True, **placed})
+        pivot.hide(payload.get("host"))
+    except (AdbError, RokuError, ValueError) as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify({"showing": False})
+
+
+@blueprint.get("/api/tv/app")
+def tv_app_status():
+    """The Google TV that has the Courtside app, if one's been set up (``{host}``)."""
+    from utility.tv_app import status
+    return jsonify(status())
+
+
+@blueprint.post("/api/tv/app")
+def tv_app_set_up():
+    """Put Courtside on the Google TV at ``{host}`` (install, tunnel, remember) and open it unless ``open`` is false."""
+    if not _same_origin():
+        abort(403)
+    from utility import tv_app
+    from utility.roku import RokuError
+    from utility.tv_adb import AdbError
+    payload = request.get_json(silent=True) or {}
+    port = request.environ.get("SERVER_PORT") or os.getenv("PORT", "4310")
+    try:
+        return jsonify(tv_app.set_up(payload.get("host"), port, open_now=payload.get("open", True) is not False))
+    except (AdbError, RokuError, ValueError) as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@blueprint.delete("/api/tv/app")
+def tv_app_forget():
+    """Stop keeping the TV app's connection (the app stays installed and waits)."""
+    if not _same_origin():
+        abort(403)
+    from utility.tv_app import forget, status
+    forget()
+    return jsonify(status())
+
+
+@blueprint.get("/api/devices")
+def devices():
+    """Where the TV and phone go when the Mac is off: a cloud server (address and pairing link) or the static site."""
+    from utility.tv_app import cloud_server, remembered, static_site
+    server = cloud_server()
+    return jsonify({"cloud": server and {"url": server["url"], "pair": f"{server['url']}/pair?key={server['key']}", "code": server["key"]},
+                    "static": None if server else static_site(), "tv": remembered()})
+
+
+@blueprint.post("/api/tv/app/cloud")
+def tv_app_cloud():
+    """Give the TV app the cloud server, for when the Mac is off."""
+    if not _same_origin():
+        abort(403)
+    from utility import tv_app
+    from utility.roku import RokuError
+    from utility.tv_adb import AdbError
+    try:
+        return jsonify(tv_app.point_tv())
+    except (AdbError, RokuError) as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@blueprint.post("/api/tv/watch")
+def tv_watch():
+    """Watch with Pivot on the TV app's TV: YouTube TV plays ``{gameid, query, replay}``, then Pivot opens beside it."""
+    if not _same_origin():
+        abort(403)
+    from utility import tv_app
+    from utility.tv_adb import AdbError
+    payload = request.get_json(silent=True) or {}
+    port = request.environ.get("SERVER_PORT") or os.getenv("PORT", "4310")
+    try:
+        return jsonify(tv_app.start_watch(payload.get("gameid"), payload.get("query"), payload.get("replay"), port))
+    except AdbError as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@blueprint.get("/api/tv/watch")
+def tv_watch_status():
+    from utility.tv_app import watch_status
+    return jsonify(watch_status())
+
+
+@blueprint.get("/api/pivot/sync/<gameid>")
+def pivot_sync_get(gameid):
+    """The Mac panel's sync for a game, with the server's clock (``now``, ms) so the TV can line up with it."""
+    from utility.tv_pivot import get_sync
+    return jsonify(get_sync(gameid))
+
+
+@blueprint.put("/api/pivot/sync/<gameid>")
+def pivot_sync_put(gameid):
+    from utility.tv_pivot import put_sync
+    payload = request.get_json(silent=True) or {}
+    sync = payload.get("sync")
+    if not isinstance(sync, dict) or len(str(sync)) > 2000:
+        return jsonify({"error": "bad sync"}), 400
+    put_sync(gameid, sync)
+    return jsonify({"saved": True})
+
+
 def register(app):
     app.register_blueprint(blueprint)
     if os.getenv("NCAA_SERVE_FRONTEND") != "1":
         return
+    from utility.tv_app import remembered, start_keeper
+    if remembered():  # Reconnect the TV app to this server.
+        start_keeper(os.getenv("PORT", "4310"))
     dist = Path(DIST)
 
     @app.get("/")

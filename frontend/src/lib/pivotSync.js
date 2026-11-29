@@ -1,0 +1,171 @@
+/**
+ * Watch with Pivot: map your playback position to a moment in the game.
+ *
+ * The feed (``/games/:id/pivot-live``) is a list of plays, each with ``w`` (wall-clock ms, when it happened) and
+ * ``t`` (game seconds since tipoff). The sync state says which wall-clock moment your video is showing:
+ *
+ *   playing: playhead = now - offset   (live: offset is your stream's delay; replay: now - the moment on screen)
+ *   paused:  playhead = at
+ *
+ * Syncing from the game clock you see ("12:34, 2nd half") finds the wall-clock moment the real clock read that,
+ * so the same control works live and on a replay, and never needs to show a play you haven't seen.
+ */
+
+export const HALF = 1200;
+export const OVERTIME = 300;
+export const DEFAULT_LIVE_DELAY = 45_000; // Streams usually trail the arena by 30 to 60 seconds.
+// ESPN stamps a play when the scorer logs it, several seconds after it happens on screen. Pivot runs this far ahead
+// of the timestamps; every correction you make (a basket tap, a nudge) teaches it your number for next time.
+export const DEFAULT_LEAD = 10_000;
+export const MAX_LEAD = 60_000;
+export const LEAD_KEY = "pivot-lead";
+export const SNAP_WINDOW = 45_000;
+
+export function periodEnd(period) {
+    return period <= 2 ? period * HALF : 2 * HALF + (period - 2) * OVERTIME;
+}
+
+export function periodLength(period) {
+    return period <= 2 ? HALF : OVERTIME;
+}
+
+/** Game seconds since tipoff with ``left`` seconds on the clock in ``period``. */
+export function gameSeconds(period, left) {
+    return periodEnd(period) - Math.min(Math.max(0, left), periodLength(period));
+}
+
+export function periodOf(t) {
+    if (t <= HALF) return 1;
+    if (t <= 2 * HALF) return 2;
+    return 2 + Math.ceil((t - 2 * HALF) / OVERTIME);
+}
+
+export function periodName(period) {
+    if (period === 1) return "1st half";
+    if (period === 2) return "2nd half";
+    return period === 3 ? "OT" : `${period - 2}OT`;
+}
+
+export function clockText(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** "12:34" -> 754, "0:45" or "45" or "45.3" -> 45; null when it isn't a clock. */
+export function parseClock(text) {
+    const value = String(text ?? "").trim();
+    let match = /^(\d{1,2}):([0-5]\d)(?:\.\d)?$/.exec(value);
+    if (match) return Number(match[1]) * 60 + Number(match[2]);
+    match = /^(\d{1,2})(?:\.\d)?$/.exec(value);
+    return match ? Number(match[1]) : null;
+}
+
+/** Index of the last event at or before wall-clock ``wall``; -1 before the first. */
+export function indexAt(events, wall) {
+    let lo = 0, hi = events.length - 1, found = -1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (events[mid].w <= wall) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return found;
+}
+
+/**
+ * The wall-clock moment the game clock read ``t`` game seconds. Between two plays the clock runs at real speed:
+ * after a live-ball play (``run``: a miss, rebound, steal) it runs on from that play and any unlogged stop comes
+ * later; after a whistle it stays stopped as long as it can and runs up to the next play.
+ */
+export function wallclockAt(events, t) {
+    if (!events.length) return null;
+    const next = events.findIndex((event) => event.t >= t);
+    if (next === -1) {
+        const last = events.at(-1);
+        return last.w + (t - last.t) * 1000;
+    }
+    const after = events[next];
+    if (next === 0) return after.w - (after.t - t) * 1000;
+    const before = events[next - 1];
+    if (before.run) return Math.min(after.w, before.w + (t - before.t) * 1000);
+    return Math.max(before.w, after.w - (after.t - t) * 1000);
+}
+
+// --- sync state ------------------------------------------------------------------------------------------------
+
+const clampLead = (ms) => Math.max(-MAX_LEAD, Math.min(MAX_LEAD, Math.round(ms)));
+
+/** ``lead`` is applied at the last sync; ``correction`` is what you've adjusted by hand since. */
+export function learnedLead(sync) {
+    return clampLead((sync?.lead ?? 0) + (sync?.correction ?? 0));
+}
+
+export function initialSync(feed, now, lead = DEFAULT_LEAD) {
+    const live = feed?.live && !feed?.status?.completed;
+    lead = clampLead(lead);
+    if (live) return { mode: "live", paused: false, offset: DEFAULT_LIVE_DELAY - lead, at: null, synced: false, lead, correction: 0 };
+    const tip = (feed?.tipoff ?? now) + lead;
+    return { mode: "replay", paused: true, offset: now - tip, at: tip, synced: false, lead, correction: 0 };
+}
+
+export function playhead(sync, now) {
+    return sync.paused ? sync.at : now - sync.offset;
+}
+
+export function pause(sync, now) {
+    return sync.paused ? sync : { ...sync, paused: true, at: playhead(sync, now) };
+}
+
+export function resume(sync, now) {
+    return sync.paused ? { ...sync, paused: false, offset: now - sync.at } : sync;
+}
+
+/** Put the playhead at wall-clock ``wall``, keeping play/pause as it is. */
+export function seek(sync, wall, now, synced = true) {
+    return sync.paused ? { ...sync, at: wall, synced } : { ...sync, offset: now - wall, synced };
+}
+
+export function nudge(sync, ms, now) {
+    return { ...seek(sync, playhead(sync, now) + ms, now, sync.synced), correction: (sync.correction ?? 0) + ms };
+}
+
+/** Sync to the clock on your screen: ``period`` and ``left`` seconds, plus the lead you've taught Pivot. */
+export function syncToClock(sync, events, period, left, now) {
+    const wall = wallclockAt(events, gameSeconds(period, left));
+    if (wall === null) return sync;
+    const lead = learnedLead(sync);
+    return { ...seek(sync, wall + lead, now), lead, correction: 0 };
+}
+
+/**
+ * "I just saw a basket": snap to the made basket nearest the playhead (within ``SNAP_WINDOW``), wherever ESPN's
+ * timestamp for it landed. Returns ``{ sync, event }``, or ``null`` when no basket is close enough.
+ */
+export function snapToBasket(sync, events, now) {
+    const head = playhead(sync, now);
+    let best = null;
+    for (const event of events) {
+        if (!(event.made && event.value > 0) || Math.abs(event.w - head) > SNAP_WINDOW) continue;
+        if (!best || Math.abs(event.w - head) < Math.abs(best.w - head)) best = event;
+    }
+    if (!best) return null;
+    const shift = best.w - head;
+    return { event: best, sync: { ...seek(sync, best.w, now), correction: (sync.correction ?? 0) + shift } };
+}
+
+/** Live and playing, with the playhead within a few seconds of the newest play: nothing to wait for. */
+export function delayLabel(sync, now, latest) {
+    if (sync.mode !== "live") return sync.paused ? "Paused" : "Replay";
+    if (sync.paused) return "Paused";
+    const behind = Math.round(sync.offset / 1000);
+    if (latest && now - sync.offset >= latest && behind < 5) return "Live";
+    return `${behind}s behind live`;
+}
+
+// --- what has happened by the playhead -------------------------------------------------------------------------
+
+export function visibleComments(comments, wall) {
+    return (comments || []).filter((comment) => comment.w <= wall);
+}
+
+export function storageKey(gameid) {
+    return `pivot-sync:${gameid}`;
+}

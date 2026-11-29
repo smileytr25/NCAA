@@ -5,6 +5,7 @@ import WatchOptions from "./WatchOptions";
 import WatchlistControl from "./WatchlistControl";
 import KenPomBadge from "./KenPomBadge";
 import GamePredictionPanel from "./GamePredictionPanel";
+import LiveWinProbability from "./LiveWinProbability";
 import { formatGameDate, formatGameTime, formatShortDate } from "../lib/api";
 import { TeamMark } from "./ui/Media";
 import { liveGameStatus } from "../lib/liveGameStatus";
@@ -59,9 +60,10 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
     const liveStatus = liveGameStatus(gamePayload);
     const final = hasScore && !live;
     const matchupWord = gamePayload.neutral_site ? "vs" : "at";
-    const linked = !(pendingBox || scheduled);
+    // Live and just-finished games open on ESPN's feed before the next-day box score arrives.
+    const linked = !scheduled;
     const CardLink = linked ? Link : "div";
-    const cardLinkProps = linked ? { to: `/games/${encodeURIComponent(gamePayload.gameid)}`, "aria-label": `${away_team} ${matchupWord} ${home_team} box score` } : {};
+    const cardLinkProps = linked ? { to: `/games/${encodeURIComponent(gamePayload.gameid)}`, "aria-label": `${away_team} ${matchupWord} ${home_team} ${live ? "live game" : "box score"}` } : {};
     const status = liveStatus || (scheduled ? "On calendar" : pendingBox ? "Final · ESPN" : "Final");
     const awayDim = final && Number(away_points) < Number(home_points);
     const homeDim = final && Number(home_points) < Number(away_points);
@@ -89,11 +91,12 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
                         <TeamRow name={home_team} logo={gamePayload.home_logo} rank={gamePayload.home_rank} score={home_points} dim={homeDim} />
                     </div>
                     <KenPomBadge game={gamePayload} className="mt-2.5" />
+                    {live && <LiveWinProbability game={gamePayload} />}
                 </CardLink>
                 <WatchOptions game={gamePayload} compact showTime={false} className="px-4 pb-3.5" />
                 <div className="mt-auto flex min-h-11 items-center gap-1 border-t border-line px-2">
                     {live && pills && <div className="flex items-center gap-1.5 px-2">{pills}</div>}
-                    {!live && !scheduled && !pendingBox && <Link to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="btn btn-accent-ghost btn-sm gap-0.5 pr-2">Box score<ChevronRight aria-hidden="true" size={15} strokeWidth={2} /></Link>}
+                    {!scheduled && <Link to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="btn btn-accent-ghost btn-sm gap-0.5 pr-2">{live ? "Live game" : "Box score"}<ChevronRight aria-hidden="true" size={15} strokeWidth={2} /></Link>}
                     <div className="ml-auto flex items-center gap-0.5">
                         {watchlistAction ?? <WatchlistControl game={gamePayload} />}
                         <button ref={toggleRef} inert={predictionOpen} type="button" aria-expanded={predictionOpen} aria-controls={drawerId} onClick={() => { setPredictionLoaded(true); setPredictionOpen(true); }} className="btn btn-ghost btn-sm">

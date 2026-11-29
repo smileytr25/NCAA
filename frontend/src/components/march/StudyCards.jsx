@@ -1,10 +1,12 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight, BookmarkCheck, BookmarkPlus, Play } from "lucide-react";
+import { ArrowUpRight, BookmarkCheck, BookmarkPlus, Play, Sparkles } from "lucide-react";
 import { TeamMark } from "../ui";
-import WatchOptions from "../WatchOptions";
+import WatchOptions, { TvButton } from "../WatchOptions";
+import { announceWatching, openPivot } from "../../lib/desktop";
 import AssessButton from "../companion/AssessButton";
 import { formatDate } from "../../lib/api";
 import { gameEntry } from "../../lib/marchNotebook";
+import { gameSearchQuery, streamingLinks, useStreamingServices, useTv } from "../../lib/streaming";
 
 function PlayingStyle({ style }) {
     if (!style?.labels?.length) return null;
@@ -28,6 +30,10 @@ export function FilmStudyCard({ game, showScores, saved, watched, onSave, onDisc
 }
 
 export function FilmGameDetails({ game, showScores = true, saved, watched, onSave, onDiscard }) {
+    // Your streaming service when it carried the game and still has the recording; otherwise a YouTube search.
+    const { selected } = useStreamingServices();
+    const service = streamingLinks(game, selected)[0];
+    const { tv } = useTv();
     return <>
         <div className="space-y-5">{["away", "home"].map((side) => {
             const name = game[`${side}_team`];
@@ -42,9 +48,11 @@ export function FilmGameDetails({ game, showScores = true, saved, watched, onSav
             </div>;
         })}</div>
         <p className="mt-5 text-[13px] text-slate-500">{game.neutral_site ? "Neutral floor" : "Away / home"}{watched ? " · Watched" : ""}</p>
-        <WatchOptions game={game} compact completed className="mt-3" />
+        <WatchOptions game={game} compact completed serviceButtons={false} className="mt-3" />
         <div className="mt-5 flex flex-wrap items-center gap-1.5">
-            <a href={game.replay_search_url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm"><Play aria-hidden="true" size={14} strokeWidth={2.2} />Find replay<ArrowUpRight aria-hidden="true" size={14} strokeWidth={2} className="-ml-0.5 opacity-70" /></a>
+            <a href={service?.url || game.replay_search_url} target="_blank" rel="noopener noreferrer" onClick={() => announceWatching(game)} title={service ? `Opens ${service.name} searching for this game` : "Searches YouTube for a full-game replay"} className="btn btn-primary btn-sm"><Play aria-hidden="true" size={14} strokeWidth={2.2} />{service ? `Find replay on ${service.name}` : "Find replay"}<ArrowUpRight aria-hidden="true" size={14} strokeWidth={2} className="-ml-0.5 opacity-70" /></a>
+            {service && tv && <TvButton tv={tv} service={service} query={gameSearchQuery(game)} replay />}
+            <button type="button" onClick={() => openPivot(game)} className="btn btn-accent-ghost btn-sm px-2.5" title="Pivot slides out beside your replay, synced to the game clock, with stats and comments as it goes"><Sparkles aria-hidden="true" size={14} />Watch with Pivot</button>
             {onSave && <SaveButton saved={saved} onClick={() => onSave(gameEntry(game))}>Save game</SaveButton>}
             {game.box_score_available && <Link to={`/games/${encodeURIComponent(game.gameid)}`} className="btn btn-ghost btn-sm px-2.5">Box score</Link>}
             <AssessButton game={game} />

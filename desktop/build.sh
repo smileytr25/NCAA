@@ -63,6 +63,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.sports</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSAppleEventsUsageDescription</key><string>Courtside resizes your browser window to sit beside Pivot while you watch a game.</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 $( (( PORTABLE )) && print -r -- "  <key>CourtsidePortable</key><true/>" || print -r -- "  <key>CourtsideRepoPath</key><string>$REPO</string>
   <key>CourtsidePython</key><string>$PYTHON</string>")

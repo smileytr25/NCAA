@@ -10,6 +10,7 @@
 
 import { gameStory, metric } from "../../lib/gameStory";
 import { watchLine } from "../../lib/watchLine";
+import WinProbabilityChart from "../WinProbabilityChart";
 
 const US = "var(--viz-away)";
 const THEM = "var(--viz-home)";
@@ -167,7 +168,7 @@ export function GameStoryPanel({ store, us }) {
 }
 
 /** One game on one page, from ``us`` (the chapter's team) perspective. */
-export default function GameSheet({ store, report, us, title, result, watch }) {
+export default function GameSheet({ store, report, us, title, result, watch, winProbability }) {
     const story = gameStory(store, us);
     const { them, highlight } = story;
     const t = store.tables?.teams || {}, a = t[us] || {}, b = t[them] || {};
@@ -262,7 +263,8 @@ export default function GameSheet({ store, report, us, title, result, watch }) {
         <KeyCards keys={story.keys} />
         {story.pattern.length > 0 && <p className="text-[9.5px] text-slate-400"><span className="font-semibold text-slate-200">Against {us}’s own season: </span>
             {story.pattern.map((row) => `${row.measure} ${one(row.game)} vs ${one(row.season)} (${signed(row.z, 1)}σ)`).join(" · ")}</p>}
-        <Margin store={store} us={us} them={them} />
+        {/* Win probability tells the margin chart's story with the stakes attached; the margin chart stays when no forecast is on file. */}
+        {winProbability ? <WinProbabilityChart series={winProbability} us={us} compact /> : <Margin store={store} us={us} them={them} />}
         {/* The possession table is the tallest section, so it takes one column and the others stack in the other, most important first.
             Whichever column holds the game's most important section goes on the left. */}
         <div className="grid grid-cols-2 gap-4">

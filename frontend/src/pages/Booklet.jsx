@@ -5,7 +5,9 @@ import { DataState, EmptyState, PageShell, SearchField, SkeletonCards } from "..
 import { Select } from "../components/ui/Field";
 import AnalyticsView from "../components/companion/AnalyticsView";
 import TeamProfile from "../components/booklet/TeamProfile";
+import { MatchupColors, TeamColor } from "../context/TeamColorsContext";
 import { GameStoryPanel } from "../components/booklet/GameSheet";
+import WinProbabilityChart from "../components/WinProbabilityChart";
 import { watchLine } from "../lib/watchLine";
 import { useApi } from "../hooks/useApi";
 import { useTimepoint } from "../hooks/useTimepoint";
@@ -15,6 +17,13 @@ import { formatDate } from "../lib/api";
 const VENUE = { home: "vs", away: "at", neutral: "vs" };
 
 /** One game's report, built automatically from its data once the game is final: the story, then the full Analytics report. */
+
+/** The other team in a saved Analytics page. */
+function opponentOf(store, team) {
+    const { away, home } = store?.teams || {};
+    return team === away ? home : away;
+}
+
 function GamePage({ game, team, page, open, onToggle }) {
     const title = `${formatDate(game.date)} · ${VENUE[game.venue]} ${game.opponent}${game.venue === "neutral" ? " (neutral)" : ""}`;
     return <article className="booklet-page rounded-xl bg-surface ring-1 ring-line" data-gameid={game.gameid}>
@@ -27,8 +36,12 @@ function GamePage({ game, team, page, open, onToggle }) {
         {open && <div className="px-4 pb-5">
             {!page ? <p className="py-6 text-[13px] text-slate-500">Loading this page…</p> : <>
                 {watchLine(page.watch) && <p className="mb-3 text-[13px] text-slate-400">{watchLine(page.watch)}</p>}
-                <div className="mb-3"><GameStoryPanel store={page.store} us={team} /></div>
-                <AnalyticsView store={page.store} />
+                {/* Chapter-team panels draw "us" in --viz-away; the analytics view draws away/home. Same colors per team either way. */}
+                <MatchupColors a={team} b={opponentOf(page.store, team)}>
+                    <div className="mb-3"><GameStoryPanel store={page.store} us={team} /></div>
+                    {page.win_probability && <div className="mb-4"><WinProbabilityChart series={page.win_probability} us={team} /></div>}
+                </MatchupColors>
+                <MatchupColors a={page.store?.teams?.away} b={page.store?.teams?.home}><AnalyticsView store={page.store} /></MatchupColors>
             </>}
         </div>}
     </article>;
@@ -38,7 +51,7 @@ function Summary({ season, chapter }) {
     const { data } = useApi("/booklet/team", { season, team: chapter.team });
     if (!data) return <SkeletonCards count={1} />;
     return <div className="overflow-x-auto rounded-xl bg-surface p-5 ring-1 ring-line">
-        <div className="min-w-[720px]"><TeamProfile chapter={chapter} data={data} season={season} className="booklet-page" /></div>
+        <div className="min-w-[720px]"><TeamColor team={chapter.team}><TeamProfile chapter={chapter} data={data} season={season} className="booklet-page" /></TeamColor></div>
     </div>;
 }
 

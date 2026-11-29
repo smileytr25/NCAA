@@ -1,0 +1,69 @@
+/** Today on the phone: the game to watch now, then live, up next, and final games, and the Top 25. */
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useApi } from "../../hooks/useApi";
+import { MatchupColors } from "../../context/TeamColorsContext";
+import { sortGames } from "../../lib/gameSort";
+import { formatDate } from "../../lib/formatters";
+import { featuredGame, gamePhase, networks, statusText, steadyFeatured, stillToCome } from "../../tv/tvGames";
+import { useChance } from "../../tv/useChance";
+import { ChanceBar, Empty, GameList, Logo, Section, Skeleton, Title } from "../ui";
+
+const percent = (value) => `${Math.round(value * 100)}%`;
+
+function Hero({ game }) {
+    const phase = gamePhase(game);
+    const chance = useChance(game);
+    const label = { live: "Live now", upcoming: "Up next", final: "Final" }[phase];
+    const favored = chance == null ? null : chance >= 0.5 ? [game.away_team, chance] : [game.home_team, 1 - chance];
+    const detail = [phase === "upcoming" ? (game.espn_scheduled_at ? formatDate(game.date) : null) : statusText(game), networks(game)].filter(Boolean).join(" · ");
+    return <MatchupColors a={game.away_team} b={game.home_team} className="block">
+        <Link to={`/games/${encodeURIComponent(game.gameid)}`} className="ph-hero block">
+            <p className={`text-[12px] font-bold uppercase tracking-[0.08em] ${phase === "live" ? "ph-live" : "text-[var(--color-accent)]"}`}>{phase === "live" && <span aria-hidden="true" className="ph-live-dot" />}{label}</p>
+            <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <div className="flex min-w-0 flex-col items-center gap-2 text-center"><Logo name={game.away_team} src={game.away_logo} size={58} plate /><span className="line-clamp-2 text-[14.5px] font-semibold leading-tight">{game.away_team}</span></div>
+                <div className="text-center">
+                    {phase === "upcoming"
+                        ? <p className="text-[26px] font-bold tracking-[-0.02em]">{statusText(game).replace(/ [A-Z]{3}$/, "") || formatDate(game.date)}</p>
+                        : <p className="ph-hero-score">{game.away_points}<span className="mx-1.5 opacity-40">–</span>{game.home_points}</p>}
+                    {detail && <p className={`mt-1.5 text-[12.5px] font-semibold ${phase === "live" ? "ph-live" : "text-[var(--ph-muted)]"}`}>{detail}</p>}
+                </div>
+                <div className="flex min-w-0 flex-col items-center gap-2 text-center"><Logo name={game.home_team} src={game.home_logo} size={58} plate /><span className="line-clamp-2 text-[14.5px] font-semibold leading-tight">{game.home_team}</span></div>
+            </div>
+            {favored && <div className="mt-4">
+                <ChanceBar away={chance} />
+                <p className="mt-2 text-center text-[12.5px] text-[var(--ph-muted)]">{phase === "upcoming" ? "Forecast" : phase === "live" ? "Win probability" : "Final win probability"}: <b className="text-[var(--ph-text)]">{favored[0]} {percent(favored[1])}</b></p>
+            </div>}
+        </Link>
+    </MatchupColors>;
+}
+
+export default function Home({ today }) {
+    const { data: day, error } = useApi("/games/day", { date: today }, { refreshInterval: 60000 });
+    const { data: overview } = useApi("/overview", {}, { refreshInterval: 120000 });
+    const live = sortGames(day?.in_progress || [], "marquee");
+    const upcoming = sortGames(stillToCome(day?.scheduled, { date: today, today }), "time");
+    const finals = sortGames(day?.games || [], "marquee");
+    const quiet = day && !live.length && !upcoming.length && !finals.length;
+    const [pinned, setPinned] = useState(null);
+    const featured = !day ? null : steadyFeatured(pinned, { live, upcoming, finals }) || (quiet ? featuredGame({ upcoming: overview?.upcoming_games, finals: overview?.recent_games }) : null);
+    if (featured && featured.gameid !== pinned) setPinned(featured.gameid);
+
+    return <>
+        <Title title="Courtside" sub={formatDate(today)} />
+        {error && !day ? <Empty title="Couldn’t load today’s games">{error}</Empty> : !day ? <><Skeleton height={210} /><Skeleton height={260} className="mt-6" /></> : <>
+            {featured && <Hero game={featured} />}
+            {live.length > 0 && <Section title={<span className="ph-live inline-flex items-center"><span aria-hidden="true" className="ph-live-dot" />Live</span>} caption={`${live.length}`}><GameList games={live} /></Section>}
+            {upcoming.length > 0 && <Section title="Up next" caption="Today"><GameList games={upcoming.slice(0, 8)} /></Section>}
+            {finals.length > 0 && <Section title="Final" action={<Link to="/games" className="text-[14px] font-semibold text-[var(--color-accent)]">All games</Link>}><GameList games={finals.slice(0, 6)} /></Section>}
+            {quiet && overview?.upcoming_games?.length > 0 && <Section title="Coming up"><GameList games={overview.upcoming_games} /></Section>}
+        </>}
+        {overview?.top_25?.length > 0 && <Section title={overview.ranking_label || "Top 25"} action={<Link to="/rankings" className="text-[14px] font-semibold text-[var(--color-accent)]">Rankings</Link>}>
+            <div className="ph-scroller">{overview.top_25.map((team) => <Link key={team.team} to={`/teams/${encodeURIComponent(team.team)}`} className="ph-card ph-press flex w-[150px] items-center gap-2.5 px-3 py-3">
+                <span className="w-5 text-right text-[13px] font-bold ph-num text-[var(--ph-dim)]">{team.rank}</span>
+                <Logo name={team.team} src={team.logo_url} size={28} />
+                <span className="min-w-0"><span className="block truncate text-[14px] font-semibold">{team.team}</span><span className="block text-[12px] ph-num text-[var(--ph-dim)]">{team.wins}–{team.losses}</span></span>
+            </Link>)}</div>
+        </Section>}
+    </>;
+}
