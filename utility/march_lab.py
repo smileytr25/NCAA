@@ -169,13 +169,13 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
         away, home = game['away_team'], game['home_team']
         a, h = kp.get(away, {}), kp.get(home, {})
         ar, hr = _rank(a), _rank(h)
-        if ar is None or hr is None or not (1 <= ar <= 150 and 1 <= hr <= 150):
-            continue
-        both_good = ar is not None and hr is not None and max(ar, hr) <= 100
-        curated_candidate = away in members and home in members
+        # Curated film needs two rated conference members inside the KenPom top 150; any other members' game is
+        # a reserve, and a search can reach every completed game.
+        both_members = away in members and home in members
+        curated_candidate = both_members and ar is not None and hr is not None and 1 <= ar <= 150 and 1 <= hr <= 150
         searchable_text = name_key(f'{away} vs {home} {str(game["date"])[:10]}')
         search_match = bool(search_terms or search_team) and all(word in searchable_text for word in search_terms) and (not search_team or search_team in (away, home))
-        if not curated_candidate and not search_match and not (away in members and home in members):
+        if not both_members and not search_match:
             continue
         margin = abs(game['away_points'] - game['home_points'])
         tempos = [_number(r.get('tempo')) for r in (a, h)]
@@ -221,7 +221,7 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
                          replay_search_url='https://www.youtube.com/results?' + urlencode({'search_query': query}))
         if curated_candidate:
             film.append(card)
-        elif away in members and home in members:
+        elif both_members:
             reserve_film.append(card)
         if search_match:
             searched_film.append(card)
