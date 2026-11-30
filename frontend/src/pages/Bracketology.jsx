@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Info } from "lucide-react";
 import TeamsToWatch from "../components/bracket/TeamsToWatch";
+import TitleMarket from "../components/bracket/TitleMarket";
 import TournamentBracket from "../components/bracket/TournamentBracket";
 import { FINAL_FOUR } from "../lib/bracketBoard";
 import BracketMatchup from "../components/bracket/BracketMatchup";
@@ -234,7 +235,7 @@ export default function Bracketology() {
     const [view, setView] = useState("bracket");
     const [strategy, setStrategy] = useState("best");
     const [selectedRegion, setSelectedRegion] = useState("West");
-    const { data, loading, error } = useApi(mode === "watch" ? null : "/bracket/tournament");
+    const { data, loading, error } = useApi(mode === "watch" || mode === "market" ? null : "/bracket/tournament");
     const projected = mode === "projection";
     const bracket = projected ? withStrategy(data?.projection, strategy) : data?.[mode];
     const strategies = projected ? (data?.projection?.strategy_order ?? []).map((key) => data.projection.strategies[key]) : [];
@@ -244,8 +245,8 @@ export default function Bracketology() {
 
     return <PageShell>
         <PageHeading title="Season Forecast" description="The rest of the season played out: conference standings, conference tournaments, the NCAA tournament field and its bracket. Beside it, the actual tournament once it is set." />
-        <Tabs label="Tournament perspective" panelId="bracket-panel" value={mode} onChange={setMode} className="mb-8" items={[{ key: "projection", label: "Forecast" }, { key: "actual", label: "Actual tournament" }, { key: "watch", label: "Teams to watch" }]} />
-        {mode === "watch" ? <div role="tabpanel" id="bracket-panel" aria-labelledby="watch-tab"><TeamsToWatch /></div> : <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={8} />}>{data && <div role="tabpanel" id="bracket-panel" aria-labelledby={`${mode}-tab`}>
+        <Tabs label="Tournament perspective" panelId="bracket-panel" value={mode} onChange={setMode} className="mb-8" items={[{ key: "projection", label: "Forecast" }, { key: "actual", label: "Actual tournament" }, { key: "watch", label: "Teams to watch" }, { key: "market", label: "Title market" }]} />
+        {mode === "market" ? <div role="tabpanel" id="bracket-panel" aria-labelledby="market-tab"><TitleMarket /></div> : mode === "watch" ? <div role="tabpanel" id="bracket-panel" aria-labelledby="watch-tab"><TeamsToWatch /></div> : <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={8} />}>{data && <div role="tabpanel" id="bracket-panel" aria-labelledby={`${mode}-tab`}>
             {!bracket ? <EmptyState title={projected ? "Projection not available yet" : "Tournament field not available yet"}>
                 <p>{projected ? data.projection_message : data.actual_message}</p>
                 <p className="mt-2 text-[13px] text-slate-500">Choose a later date in {data.season} or switch to a completed season.</p>

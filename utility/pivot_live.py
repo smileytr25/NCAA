@@ -665,8 +665,12 @@ class Narrator:
         self.last_break = dict(t=event['t'], a=self.a, h=self.h)
 
 
-def watch_feed(context, away_team, home_team, prediction=None, season=None):
-    """The companion panel's JSON: teams, roster, the timeline (oldest first) and Pivot's comments."""
+def watch_feed(context, away_team, home_team, prediction=None, season=None, setting=None):
+    """The companion panel's JSON: teams, roster, the timeline (oldest first) and Pivot's comments.
+
+    ``setting`` (``utility.game_context.setting_items``) adds "The setting" beside the keys: the line, the trip, the
+    whistle.
+    """
     payload, mapped = context['payload'], context['mapped']
     teams, side_of = _teams(payload, mapped, away_team, home_team)
     _players(payload, teams, side_of)
@@ -688,7 +692,7 @@ def watch_feed(context, away_team, home_team, prediction=None, season=None):
     snaps = _snapshots(payload, mapped, away_team, home_team, roster)
     keys = _keys(season, names)
     comments = (narrator.comments + _insight_comments(payload, mapped, away_team, home_team, roster, events, win, season or {}, names)
-                + _key_comments(keys, events, win, names))
+                + _key_comments(keys, events, win, names) + _setting_comment(setting, events, win))
     comments.sort(key=lambda comment: comment['w'])
     slim_teams = {side: {key: team.get(key) for key in ('name', 'abbreviation', 'color', 'alternate_color', 'logo', 'record')}
                   for side, team in teams.items()}
@@ -748,6 +752,21 @@ def _key_comments(keys, events, win, names):
     first = events[0]
     return pregame_keys(keys, names, play=first['id'], w=first['w'], t=first['t'], period=first['period'],
                         clock=first['clock'], a=first['a'], h=first['h'], p=win[0] if win else None)
+
+
+def _setting_comment(items, events, win):
+    if not items or not events:
+        return []
+    first = events[0]
+    return [setting_comment(items, play=first['id'], w=first['w'], t=first['t'], period=first['period'],
+                            clock=first['clock'], a=first['a'], h=first['h'], p=win[0] if win else None)]
+
+
+def setting_comment(items, play='pregame', **at):
+    """"The setting" (``kind='setting'``, ``pregame``): game-level context, anchored like the keys."""
+    at = dict(dict(w=None, t=0, period=1, clock='20:00', a=0, h=0, p=None), **at)
+    return dict(id=f'{play}-setting', play=play, kind='setting', side=None, text='The setting', items=list(items),
+                pregame=True, **at)
 
 
 def pregame_keys(keys, names, play='pregame', **at):

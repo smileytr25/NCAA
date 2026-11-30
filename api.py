@@ -1168,8 +1168,24 @@ def game_win_probability_route(gameid):
     if prediction is None:
         prediction, _ = _pregame_forecast(game)
     with closing(get_db_connection()) as connection:
-        series, reason = game_win_probability(connection, game, prediction)
+        series, reason = game_win_probability(connection, game, prediction, market=True)
     return jsonify(_normalize({"series": series, "reason": reason}))
+
+
+@app.get("/api/games/<gameid>/context")
+def game_context_route(gameid):
+    """The game beside our forecast: market lines, T-Rank, Kalshi, travel and rest, and the officials (all optional)."""
+    from utility.game_context import game_context
+    game = _espn_game_row(gameid)
+    if game is None:
+        return jsonify({"error": "Game not found"}), 404
+    game['season'] = game.get('season') or get_season(date.fromisoformat(str(game['date'])[:10]))
+    prediction, metrics = _pregame_forecast(game)
+    live = game.get('espn_status_state') == 'in'
+    with closing(get_db_connection()) as connection:
+        context = game_context(connection, game, prediction, metrics, kalshi=True, live=live)
+    return jsonify(_normalize({"gameid": game["gameid"], "away_team": game["away_team"], "home_team": game["home_team"],
+                               "live": live, **context}))
 
 
 @app.get("/api/games/<gameid>/live")
@@ -1200,9 +1216,28 @@ def _pregame_keys(game, base):
         names, espn_sides, roster = pregame_context(context, game["away_team"], game["home_team"])
         with closing(get_db_connection()) as connection:
             season = season_context(connection, base, espn_sides, roster)
-        return pregame_keys(keys_to_game(season, names), names)
+        comments = pregame_keys(keys_to_game(season, names), names)
     except Exception:  # noqa: BLE001 - the panel still says when the game starts
         app.logger.exception("Pivot pregame keys failed for %s", base["gameid"])
+        comments = []
+    setting = _pivot_setting(game)
+    if setting:
+        from utility.pivot_live import setting_comment
+        comments.append(setting_comment(setting))
+    return comments
+
+
+def _pivot_setting(game):
+    """Pivot's "The setting" items from stored context (no live fetches); [] when there is none or it fails."""
+    from utility.game_context import game_context, setting_items
+    try:
+        prediction, metrics = _pregame_forecast(game)
+        with closing(get_db_connection()) as connection:
+            context = game_context(connection, dict(game, season=game.get('season') or get_season(date.fromisoformat(str(game['date'])[:10]))),
+                                   prediction, metrics, kalshi=False)
+        return setting_items(context, game['away_team'], game['home_team'])
+    except Exception:  # noqa: BLE001 - extra context only
+        app.logger.exception("Pivot setting failed for %s", game.get("gameid"))
         return []
 
 
@@ -1242,7 +1277,11 @@ def game_pivot_live(gameid):
             season = season_context(connection, base, context['mapped'].get('ids') or {}, roster)
     except Exception:  # noqa: BLE001 - extra context only
         app.logger.exception("Pivot season context failed for %s", gameid)
-    feed = watch_feed(context, game["away_team"], game["home_team"], prediction, season)
+    if prediction:  # Pivot's win probability starts from the betting market too, when a pregame line is stored.
+        from utility.game_win_probability import market_anchor
+        with closing(get_db_connection()) as connection:
+            prediction, _ = market_anchor(connection, prediction, base, context.get('event_id'))
+    feed = watch_feed(context, game["away_team"], game["home_team"], prediction, season, setting=_pivot_setting(game))
     if not feed['events'] and not context['live'] and game.get('espn_status_state') == 'post':
         return jsonify({"feed": None, "game": base, "reason": "ESPN has no play-by-play for this game"})
     return jsonify(_normalize({"feed": feed, "game": base, "reason": None}))
@@ -1297,10 +1336,24 @@ def model_evaluation():
         forecasts.extend(_query('''SELECT gamedate AS game_date,prediction_json,FALSE AS verified_pregame
             FROM game_point_predictions WHERE gamedate BETWEEN %s AND %s ORDER BY created_at DESC''', (start, cutoff)))
     mappings = _query("SELECT source_name,canonical_name FROM name_mappings WHERE mapping_type='team'")
-    result = evaluate(games, forecasts, mappings, cohort)
+    result = evaluate(games, forecasts, mappings, cohort, lines=_closing_lines(start, cutoff))
     result.update(season=season, through_date=cutoff.isoformat(), cohort=cohort,
                   archive_available=bool(tables['archive']))
     return jsonify(_normalize(result))
+
+
+def _closing_lines(start, end):
+    """``(game_date, consensus)`` for every ESPN event with stored market lines in the date range."""
+    from utility.market_lines import consensus
+    if not _query("SELECT to_regclass('market_lines') AS ready", one=True)['ready']:
+        return []
+    rows = _query("""SELECT m.*, b.game_date AS listing_date FROM market_lines m
+        JOIN game_broadcasts b ON b.source = 'espn' AND b.source_event_id = m.espn_event_id
+        WHERE b.game_date BETWEEN %s AND %s""", (start, end))
+    events = {}
+    for row in rows:
+        events.setdefault(row['espn_event_id'], []).append(row)
+    return [(group[0]['listing_date'], consensus(group)) for group in events.values()]
 
 
 _ASSESSMENT_JOB_ID = re.compile(r'[0-9a-f]{32}')
@@ -2097,6 +2150,21 @@ def rankings():
             ORDER BY kenpom_rank
         """, (as_of,))
         rows = _canonicalize_rankings(rows, source="kenpom")
+    elif source == "trank":
+        if not _query("SELECT to_regclass('torvik_ratings') AS ready", one=True)["ready"]:
+            return jsonify({"source": source, "through_date": None, "rows": []})
+        rows = _query(f"""
+            SELECT t.trank AS rank, t.team, COALESCE(c.conference, t.conference) AS conference, t.record,
+                   t.adj_oe AS off_rating, t.adj_oe_rank AS off_rating_rank, t.adj_de AS def_rating,
+                   t.adj_de_rank AS def_rating_rank, t.adj_tempo AS tempo, t.barthag, t.wab, t.wab_rank,
+                   t.adj_oe - t.adj_de AS net_rating, t.ranking_date AS through_date,
+                   {_logo_sql('t.team')} AS logo_url
+            FROM torvik_ratings t
+            LEFT JOIN conferences c ON c.season = t.season AND c.team = t.team
+            WHERE t.ranking_date = (SELECT MAX(ranking_date) FROM torvik_ratings
+                                    WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games)))
+            ORDER BY t.trank
+        """, (as_of,))
     elif source == "net":
         rows = _query(f"""
             SELECT net_rank AS rank, team, conference, wins, losses,
@@ -2110,7 +2178,7 @@ def rankings():
         """, (as_of,))
         rows = _canonicalize_rankings(rows)
     else:
-        return jsonify({"error": "source must be net, kenpom, or ap"}), 400
+        return jsonify({"error": "source must be net, kenpom, trank, or ap"}), 400
     return jsonify({"source": source, "through_date": rows[0]["through_date"] if rows else None, "rows": rows})
 
 
@@ -2467,6 +2535,20 @@ def _march_lab_payload(cutoff, film_search="", film_team="", film_exclude=()):
     _attach_watch_options(games + finals)
     return build_march_lab(standings, games, finals, boxes, kp, ap, upcoming, aliases, season, cutoff,
         film_search=film_search, film_team=film_team, film_exclude=film_exclude)
+
+
+@app.get("/api/market/title-odds")
+def market_title_odds():
+    """National title chances from Kalshi and the sportsbooks (The Odds API), latest snapshot on or before the date."""
+    from utility.market_lines import title_board
+    cutoff = min(_as_of_arg() or arizona_today(), arizona_today())
+    season = get_season(cutoff)
+    if not _query("SELECT to_regclass('market_futures') AS ready", one=True)["ready"]:
+        return jsonify({"season": season, "as_of": cutoff.isoformat(), "rows": [], "sources": {}})
+    rows = _query(f"""SELECT f.*, {_logo_sql('f.team')} AS logo_url FROM market_futures f
+        WHERE f.market='title' AND f.season=%s AND f.captured_on <= %s AND f.captured_on >= %s""",
+        (season, cutoff, cutoff - timedelta(days=21)))
+    return jsonify(_normalize({"season": season, "as_of": cutoff.isoformat(), **title_board(rows, cutoff)}))
 
 
 @app.get("/api/bracket/watchlist")

@@ -16,6 +16,8 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from utility.db import get_db_connection
+from utility.market_lines import ensure_schema as ensure_market_schema, now_iso, upsert_lines
+from utility.venues import ensure_schema as ensure_venue_schema, upsert_game_sites
 from utility.game_broadcasts import alias_index, names_match, name_key, safe_espn_url, pair_matches
 from utility.util import arizona_today, get_season, ARIZONA_TIMEZONE
 
@@ -95,10 +97,57 @@ def parse_events(payload, target):
                            # ESPN's own flag: False on a finished game means it never posted the plays.
                            'play_by_play_available': competition.get('playByPlayAvailable'),
                            'venue_name': (competition.get('venue') or {}).get('fullName'),
+                           'venue_id': str((competition.get('venue') or {}).get('id') or '') or None,
+                           'venue_city': ((competition.get('venue') or {}).get('address') or {}).get('city'),
+                           'venue_state': ((competition.get('venue') or {}).get('address') or {}).get('state'),
+                           'attendance': competition.get('attendance') or None,
+                           'odds': parse_odds(competition.get('odds')),
                            'excluded_reason': excluded_reason,
                            'is_final': final, 'away_points': scores['away'],
                            'home_points': scores['home']})
     return events
+
+
+def parse_odds(entries):
+    """The scoreboard's first sportsbook line (ESPN orientation: ``home_spread`` is the listed home team's), or None.
+
+    ESPN shows odds only until tipoff, so the last stored value for a game is its line shortly before the start.
+    """
+    from utility.market_lines import moneyline, number
+    for entry in entries or []:
+        if not isinstance(entry, dict):
+            continue
+        provider = ((entry.get('provider') or {}).get('displayName') or (entry.get('provider') or {}).get('name') or '').strip()
+        moneylines = entry.get('moneyline') or {}
+        home_ml = ((moneylines.get('home') or {}).get('close') or {}).get('odds')
+        away_ml = ((moneylines.get('away') or {}).get('close') or {}).get('odds')
+        opening_total = str((((entry.get('total') or {}).get('over') or {}).get('open') or {}).get('line') or '').lstrip('ou')
+        line = dict(provider=provider[:60] or 'ESPN', home_spread=number(entry.get('spread')),
+                    total=number(entry.get('overUnder')),
+                    open_home_spread=number((((entry.get('pointSpread') or {}).get('home') or {}).get('open') or {}).get('line')),
+                    open_total=number(opening_total),
+                    home_moneyline=moneyline(home_ml if home_ml is not None else (entry.get('homeTeamOdds') or {}).get('moneyLine')),
+                    away_moneyline=moneyline(away_ml if away_ml is not None else (entry.get('awayTeamOdds') or {}).get('moneyLine')))
+        if any(line[key] is not None for key in ('home_spread', 'total', 'home_moneyline')):
+            return line
+    return None
+
+
+def espn_side_rows(event, game, aliases, captured_at):
+    """The event's line and site as ``market_lines`` / ``game_sites`` rows, teams in ESPN's home/away order."""
+    same = any(names_match(name, game['away_team'], aliases) for name in event['away_names'])
+    away, home = (game['away_team'], game['home_team']) if same else (game['home_team'], game['away_team'])
+    line = None
+    if event.get('odds') and event.get('status_state') == 'pre':
+        line = dict(event['odds'], source='espn', espn_event_id=event['source_event_id'], season=game['season'],
+                    game_date=str(game['date'])[:10], home_team=home, away_team=away, books=1,
+                    commence_at=event.get('scheduled_at'), captured_at=captured_at)
+    site = None
+    if event.get('venue_city'):
+        site = dict(espn_event_id=event['source_event_id'], source='espn', venue_id=event.get('venue_id'),
+                    venue_name=event.get('venue_name'), city=event['venue_city'], state=event.get('venue_state'),
+                    neutral_site=event.get('neutral_site'), attendance=event.get('attendance'))
+    return line, site
 
 
 def match_event(event, games, aliases):
@@ -284,6 +333,10 @@ def main():
                 print('No unresolved stored games have reached scheduled start; checking ESPN for new games only.',
                       flush=True)
         totals = {'dates': 0, 'source_events': 0, 'matched': 0, 'with_listings': 0, 'unmatched': 0}
+        captured_at = now_iso()
+        if not args.dry_run:
+            ensure_market_schema(connection)
+            ensure_venue_schema(connection)
         client = session()
         # Yesterday and today are always read: ESPN can list a game nothing stored knows about yet
         # (a tournament's third-place game or final, set by the earlier rounds' results).
@@ -314,6 +367,7 @@ def main():
                     candidate_keys.update((target, tuple(sorted((name_key(g['away_team']), name_key(g['home_team']))))) for g in added)
             rows = []
             unmatched = []
+            market_rows, site_rows = [], []
             for event in events:
                 if event.get('excluded_reason'):
                     continue
@@ -325,6 +379,9 @@ def main():
                     key = (target, tuple(sorted((name_key(game['away_team']), name_key(game['home_team'])))))
                     if key not in candidate_keys:
                         continue
+                line, site = espn_side_rows(event, game, aliases, captured_at)
+                market_rows += [line] if line else []
+                site_rows += [site] if site else []
                 rows.append(('espn', event['source_event_id'], game['season'], target, game['away_team'],
                     game['home_team'], event['scheduled_at'], Json(event['broadcasts']), event['source_url'],
                     *matched_scores(event, game, aliases), event['status_state'], event['status_name'],
@@ -347,6 +404,8 @@ def main():
                         play_by_play_available=COALESCE(EXCLUDED.play_by_play_available,game_broadcasts.play_by_play_available),
                         fetched_at=CURRENT_TIMESTAMP''', rows, page_size=500)
                 connection.commit()
+                upsert_lines(connection, market_rows)
+                upsert_game_sites(connection, site_rows)
             listed = sum(bool(row[7].adapted) for row in rows)
             totals['dates'] += 1
             totals['source_events'] += len(events)

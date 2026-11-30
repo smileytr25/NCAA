@@ -34,7 +34,18 @@ brackets only use data available at that date.
   afterward. That makes it possible to grade the model honestly.
 - **Model evaluation** (`/model-evaluation`) grades those archived forecasts.
   It reports accuracy, AP-upset precision and recall, per-team error, quantile
-  loss and interval coverage, by day or cumulatively.
+  loss and interval coverage, by day or cumulatively. It also grades the model
+  against the closing betting line: margin and total error beside the market's,
+  and a record against the spread and on totals.
+- **Lines, travel and officials**: each game page sets our forecast beside the
+  betting market (every sportsbook on file, with the opening line), Kalshi's
+  price, and Bart Torvik's T-Rank projection. It also shows the site, each
+  team's trip (miles, time zones, altitude, days of rest) and the referee crew,
+  rated in fouls per 40 minutes above an average crew.
+- **Live win probability** starts from the pregame betting line when there is
+  one: on 800 held-out games that cut log loss from 0.343 to 0.328
+  (`scripts/market_prior_backtest.py`). Kalshi's price is drawn beside it,
+  minute by minute.
 
 ### Teams and players
 - **Team pages** cover the schedule, results, roster, stats and national ranks.
@@ -52,7 +63,7 @@ brackets only use data available at that date.
   hypothetical game at home, away or a neutral site.
 
 ### Rankings and conferences
-- **Rankings** shows the NET, KenPom and AP poll. The AP archive goes back to
+- **Rankings** shows the NET, KenPom, Bart Torvik's T-Rank and the AP poll. The AP archive goes back to
   1948-49. Every ranking shows its source date.
 - **Conferences** shows standings by season. Conference membership is tracked
   per season, so realignment is handled correctly.
@@ -197,6 +208,12 @@ to `data/sqlite/`:
 - **Daily:** scores and box scores.
 - **On their own schedules:** NET, KenPom and AP rankings, rosters, team logos
   and photos, TV listings and tournament brackets.
+- **Outside data:** T-Rank ratings and player ratings (`torvik.yml`), betting
+  lines and title odds (`market-lines.yml`: CollegeBasketballData, The Odds API
+  and Kalshi), and game officials (`officials.yml`). Game sites are geocoded with
+  Open-Meteo as part of the TV listings job. The two paid APIs run on free plans
+  and need the `CBBD_API_KEY` and `ODDS_API_KEY` repository secrets; each run
+  stays inside its monthly budget (see `scraper/market_lines_scraper.py`).
 
 A separate workflow saves verified pregame forecasts every morning.
 

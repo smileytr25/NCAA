@@ -1,11 +1,12 @@
 import { useId, useRef, useState } from "react";
-import { fromSide, gameClock } from "../lib/winProbability";
+import { fromSide, gameClock, marketAt, marketFromSide } from "../lib/winProbability";
 
 /*
  * Win probability through a game: one step line (it only moves when someone scores), filled toward 50% in each
  * team's color with a gradient that deepens toward certainty, and the three biggest swings marked. ``us`` is drawn
  * on top. ``compact`` is the static print size for the booklet (no hover layer, which a printed page cannot use);
  * ``hero`` is the game page's large version: a headline number, team logos, and the time still to play shaded.
+ * ``series.market`` (Kalshi's price on the same clock, when the game had a market) is drawn dashed behind it.
  */
 
 const US = "var(--viz-away)";
@@ -15,6 +16,7 @@ const MUTED = "var(--color-slate-500)";
 const GRID = "var(--color-line)";
 const SURFACE = "var(--color-surface)";
 const LIVE = "var(--color-live)";
+const MARKET = "var(--color-slate-400)";
 
 const percent = (p) => `${Math.round(p * 100)}%`;
 /** Whoever is favored at ``p`` (``side``'s chance) and their chance: 45% for one side reads as 55% for the other. */
@@ -51,6 +53,7 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
     const side = us && [series.away, series.home].includes(us) ? us : series.away;
     const them = side === series.away ? series.home : series.away;
     const points = fromSide(series, side);
+    const market = compact ? [] : marketFromSide(series, side);
     const last = points.at(-1);
     const total = series.game_seconds || 2400;
 
@@ -65,6 +68,7 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
     const area = `${line} L${x(endT).toFixed(1)},${y(0.5).toFixed(1)} L${x(0).toFixed(1)},${y(0.5).toFixed(1)} Z`;
     const dividers = [1200, ...Array.from({ length: Math.max(0, (series.periods || 2) - 2) }, (_, i) => 2400 + 300 * i)];
     const swings = (series.swings || []).filter((i) => points[i] && points[i - 1]);
+    const marketLine = market.length > 1 ? market.map((m, i) => `${i ? "L" : "M"}${x(m.t).toFixed(1)},${y(m.p).toFixed(1)}`).join(" ") : null;
 
     const onMove = (event) => {
         const box = svgRef.current?.getBoundingClientRect();
@@ -72,9 +76,10 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
         const t = ((event.clientX - box.left) / box.width * W - padL) / (W - padL - padR) * total;
         let index = 0;
         for (let i = 0; i < points.length; i += 1) if (points[i].t <= t) index = i;
-        setHover({ index, left: (x(points[index].t) / W) * 100 });
+        setHover({ index, left: (x(points[index].t) / W) * 100, t: Math.max(0, Math.min(total, t)) });
     };
     const shown = hover ? points[hover.index] : null;
+    const shownMarket = hover && marketLine ? marketAt(market, hover.t) : null;
     const summary = `${side} win probability: ${percent(points[0].p)} at tipoff, ${series.live ? "now" : "final"} ${percent(last.p)}`;
     const logoSize = hero ? 18 : 0;
     const label = (team, atY) => <g>
@@ -85,7 +90,7 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
     return <figure className="min-w-0">
         {hero && <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <Headline side={side} them={them} last={last} logos={logos} live={series.live} />
-            <p className="text-[13px] tabular-nums text-slate-400">At tipoff: {points[0].p >= 0.5 ? side : them} {percent(Math.max(points[0].p, 1 - points[0].p))}</p>
+            <p className="text-[13px] tabular-nums text-slate-400">At tipoff: {points[0].p >= 0.5 ? side : them} {percent(Math.max(points[0].p, 1 - points[0].p))}{marketLine && market[0].t === 0 ? ` · ${series.market_source || "Market"} ${favored(market[0].p, side, them)[0]} ${percent(favored(market[0].p, side, them)[1])}` : ""}</p>
         </div>}
         {!compact && !hero && <figcaption className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
             <span className="font-medium text-slate-200">Win probability{series.live ? <span className="ml-2 font-semibold text-[#ff8a82]">Live</span> : null}</span>
@@ -113,6 +118,7 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
                 {dividers.map((t) => t < total && <line key={t} x1={x(t)} x2={x(t)} y1={padT} y2={H - padB} stroke={MUTED} strokeDasharray="2 3" strokeWidth="1" />)}
                 <path d={area} fill={`url(#${clip}-fill)`} />
                 <line x1={padL} x2={W - padR} y1={y(0.5)} y2={y(0.5)} stroke={MUTED} strokeWidth="1.2" />
+                {marketLine && <path d={marketLine} fill="none" stroke={MARKET} strokeWidth="1.5" strokeDasharray="4 3" strokeLinejoin="round" opacity="0.9" />}
                 <path d={line} fill="none" stroke={INK} strokeWidth={compact ? 1.5 : 2} strokeLinejoin="round" />
                 {swings.map((i, n) => <g key={i}>
                     <circle cx={x(points[i].t)} cy={y(points[i].p)} r={compact ? 4.5 : 6.5} fill={INK} stroke={SURFACE} strokeWidth="2" />
@@ -140,6 +146,7 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
                 style={hover.left > 60 ? { right: `${100 - hover.left + 1.5}%` } : { left: `${hover.left + 1.5}%` }}>
                 <p className="whitespace-nowrap tabular-nums text-slate-400">{shown.t === 0 ? "Tipoff" : gameClock(shown.t)} · {side} {shown.us}–{shown.them} {them}</p>
                 <p className="font-semibold tabular-nums text-slate-100">{favored(shown.p, side, them)[0]} {percent(favored(shown.p, side, them)[1])}</p>
+                {shownMarket && <p className="tabular-nums text-slate-400">{series.market_source || "Market"}: {favored(shownMarket.p, side, them)[0]} {percent(favored(shownMarket.p, side, them)[1])}</p>}
                 {shown.t > 0 && shown.text && <p className="text-slate-300">{shown.text}</p>}
             </div>}
         </div>
@@ -153,6 +160,6 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
                 {swings.map((i, n) => <Swing key={i} before={points[i - 1]} point={points[i]} index={n} us={side} />)}
             </ol>
         </>}
-        {!compact && <p className="mt-1.5 text-[11.5px] leading-4 text-slate-500">Courtside’s pregame forecast, updated after every score with the time left. It counts points, not possessions, so it doesn’t know who has the ball.</p>}
+        {!compact && <p className="mt-1.5 text-[11.5px] leading-4 text-slate-500">{series.prior === "market" ? "Starts from the betting market’s pregame line (more accurate than our own forecast as a starting point), then updates" : "Courtside’s pregame forecast, updated"} after every score with the time left. It counts points, not possessions, so it doesn’t know who has the ball.{marketLine ? ` The dashed line is ${series.market_source || "the market"}’s price for the same result, minute by minute (spread removed).` : ""}</p>}
     </figure>;
 }

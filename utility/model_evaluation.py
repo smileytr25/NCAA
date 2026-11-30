@@ -66,8 +66,12 @@ def summarize(rows):
                 pinball_loss=_ratio(sum(r['pinball_loss'] for r in rows), count * len(QUANTILES)))
 
 
-def evaluate(games, forecasts, mappings, cohort='all'):
-    """Match by date and both teams, honoring aliases and reversed designation."""
+def evaluate(games, forecasts, mappings, cohort='all', lines=()):
+    """Match by date and both teams, honoring aliases and reversed designation.
+
+    ``lines`` are ``(game_date, consensus)`` pairs (``utility.market_lines.consensus``: home_team, home_spread, total);
+    each graded game with one gets ``row['market']`` and the result a ``market`` summary (``market_summary``).
+    """
     aliases = alias_index(mappings)
     # Resolve complete alias components, not approximate school-name similarity.
     def canonical(name):
@@ -121,6 +125,10 @@ def evaluate(games, forecasts, mappings, cohort='all'):
                 selected[key] = (forecast, p, teams)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
             excluded['invalid'] += 1
+    by_pair = {}
+    for day, line in lines or ():
+        if line and line.get('home_team') and line.get('away_team'):
+            by_pair[pair(day, line['away_team'], line['home_team'])] = line
     rows = []
     bins = [0] * 8
     for key, (forecast, prediction, teams) in selected.items():
@@ -159,6 +167,9 @@ def evaluate(games, forecasts, mappings, cohort='all'):
                 error = actual - float(dist[k])
                 row['pinball_loss'] += max(q * error, (q - 1) * error)
             bins[sum(actual > float(dist[k]) for k, _ in QUANTILES)] += 1
+        line = by_pair.get(key)
+        if line:
+            row['market'] = market_row(row, line, canonical(line['home_team']) == canonical(game['away_team']))
         rows.append(row)
     rows.sort(key=lambda r: (r['date'], r['gameid']))
     by_day = defaultdict(list)
@@ -178,4 +189,65 @@ def evaluate(games, forecasts, mappings, cohort='all'):
                 percentile_bins=[dict(label=label, count=count, expected=expected)
                     for label, count, expected in zip(['<5', '5–10', '10–25', '25–50', '50–75', '75–90', '90–95', '>95'], bins,
                                                      [.05, .05, .15, .25, .25, .15, .05, .05])],
-                recent_games=list(reversed(rows[-25:])))
+                recent_games=list(reversed(rows[-25:])), market=market_summary(rows) if by_pair else None)
+
+
+EDGE = 3.0  # Points of disagreement with the closing spread that count as "the model had a view".
+
+
+def market_row(row, line, flipped):
+    """The closing line for one graded game, in its away team's terms. ``flipped``: the line's home is our away."""
+    home_spread = line.get('home_spread')
+    away_spread = None if home_spread is None else (home_spread if flipped else -home_spread)
+    return dict(away_spread=away_spread, total=line.get('total'),
+                providers=line.get('providers'), books=line.get('books'))
+
+
+def market_summary(rows):
+    """Courtside against the closing market on the same games: errors, against the spread, and on the total.
+
+    Margins are away minus home. A pick against the spread is the side our median margin favors relative to the
+    line; a game landing exactly on the line is a push. ``edge_*`` repeat the record for games where we disagreed
+    with the line by ``EDGE`` points or more.
+    """
+    games = [r for r in rows if r.get('market') and r['market'].get('away_spread') is not None]
+    if not games:
+        return dict(games=0)
+    model_err, market_err, closer = [], [], 0
+    ats = Counter()
+    edge = Counter()
+    totals = Counter()
+    total_model_err, total_market_err = [], []
+    for r in games:
+        actual = r['away_points'] - r['home_points']
+        model = r['away_median'] - r['home_median']
+        market = -r['market']['away_spread']
+        model_err.append(abs(model - actual))
+        market_err.append(abs(market - actual))
+        closer += abs(model - actual) < abs(market - actual)
+        if model != market:
+            result = 'push' if actual == market else 'win' if (model > market) == (actual > market) else 'loss'
+            ats[result] += 1
+            if abs(model - market) >= EDGE:
+                edge[result] += 1
+        line_total = r['market'].get('total')
+        if line_total is not None:
+            actual_total = r['away_points'] + r['home_points']
+            model_total = r['away_median'] + r['home_median']
+            total_model_err.append(abs(model_total - actual_total))
+            total_market_err.append(abs(line_total - actual_total))
+            if model_total != line_total:
+                totals['push' if actual_total == line_total else 'win' if (model_total > line_total) == (actual_total > line_total) else 'loss'] += 1
+
+    def mean(values):
+        return sum(values) / len(values) if values else None
+
+    def record(counter):
+        decided = counter['win'] + counter['loss']
+        return dict(wins=counter['win'], losses=counter['loss'], pushes=counter['push'],
+                    pct=counter['win'] / decided if decided else None)
+
+    return dict(games=len(games), model_margin_mae=mean(model_err), market_margin_mae=mean(market_err),
+                model_closer_share=closer / len(games), against_spread=record(ats), edge_games=record(edge),
+                edge_points=EDGE, totals=record(totals), model_total_mae=mean(total_model_err),
+                market_total_mae=mean(total_market_err))
