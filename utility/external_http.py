@@ -21,9 +21,20 @@ class SourceError(RuntimeError):
     """A source answered with something other than the data it normally serves."""
 
 
-def session(retries=3):
+BROWSER_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+    'Accept': 'text/html,application/json,text/csv,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9',
+}
+
+
+def session(retries=3, browser=False):
+    """``browser``: send a desktop browser's headers, for sites that refuse unfamiliar clients (as the KenPom
+    importer does)."""
     client = requests.Session()
-    client.headers['User-Agent'] = USER_AGENT
+    if browser:
+        client.headers.update(BROWSER_HEADERS)
+    else:
+        client.headers['User-Agent'] = USER_AGENT
     client.mount('https://', HTTPAdapter(max_retries=Retry(total=retries, backoff_factor=1, allowed_methods=['GET'],
         status_forcelist=[429, 500, 502, 503, 504], respect_retry_after_header=True)))
     return client
