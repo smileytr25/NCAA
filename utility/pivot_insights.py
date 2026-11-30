@@ -5,13 +5,22 @@ Each note is triggered by the kind of play it's about and always measures the ga
 can't:
 
 * a three, made or missed: three-point shooting against season, in points above or below expectation;
+* a corner three: corner shooting, or how many threes come from the corner, against Division I (from ESPN's shot
+  locations, when this game's check out);
 * a free throw trip: the same at the line;
 * a turnover: turnover rate against season, and the opponent's points off them;
 * an offensive rebound: offensive rebound rate against season, and second-chance points;
 * a shot at the rim: finishing at the rim against the typical rate;
 * a player's basket: scoring efficiency (true shooting) against the player's season;
 * a timeout after a run: what happened inside the run (the other team's shooting and turnovers during it);
-* halftime: which of the four factors the half turned on.
+* halftime: which of the four factors the half turned on;
+* background (``utility.pivot_background``), each fact said once: who a player is the first time they do something
+  (a transfer and from where, a freshman's recruiting rank, last season's line); what changed since last season (a
+  player's three-point shooting or scoring, a team's); and national and conference ranks when the play shows them
+  off (a steal by a top defense, a three by a top shooting team, a basket by a conference scoring leader).
+
+Notes come about one every three plays or every minute of game time, whichever is sooner, when there's something
+worth saying; runs, streaks and halftime don't wait.
 
 The walk is incremental and only ever looks at plays already reached, so nothing leaks from later in the game.
 Each kind has a cooldown per team (in game seconds) so the stream gets a note every minute or two, not every play.
@@ -20,17 +29,60 @@ from utility.analytics.pbp import parse
 from utility.analytics.possessions import split
 
 TYPICAL_RIM = 0.60
-COOLDOWN = dict(three=240, ft=300, tov=300, orb=300, rim=360, player=300, assists=420, ftr=420, run=0, half=0,
-                lineup=240, share=360, pace=600, streak=0)
-COOLDOWN.update(player=480, rim=480)
+# Division I, from ESPN's shot locations (1,685 games, 2025-27): corner threes go in 34.7% of the time, above the
+# break 32.1%; 20.5% of threes come from the corner.
+TYPICAL_CORNER, TYPICAL_ABOVE_BREAK, TYPICAL_CORNER_SHARE = 0.347, 0.321, 0.205
+CORNER_NOTES = 2  # per team per game: after that the corner has been covered
+COOLDOWN = dict(average=0, bio=0, trend=60, rank=60, corner=200, three=150, ft=180, tov=180, orb=180, rim=240, player=300, assists=240,
+                ftr=240, run=0, half=0, lineup=150, share=240, pace=600, streak=0)
 # One note per play, the most telling one. Higher priority wins; low-priority notes also need more room.
-PRIORITY = dict(run=5, half=5, streak=4, lineup=3, share=3, pace=3, player=2, three=2, tov=2, orb=2, rim=1, ft=1, assists=0, ftr=0)
-GAP = {5: 0, 4: 0, 3: 45, 2: 60, 1: 90, 0: 120}  # game seconds since the last note
+PRIORITY = dict(average=1, bio=1, trend=2, rank=2, corner=2, run=5, half=5, streak=4, lineup=3, share=3, pace=3, player=2, three=2, tov=2, orb=2, rim=1, ft=1, assists=0, ftr=0)
+# Pacing: a note waits for three plays and 5 game seconds since the last one, or a full minute; runs, streaks and
+# halftime (priority 4+) don't wait.
+PLAYS_BETWEEN, MIN_SECONDS, MAX_SECONDS = 3, 5, 60
+CLASS = {'FR': 'freshman', 'SO': 'sophomore', 'JR': 'junior', 'SR': 'senior', 'GR': 'graduate student'}
 RUN_WINDOW = 360
 
 
 def _pct(value):
     return f'{round(100 * value)}%'
+
+
+def _possessive(name):
+    return f"{name}'" if name.endswith('s') else f"{name}'s"
+
+
+possessive = _possessive
+MIN_TEAM_GAMES = 3
+
+
+def _also(line):
+    """', 7.1 rebounds' or ', 5.2 assists' when that's the player's other big number."""
+    if (line.get('rpg') or 0) >= 6:
+        return f" and {line['rpg']} rebounds"
+    if (line.get('apg') or 0) >= 4:
+        return f" and {line['apg']} assists"
+    return ''
+
+
+def _best(rank):
+    return 'the best' if rank == 1 else f'the {_ordinal(rank)} best'
+
+
+def _in_conference(rank, conference):
+    if not rank or not conference:
+        return ''
+    return f" and {_best(rank)} in the {conference}"
+
+
+def _where(national, conference, name, peers):
+    """'2nd in the Big East and 31st nationally' (the conference rank leads when it's the better story)."""
+    parts = []
+    if conference and name and peers >= 2:
+        parts.append(f"{_ordinal(conference)} in the {name}")
+    if national <= 100 or not parts:
+        parts.append(f"{_ordinal(national)} nationally")
+    return ' and '.join(parts)
 
 
 def _ordinal(n):
@@ -39,7 +91,8 @@ def _ordinal(n):
 
 
 def _blank():
-    return dict(pts=0, fgm=0, fga=0, tpm=0, tpa=0, ftm=0, fta=0, orb=0, drb=0, tov=0, rim_m=0, rim_a=0, poss=0, pot=0, sc=0, ast=0)
+    return dict(pts=0, fgm=0, fga=0, tpm=0, tpa=0, ftm=0, fta=0, orb=0, drb=0, tov=0, rim_m=0, rim_a=0, poss=0, pot=0, sc=0, ast=0,
+                corner_m=0, corner_a=0, above_m=0, above_a=0)
 
 
 class Insights:
@@ -55,6 +108,9 @@ class Insights:
         self.out = []
         self.pending = []
         self.last_note = None
+        self.plays, self.last_note_play = 0, None
+        self.once = set()  # background facts already said
+        self.box = {}  # player id -> points, rebounds and assists tonight (for passing season averages)
         self.units = {}  # (team, five ids) -> {pf, pa, seconds}
         self.on_floor = {}  # team -> five ids now on the floor
         self.pace_side = None
@@ -80,9 +136,11 @@ class Insights:
         last = self.said_value.get((kind, who))
         return last is None or abs(value - last) >= step
 
-    def say(self, event, kind, who, text, team=None, value=None):
-        """Offer a note for this play; ``flush`` keeps the best one."""
-        self.pending.append(dict(event=event, kind=kind, who=who, text=text, team=team, value=value))
+    def say(self, event, kind, who, text, team=None, value=None, fact=None):
+        """Offer a note for this play; ``flush`` keeps the best one. A ``fact`` is said once a game."""
+        if fact is not None and fact in self.once:
+            return
+        self.pending.append(dict(event=event, kind=kind, who=who, text=text, team=team, value=value, fact=fact))
 
     def flush(self):
         if not self.pending:
@@ -90,9 +148,13 @@ class Insights:
         best = max(self.pending, key=lambda note: PRIORITY[note['kind']])
         self.pending = []
         now, priority = best['event']['elapsed'], PRIORITY[best['kind']]
-        if self.last_note is not None and now - self.last_note < GAP[priority]:
-            return
-        self.last_note = now
+        if self.last_note is not None and priority < 4:
+            seconds, plays = now - self.last_note, self.plays - self.last_note_play
+            if not ((plays >= PLAYS_BETWEEN and seconds >= MIN_SECONDS) or seconds >= MAX_SECONDS):
+                return
+        if best.get('fact'):
+            self.once.add(best['fact'])
+        self.last_note, self.last_note_play = now, self.plays
         self.last[(best['kind'], best['who'])] = now
         if best['value'] is not None:
             self.said_value[(best['kind'], best['who'])] = best['value']
@@ -118,6 +180,8 @@ class Insights:
             if event.get('stint') is not None and event['stint'] != current:
                 current = event['stint']
                 self.check_in(event, current)
+            if not str(event['kind']).startswith('sub'):
+                self.plays += 1
             team = event.get('team')
             mine = self.line.get(team)
             if mine is not None:
@@ -133,6 +197,8 @@ class Insights:
                         line['pot'] += possession['points']
             if mine is not None:
                 self.react(event, team, roster)
+            if not self.pending and team in self.line:
+                self.filler(event, team, roster)
             if event['kind'] == 'timeout':
                 self.run_anatomy(event, events, index, history)
                 self.pace(event)
@@ -152,6 +218,10 @@ class Insights:
             line['tpa'] += event['value'] == 3
             rim = event.get('zone') == 'rim' or (event.get('zone') in (None, 'two_unknown') and event.get('shot_type') in ('dunk', 'layup', 'tip'))
             line['rim_a'] += rim
+            spot = {'corner_three': 'corner', 'above_break_three': 'above'}.get(event.get('zone'))
+            if spot:
+                line[f'{spot}_a'] += 1
+                line[f'{spot}_m'] += 1 if event['made'] else 0
             if player:
                 player['fga'] += 1
             if event['made']:
@@ -181,6 +251,8 @@ class Insights:
         opponent = self.line[self.other[team]]
         if kind == 'shot' and event['value'] == 3:
             self.three(event, team, line, now)
+        if kind == 'shot' and event.get('zone') == 'corner_three':
+            self.corner(event, team, line, now)
         if kind == 'ft':
             trip = event.get('trip') or (1, 1)
             if trip[0] == trip[1]:
@@ -203,6 +275,7 @@ class Insights:
             self.scorer(event, team, roster, now)
         if kind == 'shot' and event['made'] and event.get('assist'):
             self.assists(event, team, line, now)
+        self.background(event, team, roster, now)
 
     # --- triggers ---------------------------------------------------------------------------------------------
     def three(self, event, team, line, now):
@@ -216,6 +289,210 @@ class Insights:
         self.say(event, 'three', team, f"{self.name(team)} is {line['tpm']} of {line['tpa']} from three ({_pct(line['tpm'] / line['tpa'])}) "
                                        f"against {_pct(usual)} this season: about {abs(round(points))} points {direction} its usual shooting.",
                  team, points)
+
+    def corner(self, event, team, line, now):
+        """Corner threes: hot or cold from there against Division I, or a share of threes far from the usual fifth
+        (which says as much about the other team's defense)."""
+        made, tries = line['corner_m'], line['corner_a']
+        said = sum(1 for note in self.out if note['key'] == f'corner:{team}')
+        if tries < 4 or said >= CORNER_NOTES or not self.ready('corner', team, now):
+            return
+        points = 3 * (made - tries * TYPICAL_CORNER)
+        located = tries + line['above_a']
+        share = tries / located if located else 0
+        above = f"; {line['above_m']} of {line['above_a']} above the break" if line['above_a'] else ''
+        if abs(points) >= 4.5 and self.news('corner', team, points, 3):
+            self.say(event, 'corner', team, f"{self.name(team)} is {made} of {tries} on corner threes ({_pct(made / tries)}){above}. "
+                                            f"Division I teams make {_pct(TYPICAL_CORNER)} from the corner.", team, points)
+        elif located >= 10 and share >= 2 * TYPICAL_CORNER_SHARE and self.news('corner', team, 10 * share, 1):
+            defense = self.names[self.side(self.other[team])]
+            self.say(event, 'corner', team, f"{tries} of {_possessive(self.name(team))} {located} threes have come from the corner "
+                                            f"({_pct(share)}, where most teams take about {_pct(TYPICAL_CORNER_SHARE)}). "
+                                            f"{defense} hasn't taken the corners away.", team, 10 * share)
+
+    # --- background: who they are, what changed since last season, where they rank ---------------------------
+    def bg(self):
+        return self.season.get('background') or {}
+
+    def background(self, event, team, roster, now):
+        kind, made = event['kind'], event.get('made')
+        side = self.side(team)
+        mine = (self.bg().get('teams') or {}).get(side) or {}
+        theirs = (self.bg().get('teams') or {}).get(self.side(self.other[team])) or {}
+        players = self.bg().get('players') or {}
+        doer = event.get('player')
+        acted = (kind in ('shot', 'ft') and made) or kind in ('rebound', 'steal', 'block')
+        for pid in ([doer] if acted else []) + ([event['assist']] if kind == 'shot' and made and event.get('assist') else []):
+            if pid in players:
+                self.bio(event, team, pid, players[pid], roster)
+        if kind == 'shot' and made and doer in players:
+            self.player_trend(event, team, doer, players[doer], roster, three=event['value'] == 3)
+            self.player_rank(event, team, doer, players[doer], roster, 'three_pct' if event['value'] == 3 else 'ppg')
+        if kind == 'rebound' and doer in players:
+            self.player_rank(event, team, doer, players[doer], roster, 'rpg')
+        if kind == 'shot' and made and event.get('assist') in players:
+            self.player_rank(event, team, event['assist'], players[event['assist']], roster, 'apg')
+        if kind == 'shot' and event['value'] == 3 and made:
+            self.team_three(event, team, mine, theirs, now)
+        if kind == 'shot' and made:
+            self.team_trend(event, team, mine, now)
+        if kind == 'steal':
+            self.team_defense(event, team, mine, now)
+        self.averages(event, team, mine, players, roster)
+
+    def averages(self, event, team, mine, players, roster):
+        """The play that takes a player past a season average (points, rebounds, assists), or a team past its usual
+        threes, said once each."""
+        kind, made, pid = event['kind'], event.get('made'), event.get('player')
+        tonight = self.box.setdefault(pid, dict(pts=0, reb=0, ast=0)) if pid else None
+        if kind in ('shot', 'ft') and made and tonight is not None:
+            tonight['pts'] += event.get('points') or 0
+            self._past(event, team, pid, players, roster, 'pts', 'ppg', 'points', 6)
+        if kind == 'rebound' and tonight is not None:
+            tonight['reb'] += 1
+            self._past(event, team, pid, players, roster, 'reb', 'rpg', 'rebounds', 4)
+        if kind == 'shot' and made and event.get('assist'):
+            helper = self.box.setdefault(event['assist'], dict(pts=0, reb=0, ast=0))
+            helper['ast'] += 1
+            self._past(event, team, event['assist'], players, roster, 'ast', 'apg', 'assists', 3)
+        line, usual = self.line[team], (mine.get('now') or {}).get('threes_pg')
+        if kind == 'shot' and made and event['value'] == 3 and usual and (mine.get('now') or {}).get('games', 0) >= MIN_TEAM_GAMES \
+                and line['tpm'] > usual and line['tpm'] >= 6:
+            self.say(event, 'average', team, f"That's {line['tpm']} threes for {self.name(team)}, more than its {usual} a game this "
+                                             f"season.", team, fact=('average-threes', team))
+
+    def _past(self, event, team, pid, players, roster, stat, key, label, minimum):
+        record = players.get(pid) or {}
+        usual, count = (record.get('now') or {}).get(key), self.box[pid][stat]
+        if not usual or usual < minimum or (record.get('now') or {}).get('games', 0) < MIN_TEAM_GAMES or count <= usual:
+            return
+        name = self._name(pid, record, roster)
+        self.say(event, 'average', pid, f"That's {count} {label} for {name}, past a season average of {usual}.", team,
+                 fact=('average', stat, pid))
+
+    def filler(self, event, team, roster):
+        """A quiet stretch (a minute, or six plays, with nothing said): an unused background fact, a player on the
+        floor first, then either team's ranks and changes since last season."""
+        if self.last_note is None:
+            quiet = event['elapsed'] >= 60
+        else:
+            quiet = event['elapsed'] - self.last_note >= MAX_SECONDS or self.plays - self.last_note_play >= PLAYS_BETWEEN + 2
+        if not quiet:
+            return
+        players, teams = self.bg().get('players') or {}, self.bg().get('teams') or {}
+        for side_team in (team, self.other[team]):
+            floor = [pid for pid in self.on_floor.get(side_team) or [] if pid in players]
+            for pid in floor + [pid for pid, record in players.items() if record.get('team') == side_team and pid not in floor]:
+                self.bio(event, side_team, pid, players[pid], roster)
+                if self.pending:
+                    return
+        for side_team in (team, self.other[team]):
+            mine = teams.get(self.side(side_team)) or {}
+            self.team_defense(event, side_team, mine, event['elapsed'])
+            self.team_trend(event, side_team, mine, event['elapsed'])
+            if self.pending:
+                return
+
+    def _name(self, pid, record, roster):
+        return (roster.get(pid) or {}).get('name') or record.get('name')
+
+    def bio(self, event, team, pid, record, roster):
+        """Who a player is, said once each: first who they are (a transfer and from where, a freshman's recruiting
+        rank, or a returning player's line last season), then, the next time they do something, the season so far."""
+        name, grade = self._name(pid, record, roster), CLASS.get(record.get('class_year'))
+        last, recruit, now = record.get('last'), record.get('recruit'), record.get('now') or {}
+        text = None
+        if record.get('transfer_from'):
+            text = f"{name} is a {grade + ' ' if grade else ''}transfer from {record['transfer_from']}"
+            if last:
+                text += f" ({last['ppg']} points{_also(last)} a game there last season)"
+        elif recruit:
+            rank = f", No. {recruit['rank']} in the {recruit['year']} class" if recruit.get('rank') else ''
+            text = f"{name} is a freshman, a {recruit['stars']}-star recruit{rank}"
+        elif record.get('returning') and last and last['ppg'] >= 4:
+            text = f"{name}, a {grade or 'returning player'}, averaged {last['ppg']} points{_also(last)} for {record['team']} last season"
+        if text and ('bio', pid) not in self.once:
+            self.say(event, 'bio', pid, text + '.', team, fact=('bio', pid))
+            return
+        if now.get('games', 0) >= 1 and now.get('mpg', 0) >= 10:
+            games = f"{now['games']} game{'s' if now['games'] != 1 else ''}"
+            who = f"{name}, a {grade}," if grade and not text else name
+            self.say(event, 'bio', pid, f"{who} came in averaging {now['ppg']} points{_also(now)} through {games} this season.",
+                     team, fact=('season', pid))
+
+    def player_trend(self, event, team, pid, record, roster, three):
+        last, now = record.get('last') or {}, record.get('now') or {}
+        name = self._name(pid, record, roster)
+        where = f" at {record['transfer_from']}" if record.get('transfer_from') else ''
+        if three and (last.get('threes_tried') or 0) >= 30 and (now.get('threes_tried') or 0) >= 12:
+            before, after = last['three_pct'], now['three_pct']
+            if abs(after - before) >= 0.08:
+                self.say(event, 'trend', pid, f"{name} shot {_pct(before)} from three last season{where} ({last['threes_made']} of "
+                                              f"{last['threes_tried']}). This season: {_pct(after)} ({now['threes_made']} of "
+                                              f"{now['threes_tried']}).", team, fact=('trend-three', pid))
+        elif not three and now.get('games', 0) >= 3 and last.get('ppg') is not None and now['ppg'] - last['ppg'] >= 5:
+            self.say(event, 'trend', pid, f"{name} is averaging {now['ppg']} points this season, up from {last['ppg']} last "
+                                          f"season{where}.", team, fact=('trend-points', pid))
+
+    def player_rank(self, event, team, pid, record, roster, key):
+        rank = (record.get('ranks') or {}).get(key)
+        now = record.get('now') or {}
+        if not rank or now.get(key) is None:
+            return
+        national, conference, peers = rank
+        if not ((conference and conference <= (3 if key != 'ppg' else 5) and peers >= 50) or national <= 50):
+            return
+        if key == 'three_pct':
+            stat = f"is shooting {_pct(now['three_pct'])} from three ({now['threes_made']} of {now['threes_tried']})"
+        else:
+            stat = f"averages {now[key]} {dict(ppg='points', rpg='rebounds', apg='assists')[key]}"
+        where = _where(national, conference, record.get('conference'), peers)
+        self.say(event, 'rank', pid, f"{self._name(pid, record, roster)} {stat}, {where}.", team, fact=('rank', key, pid))
+
+    def team_three(self, event, team, mine, theirs, now):
+        rank, line = (mine.get('ranks') or {}).get('three_pct'), mine.get('now') or {}
+        name = self.name(team)
+        if rank and line.get('three_pct') is not None and (rank[0] <= 40 or (rank[1] and rank[1] <= 2)):
+            self.say(event, 'rank', team, f"{name} makes {_pct(line['three_pct'])} of its threes this season, "
+                                          f"{_where(rank[0], rank[1], mine.get('conference'), rank[2])}.", team, fact=('rank-three', team))
+            return
+        defense, against = (theirs.get('ranks') or {}).get('opp_three_pct'), theirs.get('now') or {}
+        if defense and against.get('opp_three_pct') is not None:
+            total = theirs.get('teams') or 0
+            if defense[0] <= 25 or (total and defense[0] >= total - 25):
+                self.say(event, 'rank', self.other[team], f"{self.name(self.other[team])} allows {_pct(against['opp_three_pct'])} "
+                                                          f"from three this season, {_ordinal(defense[0])} of {total} teams.",
+                         team, fact=('rank-three-defense', self.other[team]))
+                return
+        last = mine.get('last') or {}
+        if line.get('games', 0) >= MIN_TEAM_GAMES and last.get('three_pct') is not None and line.get('three_pct') is not None \
+                and abs(line['three_pct'] - last['three_pct']) >= 0.04:
+            direction = 'up' if line['three_pct'] > last['three_pct'] else 'down'
+            self.say(event, 'trend', team, f"{name} is shooting {_pct(line['three_pct'])} from three this season, {direction} from "
+                                           f"{_pct(last['three_pct'])} last season.", team, fact=('trend-three', team))
+
+    def team_trend(self, event, team, mine, now):
+        kenpom = mine.get('kenpom') or {}
+        if kenpom.get('off') and (kenpom['off'] <= 25 or (kenpom.get('off_conf') == 1 and kenpom.get('conf_teams', 0) >= 8)):
+            self.say(event, 'rank', team, f"{possessive(self.name(team))} offense is {_best(kenpom['off'])} in the country by KenPom's "
+                                          f"adjusted efficiency{_in_conference(kenpom.get('off_conf'), mine.get('conference'))}.",
+                     team, fact=('rank-offense', team))
+            return
+        line, last = mine.get('now') or {}, mine.get('last') or {}
+        if line.get('games', 0) >= MIN_TEAM_GAMES and line.get('ppg') and last.get('ppg') and abs(line['ppg'] - last['ppg']) >= 7:
+            direction = 'up' if line['ppg'] > last['ppg'] else 'down'
+            self.say(event, 'trend', team, f"{self.name(team)} is scoring {line['ppg']} points a game this season, {direction} from "
+                                           f"{last['ppg']} last season.", team, fact=('trend-points', team))
+
+    def team_defense(self, event, team, mine, now):
+        kenpom, rank = mine.get('kenpom') or {}, (mine.get('ranks') or {}).get('spg')
+        if kenpom.get('defense') and (kenpom['defense'] <= 30 or (kenpom.get('def_conf') == 1 and kenpom.get('conf_teams', 0) >= 8)):
+            self.say(event, 'rank', team, f"{possessive(self.name(team))} defense is {_best(kenpom['defense'])} in the country by "
+                                          f"KenPom's adjusted efficiency{_in_conference(kenpom.get('def_conf'), mine.get('conference'))}.",
+                     team, fact=('rank-defense', team))
+        elif rank and rank[0] <= 30 and (mine.get('now') or {}).get('spg'):
+            self.say(event, 'rank', team, f"{self.name(team)} averages {mine['now']['spg']} steals a game, "
+                                          f"{_where(rank[0], rank[1], mine.get('conference'), rank[2])}.", team, fact=('rank-steals', team))
 
     def free_throws(self, event, team, line, now):
         usual = self.base(team, 'ft_pct')

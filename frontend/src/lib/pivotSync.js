@@ -72,8 +72,10 @@ export function typedClock(text) {
     return digits.length > 2 ? `${digits.slice(0, -2)}:${digits.slice(-2)}` : digits;
 }
 
-/** Whether a play (or comment) at ``item`` has reached the playhead ``wall``, within game-clock ``limit``. */
+/** Whether a play (or comment) at ``item`` has reached the playhead ``wall``, within game-clock ``limit``. Pregame
+ * comments (the keys to the game) have nothing to give away: they're always there. */
 function reached(item, wall, limit) {
+    if (item.pregame) return true;
     return item.w <= wall && (item.t === undefined || item.t <= limit || wall - item.w >= MAX_HOLD);
 }
 
@@ -130,20 +132,58 @@ export function learnedLead(sync) {
  * most as long as the playhead has. When ESPN pushes several plays at once, or Pivot's lead runs ahead, a play
  * whose clock your screen hasn't reached yet waits for it. Infinity before any match.
  */
-export function revealLimit(sync, now) {
+export function revealLimit(sync, now, video = null) {
     if (!sync?.anchor) return Infinity;
-    return sync.anchor.t + (playhead(sync, now) - sync.anchor.wall) / 1000;
+    return sync.anchor.t + (playhead(sync, now, video) - sync.anchor.wall) / 1000;
 }
 
+/**
+ * A replay runs on no lead: a clock sync finds the moment from ESPN's own timestamps, so their lag cancels out. (A
+ * learned lead there only soaked up the video's drift, and showed plays early.) Live, the lead covers how long
+ * ESPN takes to log a play after the arena sees it.
+ */
 export function initialSync(feed, now, lead = DEFAULT_LEAD) {
     const live = feed?.live && !feed?.status?.completed;
     lead = clampLead(lead);
     if (live) return { mode: "live", paused: false, offset: DEFAULT_LIVE_DELAY - lead, at: null, synced: false, lead, correction: 0 };
-    const tip = (feed?.tipoff ?? now) + lead;
-    return { mode: "replay", paused: true, offset: now - tip, at: tip, synced: false, lead, correction: 0 };
+    const tip = feed?.tipoff ?? now;
+    return { mode: "replay", paused: true, offset: now - tip, at: tip, synced: false, lead: 0, correction: 0 };
 }
 
-export function playhead(sync, now) {
+// --- following the TV's video -------------------------------------------------------------------------------------
+// ``video`` is the TV player's state (``/api/tv/playback``): ``position`` ms into the video as of ``at`` (the
+// server's clock), running at ``speed`` (0 paused). A sync with a ``lock`` (the video at ``pos`` was the game at
+// ``head``) follows the video: pause, buffer, rewind or skip it, and Pivot goes with it.
+
+/** The video's position at ``now``. */
+export function videoPosition(video, now) {
+    return video.position + (video.speed || 0) * (now - video.at);
+}
+
+/** Whether ``sync`` is following ``video`` (locked to it, and it's the same app). */
+export function following(sync, video) {
+    return Boolean(sync?.lock && video && video.package === sync.lock.package);
+}
+
+/** Lock ``sync`` to the video from ``now``: the playhead it has now goes with the video's position now. */
+export function lockToVideo(sync, video, now) {
+    if (!video) return sync;
+    const head = playhead(sync, now, video);
+    return { ...sync, lock: { package: video.package, pos: videoPosition(video, now), head } };
+}
+
+/** The same moment as a plain timer sync, playing or paused like the video (the controls work on these). */
+export function unlockVideo(sync, video, now) {
+    if (!sync?.lock) return sync;
+    const head = playhead(sync, now, video);
+    const rest = { ...sync };
+    delete rest.lock;
+    return following(sync, video) && video.speed ? { ...rest, paused: false, offset: now - head } : { ...rest, paused: true, at: head };
+}
+
+export function playhead(sync, now, video = null) {
+    if (following(sync, video)) return sync.lock.head + videoPosition(video, now) - sync.lock.pos;
+    if (sync.lock) return sync.lock.head;  // Locked, but the video's gone: hold where it was.
     return sync.paused ? sync.at : now - sync.offset;
 }
 
@@ -164,12 +204,12 @@ export function nudge(sync, ms, now) {
     return { ...seek(sync, playhead(sync, now) + ms, now, sync.synced), correction: (sync.correction ?? 0) + ms };
 }
 
-/** Sync to the clock on your screen: ``period`` and ``left`` seconds, plus the lead you've taught Pivot. */
+/** Sync to the clock on your screen: ``period`` and ``left`` seconds, plus (live) the lead you've taught Pivot. */
 export function syncToClock(sync, events, period, left, now) {
     const t = gameSeconds(period, left);
     const wall = wallclockAt(events, t);
     if (wall === null) return sync;
-    const lead = learnedLead(sync);
+    const lead = sync.mode === "live" ? learnedLead(sync) : 0;
     return { ...seek(sync, wall + lead, now), lead, correction: 0, anchor: { t, wall: wall + lead } };
 }
 
@@ -191,7 +231,8 @@ export function snapToBasket(sync, events, now) {
 }
 
 /** Live and playing, with the playhead within a few seconds of the newest play: nothing to wait for. */
-export function delayLabel(sync, now, latest) {
+export function delayLabel(sync, now, latest, video = null) {
+    if (following(sync, video)) return video.speed ? "Following your TV" : "Paused on your TV";
     if (sync.mode !== "live") return sync.paused ? "Paused" : "Replay";
     if (sync.paused) return "Paused";
     const behind = Math.round(sync.offset / 1000);

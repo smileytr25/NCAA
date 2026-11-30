@@ -11,7 +11,9 @@ const pct = (value, digits = 0) => (value == null ? "–" : `${(value * 100).toF
 const num = (value, digits = 2) => (value == null ? "–" : Number(value).toFixed(digits));
 const signed = (value) => (value == null ? "–" : `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(Math.round(value))}`);
 const abbr = (feed, side) => feed.teams?.[side]?.abbreviation || feed.teams?.[side]?.name || side;
-const ZONES = [["rim", "At the rim"], ["short_mid", "Short mid"], ["long_two", "Long two"], ["three", "Three"]];
+// The last two split the threes ESPN located (indented under Three; hidden when it located none).
+const ZONES = [["rim", "At the rim"], ["short_mid", "Short mid"], ["long_two", "Long two"], ["three", "Three"],
+    ["corner_three", "Corner three", true], ["above_break_three", "Above the break", true]];
 
 function Card({ title, note, children }) {
     return <section className="rounded-xl bg-white/[0.03] p-3">
@@ -142,10 +144,11 @@ function ZoneChart({ feed, snap }) {
     const teams = snap.teams;
     return <Card title="Shot profile" note="Bar: share of shots">
         <Legend feed={feed} />
-        <div className="space-y-2">{ZONES.map(([zone, label]) => <div key={zone}>
+        <div className="space-y-2">{ZONES.filter(([zone, , sub]) => !sub || ["away", "home"].some((side) => teams[side].zones[zone]?.att))
+            .map(([zone, label, sub]) => <div key={zone} className={sub ? "pl-3" : ""}>
             <p className="text-[11px] text-slate-400">{label}</p>
             {["away", "home"].map((side) => {
-                const z = teams[side].zones[zone];
+                const z = teams[side].zones[zone] || { made: 0, att: 0, pct: null, share: null };
                 return <div key={side} className="mt-0.5 flex items-center gap-2" title={`${abbr(feed, side)} ${label}: ${z.made}-${z.att}, ${pct(z.pct)} (${pct(z.share)} of shots)`}>
                     <div className="h-2.5 flex-1 rounded-sm bg-white/[0.04]">
                         <div className="h-full rounded-sm" style={{ width: `${(z.share || 0) * 100}%`, background: SIDE_COLOR[side] }} />

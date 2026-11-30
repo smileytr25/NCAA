@@ -29,6 +29,20 @@ class PivotLiveRouteTests(unittest.TestCase):
         self.assertIsNotNone(self.feed([{'w': 1}])['feed'])
         self.assertIsNotNone(self.feed([], live=True, state='in')['feed'])
 
+    def test_before_tipoff_the_keys_come_without_a_feed(self):
+        import utility.pivot_analytics as analytics
+        season = dict(teams={}, players={}, roster_side={}, names={})
+        keys = {'away': ['Push the pace: Memphis plays fast.'], 'home': []}
+        with patch.object(api, '_espn_game_row', return_value=dict(GAME, espn_status_state='pre', espn_scheduled_at='2026-11-10T23:30:00Z')), \
+             patch.object(api, 'get_db_connection', return_value=MagicMock()), \
+             patch.object(win_probability, 'espn_game', return_value=(None, 'not listed yet')), \
+             patch.object(analytics, 'season_context', return_value=season), \
+             patch.object(analytics, 'keys_to_game', return_value=keys):
+            body = api.app.test_client().get(f'/api/games/{GAMEID}/pivot-live').get_json()
+        self.assertIsNone(body['feed'])
+        self.assertEqual(body['reason'], 'the game has not started')
+        self.assertEqual([(k['side'], k['text'], k['pregame']) for k in body['keys']], [('away', 'Keys for Memphis', True)])
+
 
 if __name__ == '__main__':
     unittest.main()

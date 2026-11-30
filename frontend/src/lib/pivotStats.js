@@ -11,7 +11,7 @@ import { HALF, periodEnd, periodName } from "./pivotSync.js";
 export const SIDE_COLOR = { away: "var(--viz-away)", home: "var(--viz-home)" };
 
 /** "H2 4:14", "OT 1:02": where a play or comment happened. */
-export const stamp = (item) => `${item.period <= 2 ? `H${item.period}` : periodName(item.period)} ${item.clock}`;
+export const stamp = (item) => (item.pregame ? "Pregame" : `${item.period <= 2 ? `H${item.period}` : periodName(item.period)} ${item.clock}`);
 
 export const BONUS = 7;
 export const DOUBLE_BONUS = 10;

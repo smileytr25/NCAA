@@ -35,7 +35,8 @@ const abbr = (feed, side) => feed.teams?.[side]?.abbreviation || feed.teams?.[si
 
 // Analytics notes say what they measure.
 const TOPIC = {
-    three: "Shooting", ft: "Free throws", ftr: "Free throws", tov: "Turnovers", orb: "Offensive glass", rim: "At the rim",
+    bio: "Background", trend: "Then and now", rank: "Rankings", average: "Against the average",
+    three: "Shooting", corner: "Corner threes", ft: "Free throws", ftr: "Free throws", tov: "Turnovers", orb: "Offensive glass", rim: "At the rim",
     player: "Efficiency", assists: "Ball movement", run: "Run breakdown", half: "Half in review",
     lineup: "Lineup", share: "Carrying the load", streak: "Streak", pace: "Pace",
 };
@@ -72,6 +73,27 @@ function PlayRow({ play }) {
     </li>;
 }
 
+/** Substitutions made at one stoppage: per team, who came in and who went out. */
+function SubsRow({ row, feed }) {
+    return <li className="flex gap-2.5 py-1.5 text-[12px] leading-5">
+        <span className="w-[60px] shrink-0 whitespace-nowrap tabular-nums text-slate-500">{stamp(row)}</span>
+        <ArrowLeftRight aria-hidden="true" size={11} className="mt-1 shrink-0 text-slate-500" />
+        <span className="min-w-0 flex-1 text-slate-400">
+            {["away", "home", "other"].filter((side) => row.teams[side]).map((side) => <span key={side} className="block">
+                {side !== "other" && <span className="font-medium" style={{ color: SIDE_COLOR[side] }}>{abbr(feed, side)} </span>}
+                {row.teams[side].in.length > 0 && <>in <span className="text-slate-300">{row.teams[side].in.join(", ")}</span></>}
+                {row.teams[side].in.length > 0 && row.teams[side].out.length > 0 && <span aria-hidden="true"> · </span>}
+                {row.teams[side].out.length > 0 && <>out <span className="text-slate-300">{row.teams[side].out.join(", ")}</span></>}
+            </span>)}
+        </span>
+    </li>;
+}
+
+/** Before tipoff, when there's no feed yet: Pivot's keys to the game. */
+export function PregameKeys({ comments }) {
+    return <ol className="space-y-2">{comments.map((comment) => <li key={comment.id}><Comment comment={comment} /></li>)}</ol>;
+}
+
 /** Plays and Pivot's comments in one stream, newest first. */
 /** ``compact`` (the TV panel): no filter, which no remote can reach, and only the newest rows that fit. */
 export function LiveTab({ feed, upto, shown, fresh, emptyText, compact = false }) {
@@ -84,7 +106,8 @@ export function LiveTab({ feed, upto, shown, fresh, emptyText, compact = false }
         {!rows.length ? <p className="mt-8 text-center text-[13px] leading-6 text-slate-500">{emptyText}</p>
             : <ol aria-live="polite" className="divide-y divide-line">{rows.map((row) => row.type === "comment"
                 ? <li key={row.id} className="py-2"><Comment comment={row} fresh={fresh.has(row.id)} /></li>
-                : <PlayRow key={row.id} play={row} />)}</ol>}
+                : row.type === "subs" ? <SubsRow key={row.id} row={row} feed={feed} />
+                    : <PlayRow key={row.id} play={row} />)}</ol>}
     </div>;
 }
 

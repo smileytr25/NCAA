@@ -87,8 +87,14 @@ def _remaining(prior, score, played, left, lump=None, prior_weight=None):
     return mean, lump * mean + left ** 2 * alpha / beta ** 2
 
 
-def away_win_probability(prior_away, prior_home, away, home, elapsed, period, lump=None, prior_weight=None, floor=None):
-    """Chance the away team wins from this score at ``elapsed`` seconds into ``period``."""
+def away_win_probability(prior_away, prior_home, away, home, elapsed, period, lump=None, prior_weight=None, floor=None,
+                         ball=None, late=None):
+    """Chance the away team wins from this score at ``elapsed`` seconds into ``period``.
+
+    ``ball`` ('away', 'home', or 'loose') counts who has the ball over the last minutes of the 2nd half and overtime
+    (``modeling.late_game``, fit on every game since 2006); left out, the model is the plain count model. ``late``
+    overrides the fitted table (for backtests).
+    """
     end = _period_end(period)
     if elapsed >= end and away != home:
         return 1.0 if away > home else 0.0
@@ -97,6 +103,9 @@ def away_win_probability(prior_away, prior_home, away, home, elapsed, period, lu
     a_mean, a_var = _remaining(prior_away, away, played, left, lump, prior_weight)
     h_mean, h_var = _remaining(prior_home, home, played, left, lump, prior_weight)
     margin, variance = away - home + a_mean - h_mean, a_var + h_var
+    if ball is not None and period >= 2:
+        from modeling.late_game import adjust
+        margin, variance = adjust(margin, variance, end - elapsed, ball, late)
     if left > 0:
         variance = max(variance, LAST_POSSESSION_VARIANCE if floor is None else floor)
     if variance <= 0:

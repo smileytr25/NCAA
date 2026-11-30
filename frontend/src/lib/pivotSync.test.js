@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    DEFAULT_LEAD, MAX_HOLD, MAX_LEAD, delayLabel, revealLimit, learnedLead, snapToBasket, gameSeconds, indexAt, initialSync, nudge, parseClock, typedClock, pause, playhead, resume,
+    DEFAULT_LEAD, MAX_HOLD, MAX_LEAD, delayLabel, following, lockToVideo, revealLimit, unlockVideo, learnedLead, snapToBasket, gameSeconds, indexAt, initialSync, nudge, parseClock, typedClock, pause, playhead, resume,
     syncToClock, visibleComments, wallclockAt,
 } from "./pivotSync.js";
 
@@ -76,17 +76,21 @@ test("only comments up to the playhead are shown", () => {
     assert.equal(indexAt(events, T0 - 1), -1);
 });
 
-test("Pivot runs ahead of ESPN's timestamps by the lead it has learned", () => {
+test("live, Pivot runs ahead of ESPN's timestamps by the lead it has learned; a replay runs on none", () => {
     const now = T0 + 9_000_000;
-    const start = initialSync({ live: false, tipoff: T0 }, now);
+    const live = { live: true, status: { completed: false } };
+    const start = initialSync(live, now);
     assert.equal(start.lead, DEFAULT_LEAD);
-    assert.equal(playhead(start, now), T0 + DEFAULT_LEAD);
     const matched = syncToClock(start, events, 1, 1180, now);
     assert.equal(playhead(matched, now), T0 + 30_000 + DEFAULT_LEAD);
     // Nudging teaches it: the next clock sync carries the new lead.
     const nudged = nudge(nudge(matched, -5_000, now), -5_000, now);
     assert.equal(learnedLead(nudged), 0);
     assert.equal(playhead(syncToClock(nudged, events, 1, 1180, now), now), T0 + 30_000);
+    // A replay's clock sync comes from ESPN's own timestamps, so their lag cancels: no lead, whatever was learned.
+    const replay = initialSync({ live: false, tipoff: T0 }, now, 15_000);
+    assert.equal(playhead(replay, now), T0);
+    assert.equal(playhead(syncToClock(replay, events, 1, 1180, now), now), T0 + 30_000);
 });
 
 test("tapping on a basket snaps to the nearest one and learns the shift", () => {
@@ -122,8 +126,8 @@ test("after a clock sync, plays past the clock on your screen wait for it, whate
     ];
     const comments = [{ w: T0 + 31_000, t: 31, text: "layup" }];
     const now = T0 + 9_000_000;
-    // A lead of 15s (the most it can learn): synced at 19:57, the playhead is already near the miss's stamp.
-    const sync = resume(syncToClock(initialSync({ live: false, tipoff: T0 }, now, 60_000), tip, 1, 1197, now), now);
+    // Live with a lead of 15s (the most it can learn): synced at 19:57, the playhead is already near the miss's stamp.
+    const sync = syncToClock(initialSync({ live: true, status: { completed: false } }, now, 60_000), tip, 1, 1197, now);
     assert.equal(sync.lead, MAX_LEAD);
     const at = (seconds) => indexAt(tip, playhead(sync, now + seconds * 1000), revealLimit(sync, now + seconds * 1000));
     assert.equal(at(2), 1);    // 2s later: the stamps say the miss is in, but your clock reads 19:55
@@ -144,4 +148,33 @@ test("a nudge before you've matched fixes your stream's delay, not ESPN's lag", 
     assert.equal(learnedLead(nudged), DEFAULT_LEAD);
     const matched = syncToClock(nudged, events, 1, 1180, now);
     assert.equal(learnedLead(nudge(matched, 5_000, now)), DEFAULT_LEAD + 5_000);
+});
+
+test("the keys to the game show before tipoff, wherever the playhead is", () => {
+    const comments = [{ w: T0, t: 0, pregame: true, text: "keys" }, { w: T0, t: 0, text: "tip" }];
+    assert.deepEqual(visibleComments(comments, T0 - 60_000).map((c) => c.text), ["keys"]);
+    assert.deepEqual(visibleComments(comments, T0 - 60_000, -5).map((c) => c.text), ["keys"]);
+});
+
+test("locked to the TV's video, Pivot pauses, skips and rewinds with it", () => {
+    const now = T0 + 9_000_000;
+    const video = { package: "tv.app", position: 600_000, speed: 1, at: now };
+    // Synced to 19:40 (20s in) while the video is 10 minutes in.
+    const synced = syncToClock(initialSync({ live: false, tipoff: T0 }, now), events, 1, 1180, now);
+    const locked = lockToVideo(synced, video, now);
+    assert.ok(following(locked, video));
+    assert.equal(playhead(locked, now + 4_000, video), T0 + 34_000);  // plays along
+    const paused = { ...video, position: 602_000, speed: 0, at: now + 2_000 };
+    assert.equal(playhead(locked, now + 60_000, paused), T0 + 32_000);  // the video paused at 2s: so does Pivot
+    const back = { ...video, position: 590_000, at: now + 5_000 };
+    assert.equal(playhead(locked, now + 5_000, back), T0 + 20_000);  // rewound 15s
+    assert.equal(revealLimit(locked, now + 5_000, back), 10);  // the clock guard moves with it (10s before the sync)
+    assert.equal(playhead(locked, now + 9_999, null), T0 + 30_000);  // no video: hold where it was locked
+    assert.ok(!following(locked, { ...video, package: "other.app" }));
+    // The controls work on a plain timer at the same moment, playing or paused like the video.
+    const controls = unlockVideo(locked, paused, now + 60_000);
+    assert.equal(controls.lock, undefined);
+    assert.deepEqual([controls.paused, playhead(controls, now + 90_000)], [true, T0 + 32_000]);
+    assert.equal(playhead(lockToVideo(nudge(controls, 5_000, now + 60_000), paused, now + 60_000), now + 60_000, paused), T0 + 37_000);
+    assert.equal(delayLabel(locked, now, null, video), "Following your TV");
 });

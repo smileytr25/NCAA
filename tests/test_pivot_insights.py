@@ -91,3 +91,45 @@ class RealGameTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+BACKGROUND = dict(
+    teams=dict(away=dict(team='Away U', conference='Big East', teams=360, now=dict(games=8, three_pct=0.39, threes_pg=8.1, spg=9.0, ppg=80.0),
+                         last=dict(games=33, three_pct=0.31, ppg=70.0), ranks=dict(three_pct=[12, 2, 11]),
+                         kenpom=dict(defense=5, def_conf=1, conf_teams=11, off=80)),
+               home=dict(team='Home St', conference='Big Ten', teams=360, now=dict(games=8), ranks={}, kenpom=dict(defense=150, off=150))),
+    players={
+        'a1': dict(name='Ray One', team='Away U', class_year='JR', transfer_from='Rhode Island', conference='Big East',
+                   last=dict(games=30, ppg=12.4, rpg=3.0, apg=1.0, three_pct=0.27, threes_made=20, threes_tried=74),
+                   now=dict(games=8, mpg=30, ppg=16.0, rpg=4.0, apg=1.0, three_pct=0.41, threes_made=18, threes_tried=44),
+                   ranks=dict(ppg=[40, 2, 11])),
+        'h1': dict(name='Hal One', team='Home St', class_year='FR', recruit=dict(stars=4, rank=32, year=2026),
+                   now=dict(games=8, mpg=20, ppg=6.0, rpg=2.0, apg=1.0)),
+    })
+
+
+class BackgroundNotesTest(unittest.TestCase):
+    def notes(self, events):
+        season = dict(SEASON, background=BACKGROUND)
+        return [n['text'] for n in Insights('Away U', 'Home St', NAMES, season).run(events, [], {'a1': dict(name='Ray One'), 'h1': dict(name='Hal One')})]
+
+    def test_who_they_are_what_changed_and_where_they_rank(self):
+        # Spaced out so the pacing lets each through: one play a minute.
+        events = [shot(1, 60, 'Away U', player='a1'), shot(2, 120, 'Home St', player='h1'),
+                  dict(id='3', index=3, period=1, elapsed=180, kind='steal', team='Away U', player=None),
+                  shot(4, 240, 'Away U', value=3, player='a1'), shot(5, 300, 'Away U', value=3, player='a1'),
+                  shot(6, 360, 'Away U', player='a1'), shot(7, 420, 'Away U', value=3, player='a1')]
+        texts = self.notes(events)
+        self.assertIn('Ray One is a junior transfer from Rhode Island (12.4 points a game there last season).', texts)
+        self.assertIn('Hal One is a freshman, a 4-star recruit, No. 32 in the 2026 class.', texts)
+        self.assertIn("Away U's defense is the 5th best in the country by KenPom's adjusted efficiency and the best in the Big East.", texts)
+        self.assertIn('Ray One shot 27% from three last season at Rhode Island (20 of 74). This season: 41% (18 of 44).', texts)
+        self.assertTrue(any(t.startswith('Away U makes 39% of its threes this season, 2nd in the Big East and 12th nationally') for t in texts))
+        self.assertEqual(len(texts), len(set(texts)))  # each fact once
+
+    def test_notes_wait_for_three_plays(self):
+        # Two players' first baskets on back-to-back plays: one note; three plays later, the next.
+        events = [shot(1, 100, 'Away U', player='a1'), shot(2, 106, 'Home St', player='h1')]
+        self.assertEqual(len(self.notes(events)), 1)
+        events += [shot(3, 112, 'Away U'), shot(4, 118, 'Away U'), shot(5, 124, 'Home St', player='h1')]
+        self.assertEqual(len(self.notes(events)), 2)

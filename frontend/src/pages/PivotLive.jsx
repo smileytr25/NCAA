@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { CircleDot, Minus, Pause, Play, Plus, RefreshCw, Sparkles, Tv, X } from "lucide-react";
 import { useApi } from "../hooks/useApi";
 import { Segmented, TeamMark } from "../components/ui";
-import { BoxTab, LiveTab, StatusChips, TeamTab } from "../components/pivot/PivotTabs";
+import { BoxTab, LiveTab, PregameKeys, StatusChips, TeamTab } from "../components/pivot/PivotTabs";
 import AnalyticsTab from "../components/pivot/PivotAnalytics";
 import { SIDE_COLOR } from "../lib/pivotStats";
 import { useTeamColors } from "../context/TeamColorsContext";
@@ -14,11 +14,20 @@ import { apiLink, sendData } from "../services/apiClient";
 import { installTvRemote } from "../lib/tvRemote";
 import {
     DEFAULT_LEAD, delayLabel, indexAt, initialSync, LEAD_KEY, learnedLead, nudge, parseClock, typedClock, pause,
-    periodName, playhead, resume, revealLimit, snapToBasket, storageKey, syncToClock, visibleComments,
+    following, lockToVideo, periodName, playhead, resume, revealLimit, snapToBasket, unlockVideo, videoPosition, storageKey, syncToClock, visibleComments,
 } from "../lib/pivotSync";
 
 const pct = (p) => (p > 0.995 ? ">99%" : p < 0.005 ? "<1%" : `${Math.round(p * 100)}%`);
 const TABS = [["live", "Live"], ["analytics", "Analytics"], ["team", "Team"], ["box", "Box"]];
+
+/** "Tips at 6:30 PM." (or nothing when ESPN has no time). */
+function tipText(scheduledAt) {
+    const when = scheduledAt ? new Date(scheduledAt) : null;
+    if (!when || Number.isNaN(when.getTime())) return "";
+    const day = when.toDateString() === new Date().toDateString() ? ""
+        : ` ${new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }).format(when)},`;
+    return `Tips${day} at ${new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(when)}.`;
+}
 
 /** The game clock as of the last play you've reached (Pivot doesn't guess at the clock between plays). */
 function lastPlayClock(event) {
@@ -28,6 +37,31 @@ function lastPlayClock(event) {
         return { text: event.period === 1 ? "Halftime" : `End of ${periodName(event.period)}`, period: event.period, left: 0 };
     }
     return { text: `${event.clock} · ${periodName(event.period)}`, period: event.period, left, asOf: true };
+}
+
+/**
+ * The TV's video player (``/api/tv/playback``), polled every second while Pivot follows it. A failed poll keeps the
+ * last answer; "nothing playing" holds the video where it was, so Pivot pauses with it.
+ */
+function useTvPlayback(enabled) {
+    const [video, setVideo] = useState(null);
+    useEffect(() => {
+        if (!enabled) return undefined;
+        let stopped = false;
+        const read = async () => {
+            try {
+                const response = await fetch(apiLink("/tv/playback"), { cache: "no-store" });
+                if (!response.ok) return;
+                const { playback } = await response.json();
+                if (stopped) return;
+                setVideo((last) => playback || (last && { ...last, position: videoPosition(last, Date.now()), at: Date.now(), speed: 0 }));
+            } catch { /* The Mac is away: keep the last answer. */ }
+        };
+        read();
+        const timer = setInterval(read, 1000);
+        return () => { stopped = true; clearInterval(timer); };
+    }, [enabled]);
+    return enabled ? video : null;
 }
 
 function useNow(ms = 500) {
@@ -105,7 +139,11 @@ function Scoreboard({ feed, event, clock, game }) {
     const side = (key) => <div className={`flex min-w-0 items-center gap-2 ${key === "home" ? "flex-row-reverse text-right" : ""}`}>
         <TeamMark name={teams[key]?.name} src={teams[key]?.logo} size="h-9 w-9" />
         <div className="min-w-0">
-            <p className="truncate text-[12px] font-medium text-slate-400">{teams[key]?.abbreviation || teams[key]?.name || game?.[`${key}_team`]}</p>
+            <p className="truncate text-[12px] font-medium text-slate-400">
+                {teams[key]?.abbreviation || teams[key]?.name || game?.[`${key}_team`]}
+                {/* Who has the ball after the last play you've reached (none while it's loose). */}
+                {event?.ball === key && <span title="Has the ball" aria-label="has the ball" className="mx-1 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ background: SIDE_COLOR[key] }} />}
+            </p>
             <p className="text-[26px] font-semibold leading-none tabular-nums tracking-[-0.03em] text-slate-100">{key === "away" ? a : h}</p>
         </div>
     </div>;
@@ -152,7 +190,7 @@ function Trace({ events, upto, pregame }) {
     </svg>;
 }
 
-function SyncBar({ sync, setSync, now, events, latest, clock, onReset, clockNow = Date.now, focusFirst = false }) {
+function SyncBar({ sync, setSync, now, events, latest, clock, onReset, clockNow = Date.now, focusFirst = false, label = null, followingTv = false }) {
     const [open, setOpen] = useState(false);
     const first = useRef(null);
     useEffect(() => { if (focusFirst) first.current?.focus(); }, [focusFirst]);
@@ -190,15 +228,16 @@ function SyncBar({ sync, setSync, now, events, latest, clock, onReset, clockNow 
     const shiftText = (ms) => (Math.abs(ms) < 1000 ? "already in step" : `${ms > 0 ? "ahead" : "back"} ${Math.round(Math.abs(ms) / 1000)}s`);
     return <section aria-label="Sync with your video" className="mx-4 mt-3 rounded-xl bg-white/[0.04] p-2">
         <div className="flex items-center gap-1">
-            <button ref={first} type="button" className="btn btn-ghost btn-sm h-8 w-8 px-0" onClick={() => setSync(sync.paused ? resume(sync, clockNow()) : pause(sync, clockNow()))}
+            {/* Following the TV's video, its own pause is Pivot's pause. */}
+            {!followingTv && <button ref={first} type="button" className="btn btn-ghost btn-sm h-8 w-8 px-0" onClick={() => setSync(sync.paused ? resume(sync, clockNow()) : pause(sync, clockNow()))}
                 aria-label={sync.paused ? "Resume" : "Pause"} title={sync.paused ? "Resume (your video is playing)" : "Pause (your video is paused)"}>
                 {sync.paused ? <Play size={15} /> : <Pause size={15} />}
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm h-8 px-2 text-[12px]" onClick={() => setSync(nudge(sync, -5000, clockNow()))} title="Pivot is ahead of your video: back 5 seconds" aria-label="Back 5 seconds"><Minus size={13} />5s</button>
+            </button>}
+            <button ref={followingTv ? first : undefined} type="button" className="btn btn-ghost btn-sm h-8 px-2 text-[12px]" onClick={() => setSync(nudge(sync, -5000, clockNow()))} title="Pivot is ahead of your video: back 5 seconds" aria-label="Back 5 seconds"><Minus size={13} />5s</button>
             <button type="button" className="btn btn-ghost btn-sm h-8 px-2 text-[12px]" onClick={() => setSync(nudge(sync, 5000, clockNow()))} title="Pivot is behind your video: ahead 5 seconds" aria-label="Ahead 5 seconds"><Plus size={13} />5s</button>
             <span className="ml-1 min-w-0 flex-1 truncate text-[12px] tabular-nums text-slate-400">
                 {sync.mode === "live" && !sync.paused && <span aria-hidden="true" className="live-dot mr-1.5 inline-block align-middle" />}
-                {delayLabel(sync, now, latest)}{sync.synced ? "" : " · not synced"}
+                {label || delayLabel(sync, now, latest)}{sync.synced ? "" : " · not synced"}
             </span>
             <button type="button" className={`btn btn-sm h-8 px-3 text-[12px] ${sync.synced ? "btn-ghost" : "btn-primary"}`} onClick={openForm} aria-expanded={open}>Sync</button>
         </div>
@@ -248,20 +287,29 @@ export default function PivotLive() {
     const feedBox = useRef(null);
     useEffect(() => { if (!remote && feedBox.current) feedBox.current.scrollTop = 0; }, [remote]);
     const [liveHint, setLiveHint] = useState(false);
-    const { data, error } = useApi(`/games/${encodeURIComponent(gameid)}/pivot-live`, {}, { refreshInterval: liveHint ? 20000 : 0 });
+    const [waiting, setWaiting] = useState(false);  // Before tipoff: check back for the feed.
+    const { data, error } = useApi(`/games/${encodeURIComponent(gameid)}/pivot-live`, {}, { refreshInterval: liveHint ? 20000 : waiting ? 60000 : 0 });
+    const pregameNow = Boolean(data && !data.feed && data.scheduled_at);
+    if (pregameNow !== waiting) setWaiting(pregameNow);
     const feed = data?.feed;
     const [ownSync, setSyncState] = useState(null);
     const [changedAt, setChangedAt] = useState(0);  // When this side last changed the sync (server time).
     // Whichever side changed it last: this one, or the other (the Mac's panel or the TV's) through the server.
     const sync = shared.sync && shared.saved > changedAt ? shared.sync : ownSync;
+    // On the TV, Pivot follows the video player itself; the Mac's panel follows along once the TV has locked on.
+    const video = useTvPlayback(onTv || Boolean(sync?.lock));
+    const followingTv = following(sync, video);
+    const controls = sync ? unlockVideo(sync, video, now) : null;  // what the controls change, as a plain timer
     const share = (next) => sendData(`/pivot/sync/${encodeURIComponent(gameid)}`, { method: "PUT", body: { sync: next } }).catch(() => {});
     const setSync = (next) => {
+        if (video && (onTv || sync?.lock)) next = lockToVideo(next, video, clockNow());
         setSyncState(next);
         setChangedAt(clockNow());
         share(next);
         try {
             localStorage.setItem(storageKey(gameid), JSON.stringify(next));
-            localStorage.setItem(LEAD_KEY, String(learnedLead(next)));  // what Pivot has learned about ESPN's lag, for next time
+            // What Pivot has learned about ESPN's lag, for next time (live only: a replay runs on none).
+            if (next.mode === "live") localStorage.setItem(LEAD_KEY, String(learnedLead(next)));
         } catch { /* storage blocked: sync still works */ }
     };
     const reset = () => feed && setSync(initialSync(feed, clockNow(), readLead()));
@@ -294,8 +342,8 @@ export default function PivotLive() {
     }
 
     const events = feed?.events || [];
-    const wall = sync ? playhead(sync, now) : null;
-    const limit = sync ? revealLimit(sync, now) : Infinity;  // nothing past the clock on your screen
+    const wall = sync ? playhead(sync, now, video) : null;
+    const limit = sync ? revealLimit(sync, now, video) : Infinity;  // nothing past the clock on your screen
     const upto = wall === null ? -1 : indexAt(events, wall, limit);
     const event = upto >= 0 ? events[upto] : null;
     const clock = lastPlayClock(event);
@@ -303,7 +351,7 @@ export default function PivotLive() {
     const shown = useMemo(() => (wall === null ? [] : visibleComments(feed?.comments, wall, limit).slice().reverse()), [feed, wall, limit]);
 
     // A comment that just reached your playhead gets a short entrance.
-    const fresh = new Set(shown.filter((comment) => !sync?.paused && wall - comment.w < 6000).map((comment) => comment.id));
+    const fresh = new Set(shown.filter((comment) => !controls?.paused && wall - comment.w < 6000).map((comment) => comment.id));
 
     // The menu bar shows the score at your moment.
     const scoreText = feed && event ? `${feed.teams?.away?.abbreviation || "AWAY"} ${event.a}–${event.h} ${feed.teams?.home?.abbreviation || "HOME"}` : null;
@@ -339,7 +387,10 @@ export default function PivotLive() {
             {onTv && <button type="button" onClick={exitWatching} className="btn btn-ghost btn-sm h-8 w-8 px-0" aria-label="Done watching: close Pivot and YouTube TV"
                 title="Close Pivot and YouTube TV, and go back to Courtside"><X size={16} /></button>}
         </header>
-        {!feed ? <div className="flex flex-1 items-center justify-center px-8 text-center text-[13px] leading-6 text-slate-400">
+        {!feed && data?.keys?.length ? <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+            <p className="mb-3 text-[12.5px] leading-5 text-slate-400">{tipText(data.scheduled_at)} Plays and comments start at the tip.</p>
+            <PregameKeys comments={data.keys} />
+        </div> : !feed ? <div className="flex flex-1 items-center justify-center px-8 text-center text-[13px] leading-6 text-slate-400">
             {error ? `Pivot couldn't load this game: ${error.message || error}.`
                 : data ? `Nothing to watch along with yet: ${data.reason}.` : "Pulling up the play-by-play…"}
         </div> : sync && <>
@@ -348,21 +399,21 @@ export default function PivotLive() {
             <Trace events={events} upto={upto} pregame={feed.pregame} />
             {onTv ? <>
                 {remote
-                    ? <SyncBar sync={sync} setSync={setSync} now={now} events={events} latest={feed.latest} clock={clock} onReset={reset} clockNow={clockNow} focusFirst />
+                    ? <SyncBar sync={controls} setSync={setSync} label={followingTv ? delayLabel(sync, now, feed.latest, video) : null} followingTv={followingTv} now={now} events={events} latest={feed.latest} clock={clock} onReset={reset} clockNow={clockNow} focusFirst />
                     : <p className="mx-4 mt-3 text-[11.5px] text-slate-500">Hold Back on the remote for pause, ±5s, and sync.</p>}
                 {/* With the remote, down from the controls goes into the feed, and up and down scroll it. */}
                 <div ref={feedBox} className={`pivot-feed mt-3 min-h-0 flex-1 px-4 pb-4 ${remote ? "overflow-y-auto" : "overflow-hidden"}`}
                     {...(remote ? { tabIndex: 0, "data-tv-scroll": "", "aria-label": "Plays and comments" } : {})}>
-                    <LiveTab compact feed={feed} upto={upto} shown={shown} fresh={fresh} emptyText={sync.mode === "replay" && sync.paused && !sync.synced
+                    <LiveTab compact feed={feed} upto={upto} shown={shown} fresh={fresh} emptyText={controls.mode === "replay" && controls.paused && !controls.synced
                         ? "Hold Back for the controls, then press play as the game tips (or I just saw a basket at the first score)."
                         : "Plays and comments show up as the game gets to them."} />
                 </div>
                 {remote && <p className="border-t border-line px-4 py-2 text-[11.5px] text-slate-500">Hold Back to give the remote back to the game.</p>}
             </> : <>
-            <SyncBar sync={sync} setSync={setSync} now={now} events={events} latest={feed.latest} clock={clock} onReset={reset} />
+            <SyncBar sync={controls} setSync={setSync} label={followingTv ? delayLabel(sync, now, feed.latest, video) : null} followingTv={followingTv} now={now} events={events} latest={feed.latest} clock={clock} onReset={reset} />
             <Segmented options={TABS} value={tab} onChange={setTab} label="Pivot views" size="sm" className="mx-4 mt-3" />
             <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-                {tab === "live" && <LiveTab feed={feed} upto={upto} shown={shown} fresh={fresh} emptyText={sync.mode === "replay" && sync.paused && !sync.synced
+                {tab === "live" && <LiveTab feed={feed} upto={upto} shown={shown} fresh={fresh} emptyText={controls.mode === "replay" && controls.paused && !controls.synced
                     ? "Press play when your video reaches the tip, or press Sync and type the clock on your screen."
                     : "Pivot is watching with you. Plays and comments show up as the game gets to them."} />}
                 {tab === "analytics" && <AnalyticsTab feed={feed} upto={upto} />}
