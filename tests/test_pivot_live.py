@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from utility.pivot_live import annotate, epoch_ms, possessive, timeline, watch_feed
+from utility.pivot_live import annotate, epoch_ms, possessive, pregame_keys, timeline, watch_feed
 
 T0 = datetime(2025, 11, 4, 1, 0, tzinfo=timezone.utc)
 PRIOR = {'Away U': dict(median_pts=72, q10=59, q90=85), 'Home St': dict(median_pts=72, q10=59, q90=85)}
@@ -84,6 +84,13 @@ class TimelineTest(unittest.TestCase):
         events = timeline(_payload(plays), True, {'10': 'away', '20': 'home'})
         start = events[0]['w']
         self.assertEqual([(e['w'] - start) // 1000 for e in events], [0, 30, 32, 33, 60])  # spread out, never sooner
+
+    def test_keys_are_pregame_with_or_without_a_tip(self):
+        names = dict(away='Away U', home='Home St')
+        before = pregame_keys({'away': ['a key'], 'home': []}, names)
+        self.assertEqual([(k['id'], k['pregame'], k['w']) for k in before], [('pregame-keys-away', True, None)])
+        at_tip = pregame_keys({'away': [], 'home': ['b key']}, names, play='0', w=5, a=0, h=0)
+        self.assertEqual((at_tip[0]['play'], at_tip[0]['w'], at_tip[0]['items']), ('0', 5, ['b key']))
 
     def test_marks_which_plays_leave_the_clock_running(self):
         events = timeline(_payload(_game()), True, {'10': 'away', '20': 'home'})

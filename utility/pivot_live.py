@@ -12,6 +12,7 @@ timeouts and period ends, which is when a viewer has time to read them.
 from bisect import bisect_right
 from datetime import datetime
 
+from modeling.late_game import possession_after
 from modeling.win_probability import HALF, OVERTIME, away_win_probability, elapsed_seconds
 from utility.espn_game_center import _players, _status, _teams
 from utility.espn_game_summary import _plays
@@ -114,10 +115,12 @@ def timeline(payload, espn_away, side_of):
     for index, raw in enumerate(payload.get('plays') or []):
         if isinstance(raw, dict):
             raw_by_id[str(raw.get('id') or f'index-{index}')] = raw
-    events, last_t = [], 0
+    events, last_t, ball, period = [], 0, None, None
     for play in _plays(payload):
         if play['period'] < 1:
             continue
+        if play['period'] != period:
+            period, ball = play['period'], None
         raw = raw_by_id.get(play['id'], {})
         w = epoch_ms(raw.get('wallclock'))
         seconds = play['seconds']
@@ -131,6 +134,8 @@ def timeline(payload, espn_away, side_of):
             by=people[0] if people else '', ast=people[1] if len(people) > 1 and play['made'] else '',
             three=play['attempted'] == 3 or (play['made'] and play['value'] == 3)))
         events[-1]['run'] = clock_runs_after(events[-1], play['type'])
+        # Who has the ball after this play (None while it's loose): the late-game win probability counts it.
+        ball = events[-1]['ball'] = possession_after(ball, play['type'], play['text'], play['made'], events[-1]['side'])
         kind_text = play['type'].lower()
         events[-1]['oreb'] = events[-1]['kind'] == 'reb' and 'offensive' in kind_text
         events[-1]['rim'] = events[-1]['kind'] == 'shot' and any(word in kind_text for word in ('layup', 'dunk', 'tip'))
@@ -266,11 +271,11 @@ class Narrator:
         self.comments = []
 
     # --- numbers -----------------------------------------------------------------------------------------------
-    def _win(self, a, h, t, period):
+    def _win(self, a, h, t, period, ball=None):
         if not all(self.priors):
             return None
         try:
-            return away_win_probability(self.priors[0], self.priors[1], a, h, t, period)
+            return away_win_probability(self.priors[0], self.priors[1], a, h, t, period, ball=ball)
         except (ValueError, KeyError, TypeError, ZeroDivisionError):
             return None
 
@@ -397,7 +402,7 @@ class Narrator:
         da, dh = event['a'] - self.a, event['h'] - self.h
         before = self.p
         self.a, self.h = event['a'], event['h']
-        self.p = self._win(self.a, self.h, event['t'], event['period'])
+        self.p = self._win(self.a, self.h, event['t'], event['period'], event.get('ball') or 'loose')
         if da < 0 or dh < 0:
             return  # A score correction: take the new numbers without comment.
         scorer = 'away' if da > dh else 'home'
@@ -736,14 +741,31 @@ def _keys(season, names):
 
 
 def _key_comments(keys, events, win, names):
-    """Keys to the game for each team, posted at tipoff (just after Pivot's forecast line)."""
+    """Keys to the game for each team. They come from season numbers before the game, so they're ``pregame``: shown
+    from the moment Pivot opens, before tipoff and wherever your playhead is, at the start of the feed."""
     if not events:
         return []
     first = events[0]
-    out = []
-    for side in ('away', 'home'):
-        if keys.get(side):
-            out.append(dict(id=f"{first['id']}-keys-{side}", play=first['id'], w=first['w'], t=first['t'], period=first['period'],
-                            clock=first['clock'], kind='keys', side=side, text=f"Keys for {names[side]}", items=keys[side],
-                            a=first['a'], h=first['h'], p=win[0] if win else None))
-    return out
+    return pregame_keys(keys, names, play=first['id'], w=first['w'], t=first['t'], period=first['period'],
+                        clock=first['clock'], a=first['a'], h=first['h'], p=win[0] if win else None)
+
+
+def pregame_keys(keys, names, play='pregame', **at):
+    """The keys as Pivot comments (``kind='keys'``, ``pregame``), anchored at ``play`` (the tip, once there is one)."""
+    at = dict(dict(w=None, t=0, period=1, clock='20:00', a=0, h=0, p=None), **at)
+    return [dict(id=f"{play}-keys-{side}", play=play, kind='keys', side=side, text=f"Keys for {names[side]}",
+                 items=keys[side], pregame=True, **at)
+            for side in ('away', 'home') if keys.get(side)]
+
+
+def pregame_context(context, away_team, home_team):
+    """Before tipoff: the team names Pivot will use, ESPN's team ids and whatever roster ESPN lists yet."""
+    names, espn_sides, roster = {'away': away_team, 'home': home_team}, {}, {}
+    if context:
+        teams, side_of = _teams(context['payload'], context['mapped'], away_team, home_team)
+        _players(context['payload'], teams, side_of)
+        names = {side: (teams.get(side) or {}).get('name') or names[side] for side in ('away', 'home')}
+        espn_sides = context['mapped'].get('ids') or {}
+        roster = {player['id']: dict(name=player['name'], side=side) for side, team in teams.items()
+                  for player in team.get('players') or [] if player.get('id')}
+    return names, espn_sides, roster

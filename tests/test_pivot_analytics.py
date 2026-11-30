@@ -33,7 +33,9 @@ class SnapshotTest(unittest.TestCase):
         last = self.snaps[-1]['teams']
         final = {c['homeAway']: int(c['score']) for c in self.payload['header']['competitions'][0]['competitors']}
         self.assertEqual((last['away']['line']['pts'], last['home']['line']['pts']), (final['away'], final['home']))
-        self.assertEqual(sum(z['att'] for z in last['away']['zones'].values()), last['away']['line']['fga'])
+        zones = last['away']['zones']
+        self.assertEqual(sum(zones[z]['att'] for z in ('rim', 'short_mid', 'long_two', 'three')), last['away']['line']['fga'])
+        self.assertLessEqual(zones['corner_three']['att'] + zones['above_break_three']['att'], zones['three']['att'])
 
     def test_no_snapshot_uses_later_plays(self):
         """A mid-game snapshot is the same whether or not the rest of the game exists yet."""

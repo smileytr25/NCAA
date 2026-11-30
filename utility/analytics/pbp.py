@@ -173,20 +173,41 @@ def _coordinate(play):
 
 
 def verify_coordinates(events):
-    """Coordinates count only when their implied distance agrees with ESPN's
-    own "N-foot" text on this game's shots."""
+    """Coordinates count only when they agree with what this game's shots say about themselves: the distance in
+    ESPN's own "N-foot" text, or (scorers whose text gives no distance) the shot itself, threes from beyond the arc
+    and layups, dunks and tips at the rim."""
     pairs = [(math.hypot(e['coord'][0] - HOOP[0], e['coord'][1] - HOOP[1]), e['distance'])
              for e in events if e['kind'] == 'shot' and e.get('coord') and e.get('distance') is not None]
     if len(pairs) < COORD_MIN_SHOTS:
-        return dict(verified=False, shots=len(pairs), mean_error_ft=None)
+        return _verify_by_shot(events, len(pairs))
     error = sum(abs(a - b) for a, b in pairs) / len(pairs)
     return dict(verified=error <= COORD_TOLERANCE_FT, shots=len(pairs), mean_error_ft=round(error, 2))
+
+
+THREE_MIN_FT, RIM_MAX_FT, SHOT_AGREEMENT = 19.5, 6.0, 0.9
+
+
+def _verify_by_shot(events, text_pairs):
+    """Without text distances: at least 90% of located threes sit beyond 19.5 ft and of layups, dunks and tips
+    inside 6 ft."""
+    checks = []
+    for e in events:
+        if e['kind'] != 'shot' or not e.get('coord'):
+            continue
+        distance = math.hypot(e['coord'][0] - HOOP[0], e['coord'][1] - HOOP[1])
+        if e['value'] == 3:
+            checks.append(distance >= THREE_MIN_FT)
+        elif e['shot_type'] in ('dunk', 'layup', 'tip'):
+            checks.append(distance <= RIM_MAX_FT)
+    agreement = sum(checks) / len(checks) if checks else 0
+    return dict(verified=len(checks) >= COORD_MIN_SHOTS and agreement >= SHOT_AGREEMENT, shots=text_pairs,
+                mean_error_ft=None, method='shot_types', agreement=round(agreement, 3), checked=len(checks))
 
 
 def zone(event, coordinates_ok):
     distance, value, coord = event.get('distance'), event['value'], event.get('coord')
     if value == 3:
-        if not coordinates_ok or not coord:
+        if not coordinates_ok or not coord or math.hypot(coord[0] - HOOP[0], coord[1] - HOOP[1]) < THREE_MIN_FT:
             return 'three_unknown'
         return 'corner_three' if coord[1] <= 7 and abs(coord[0] - HOOP[0]) >= 19 else 'above_break_three'
     if distance is None and event['shot_type'] in ('dunk', 'layup', 'tip'):

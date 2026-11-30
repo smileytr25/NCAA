@@ -263,6 +263,16 @@ def tv_pivot():
     return jsonify({"showing": False})
 
 
+@blueprint.get("/api/tv/playback")
+def tv_playback():
+    """The TV's video player right now (``{playback: {package, state, position, speed, at}}`` or null): Pivot follows
+    the video's own position, so pauses, buffering and skips carry over."""
+    from utility.tv_app import remembered
+    from utility.tv_playback import read
+    host = remembered()
+    return jsonify({"playback": read(host) if host else None})
+
+
 @blueprint.get("/api/tv/app")
 def tv_app_status():
     """The Google TV that has the Courtside app, if one's been set up (``{host}``)."""

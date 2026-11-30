@@ -11,6 +11,7 @@ Season context comes from ``inputs.load_inputs`` (box scores and KenPom), keepin
 one, so a finished game's own line never leaks into "season average".
 """
 import copy
+import logging
 import math
 import time
 
@@ -19,7 +20,8 @@ from utility.analytics.pbp import match_name, parse
 from utility.analytics.possessions import split
 
 SEGMENT = 240  # A checkpoint every four minutes of game clock, besides timeouts and period ends.
-ZONES = ('rim', 'short_mid', 'long_two', 'three')
+# 'three' is every three; the corner and above-the-break rows split the ones ESPN located (a subset).
+ZONES = ('rim', 'short_mid', 'long_two', 'three', 'corner_three', 'above_break_three')
 ZONE_LABELS = {'rim': 'At the rim', 'short_mid': 'Short midrange', 'long_two': 'Long two', 'three': 'Three'}
 UNIT_MIN_SECONDS = 90
 MIN_SEASON_GAMES = 2
@@ -107,7 +109,8 @@ def _three_streak(games):
 
 def season_context(connection, game, espn_sides, roster):
     """Pregame context for both teams and their players; ``roster`` maps ESPN id -> {name, side}. Cached per game."""
-    key = str(game['gameid'])
+    sides_listed = {person.get('side') for person in roster.values()}
+    key = (str(game['gameid']), frozenset(sides_listed))  # before tipoff ESPN may not list a roster yet
     hit = _SEASON_CACHE.get(key)
     if hit and time.monotonic() - hit[0] < SEASON_TTL:
         return hit[1]
@@ -118,11 +121,13 @@ def season_context(connection, game, espn_sides, roster):
     season = get_season(day)
     resolve = _resolver(connection, season)
     inputs = load_inputs(connection, dict(game, date=day, season=season), resolve, espn_sides)
-    teams, players = {}, {}
+    teams, players, roster = {}, {}, dict(roster)
     for side, name in (('away', game['away_team']), ('home', game['home_team'])):
-        teams[side] = dict(_team_season(inputs['team_games'].get(name) or [], key, day), kenpom=inputs['kenpom'].get(name))
-        season_players = _player_season(inputs['player_games'].get(name) or [], key, day)
+        teams[side] = dict(_team_season(inputs['team_games'].get(name) or [], key[0], day), kenpom=inputs['kenpom'].get(name))
+        season_players = _player_season(inputs['player_games'].get(name) or [], key[0], day)
         names = list(season_players)
+        if side not in sides_listed:  # No ESPN roster yet (pregame): the team's own season roster stands in.
+            roster.update({f'season:{side}:{found}': dict(name=found, side=side) for found in names})
         for pid, person in roster.items():
             if person.get('side') != side:
                 continue
@@ -131,6 +136,11 @@ def season_context(connection, game, espn_sides, roster):
                 players[pid] = season_players[found]
     context = dict(teams=teams, players=players, roster_side={pid: person.get('side') for pid, person in roster.items()},
                    names={pid: person.get('name') for pid, person in roster.items()})
+    try:  # Who the players are, last season, and ranks (utility.pivot_background); the notes work without it.
+        from utility.pivot_background import background
+        context['background'] = background(connection, dict(game, date=day), roster, resolve)
+    except Exception:  # noqa: BLE001 - background is extra
+        logging.getLogger(__name__).exception('Pivot background failed for %s', key[0])
     _SEASON_CACHE[key] = (time.monotonic(), context)
     return context
 
@@ -162,6 +172,10 @@ def _team_line(events, possessions, upto, team, opponent):
         if kind == 'shot' and mine:
             zone = _zone(event)
             zones[zone]['att'] += 1
+            spot = event.get('zone') if event.get('zone') in ('corner_three', 'above_break_three') else None
+            if spot:
+                zones[spot]['att'] += 1
+                zones[spot]['made'] += 1 if event['made'] else 0
             line['fga'] += 1
             line['tpa'] += event['value'] == 3
             types.setdefault(event.get('shot_type') or 'jumper', dict(made=0, att=0))['att'] += 1

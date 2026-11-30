@@ -1189,6 +1189,23 @@ def game_live(gameid):
     return jsonify(_normalize({"center": game_center(context, game["away_team"], game["home_team"]), "reason": None}))
 
 
+def _pregame_keys(game, base):
+    """Pivot's keys to the game before tipoff, as comments; [] when the season numbers aren't there yet."""
+    from utility.game_win_probability import espn_game
+    from utility.pivot_analytics import keys_to_game, season_context
+    from utility.pivot_live import pregame_context, pregame_keys
+    try:
+        with closing(get_db_connection()) as connection:
+            context, _ = espn_game(connection, game)
+        names, espn_sides, roster = pregame_context(context, game["away_team"], game["home_team"])
+        with closing(get_db_connection()) as connection:
+            season = season_context(connection, base, espn_sides, roster)
+        return pregame_keys(keys_to_game(season, names), names)
+    except Exception:  # noqa: BLE001 - the panel still says when the game starts
+        app.logger.exception("Pivot pregame keys failed for %s", base["gameid"])
+        return []
+
+
 @app.get("/api/games/<gameid>/pivot-live")
 def game_pivot_live(gameid):
     """Watch with Pivot: the play-by-play on a wall-clock timeline, with Pivot's comments (live: 20-second cache)."""
@@ -1201,8 +1218,8 @@ def game_pivot_live(gameid):
         return jsonify({"error": "Game not found"}), 404
     base = dict(gameid=gameid, away_team=game["away_team"], home_team=game["home_team"], date=str(game["date"])[:10])
     if game.get('espn_status_state') == 'pre':
-        return jsonify({"feed": None, "game": base, "reason": "the game has not started",
-                        "scheduled_at": game.get('espn_scheduled_at')})
+        return jsonify(_normalize({"feed": None, "game": base, "reason": "the game has not started",
+                                   "scheduled_at": game.get('espn_scheduled_at'), "keys": _pregame_keys(game, base)}))
     with closing(get_db_connection()) as connection:
         prediction = stored_prediction(connection, game)
     if prediction is None:
