@@ -128,6 +128,25 @@ class BroadcastTests(unittest.TestCase):
         self.assertEqual(game['venue_name'], 'Benchmark International Arena')
         self.assertEqual(game['away_team'], 'Florida')
 
+    def test_finished_game_without_espn_play_by_play_hides_pivot(self):
+        payload = self.event()
+        payload['events'][0]['competitions'][0]['playByPlayAvailable'] = False
+        event = parse_events(payload, date(2026, 11, 2))[0]
+        self.assertIs(event['play_by_play_available'], False)
+        listing = dict(event, source='espn', away_team='Miami', home_team='Florida')
+        game = lambda: dict(date='2026-11-02', away_team='Miami', home_team='Florida')
+        final = game()
+        attach_broadcasts([final], [dict(listing, status_state='post')], [])
+        self.assertIs(final['no_play_by_play'], True)
+        stored = game()  # the SQLite view returns 0, not False
+        attach_broadcasts([stored], [dict(listing, status_state='post', play_by_play_available=0)], [])
+        self.assertIs(stored['no_play_by_play'], True)
+        # ESPN says False before every tipoff, so only a finished game's False counts.
+        for state, flag in (('pre', False), ('in', False), ('post', True), ('post', 1), ('post', None)):
+            other = game()
+            attach_broadcasts([other], [dict(listing, status_state=state, play_by_play_available=flag)], [])
+            self.assertNotIn('no_play_by_play', other, (state, flag))
+
     def test_api_batches_dates_and_missing_migration_is_safe(self):
         tree = ast.parse(Path('api.py').read_text())
         nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_attach_watch_options']

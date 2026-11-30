@@ -460,6 +460,8 @@ ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS status_state TEXT;
 ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS status_name TEXT;
 ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS status_period INTEGER;
 ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS status_display_clock TEXT;
+-- ESPN's playByPlayAvailable: FALSE on a final means there is nothing for Watch with Pivot to replay.
+ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS play_by_play_available BOOLEAN;
 
 CREATE TABLE IF NOT EXISTS watch_lists (
     id BIGSERIAL PRIMARY KEY,

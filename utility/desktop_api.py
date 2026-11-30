@@ -1,5 +1,7 @@
 """App endpoints: version, update status and controls, and serving the built site."""
+import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -327,8 +329,23 @@ def tv_watch():
     payload = request.get_json(silent=True) or {}
     port = request.environ.get("SERVER_PORT") or os.getenv("PORT", "4310")
     try:
-        return jsonify(tv_app.start_watch(payload.get("gameid"), payload.get("query"), payload.get("replay"), port))
+        return jsonify(tv_app.start_watch(payload.get("gameid"), payload.get("query"), payload.get("replay"), port,
+                                          title=payload.get("title")))
     except AdbError as error:
+        return jsonify({"error": str(error)}), 400
+
+
+@blueprint.post("/api/tv/watch/exit")
+def tv_watch_exit():
+    """The X on the TV's Pivot panel: close Pivot and YouTube TV, and go back to Courtside where you left it."""
+    if not _same_origin():
+        abort(403)
+    from utility import tv_app
+    from utility.roku import RokuError
+    from utility.tv_adb import AdbError
+    try:
+        return jsonify(tv_app.exit_watch())
+    except (AdbError, RokuError) as error:
         return jsonify({"error": str(error)}), 400
 
 
@@ -336,6 +353,141 @@ def tv_watch():
 def tv_watch_status():
     from utility.tv_app import watch_status
     return jsonify(watch_status())
+
+
+# ---- March Lab's notebook (saved games and discards), shared with the TV app ----
+# March Lab keeps its notebook in the Mac app's browser storage. The Mac app sends each season's copy here (entries and
+# discarded film), and the TV app reads it. The TV can also save or discard film: each choice is applied to this copy
+# at once and kept in an inbox until the Mac app takes it into its own storage (it checks every few seconds), so a
+# copy the Mac sends meanwhile never undoes it. Personal: kept in .local/, never published.
+NOTEBOOK_DIR = Path(__file__).resolve().parents[1] / ".local" / "march-notebook"
+NOTEBOOK_SEASON = re.compile(r"^\d{4}-\d{2}$")
+NOTEBOOK_MAX_BYTES = 4 * 1024 * 1024
+NOTEBOOK_ID = re.compile(r"^(game|team):.{1,200}$")
+EMPTY_NOTEBOOK = {"season": None, "entries": {}, "discarded": [], "updated_at": None}
+
+
+def _notebook_path(season, kind="notebook"):
+    return NOTEBOOK_DIR / (f"{season}.json" if kind == "notebook" else f"{season}.inbox.json")
+
+
+def _read_json(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(path, value):
+    NOTEBOOK_DIR.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(json.dumps(value))
+    temporary.replace(path)
+
+
+def _apply_actions(record, actions):
+    """The TV's choices on top of a notebook: saves add an entry (never replacing one), discards add the ID, and
+    watched marks a saved game watched (or back to saved), as March Lab's Watched button does on the Mac."""
+    entries, discarded = dict(record.get("entries") or {}), list(record.get("discarded") or [])
+    for action in actions:
+        if action["action"] == "save":
+            entries.setdefault(action["entry"]["id"], action["entry"])
+        elif action["action"] == "discard" and action["id"] not in discarded:
+            discarded.append(action["id"])
+        elif action["action"] == "watched" and action["id"] in entries:
+            entry = {key: value for key, value in entries[action["id"]].items() if key != "watched_at"}
+            entries[action["id"]] = {**entry, "watched": True, "watched_at": action["at"]} if action["watched"] else {**entry, "watched": False}
+    return {**record, "entries": entries, "discarded": discarded}
+
+
+def _now():
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@blueprint.get("/api/march/notebook")
+def march_notebook():
+    """The newest season's notebook: ``{season, entries, discarded, updated_at}`` (empty before the Mac sends one)."""
+    files = sorted(path for path in NOTEBOOK_DIR.glob("*.json") if not path.name.endswith(".inbox.json")) if NOTEBOOK_DIR.exists() else []
+    record = _read_json(files[-1], None) if files else None
+    return jsonify({**EMPTY_NOTEBOOK, **(record or {})})
+
+
+@blueprint.put("/api/march/notebook")
+def march_notebook_save():
+    """The Mac app's copy of a season (``{season, entries, discarded}``), with the TV's unclaimed choices on top."""
+    if not _same_origin():
+        abort(403)
+    if (request.content_length or 0) > NOTEBOOK_MAX_BYTES:
+        return jsonify({"error": "That notebook is too large"}), 413
+    payload = request.get_json(silent=True) or {}
+    season, entries = str(payload.get("season") or ""), payload.get("entries")
+    discarded = payload.get("discarded") or []
+    if not NOTEBOOK_SEASON.match(season) or not isinstance(entries, dict) or not isinstance(discarded, list):
+        return jsonify({"error": "Send {season, entries, discarded}"}), 400
+    inbox = _read_json(_notebook_path(season, "inbox"), [])
+    record = _apply_actions({"season": season, "entries": entries, "discarded": [str(item) for item in discarded]}, inbox)
+    record["updated_at"] = _now()
+    _write_json(_notebook_path(season), record)
+    return jsonify({"saved": True, "count": len(record["entries"]), "updated_at": record["updated_at"]})
+
+
+@blueprint.post("/api/march/notebook/action")
+def march_notebook_action():
+    """A choice from the TV: ``{season, action: "save", entry}``, ``{season, action: "discard", id}``, or
+    ``{season, action: "watched", id, watched}``."""
+    if not _same_origin():
+        abort(403)
+    payload = request.get_json(silent=True) or {}
+    season, kind = str(payload.get("season") or ""), payload.get("action")
+    if not NOTEBOOK_SEASON.match(season) or kind not in ("save", "discard", "watched"):
+        return jsonify({"error": "Send {season, action: save|discard|watched}"}), 400
+    import uuid
+    action = {"key": uuid.uuid4().hex, "action": kind, "season": season, "at": _now()}
+    if kind == "save":
+        entry = payload.get("entry")
+        if not isinstance(entry, dict) or not NOTEBOOK_ID.match(str(entry.get("id") or "")) or len(json.dumps(entry)) > 200_000:
+            return jsonify({"error": "Send the game to save as entry"}), 400
+        action["entry"] = entry
+    else:
+        game = str(payload.get("id") or "")
+        if not NOTEBOOK_ID.match(game):
+            return jsonify({"error": "Send the game's id"}), 400
+        action["id"] = game
+        if kind == "watched":
+            if not isinstance(payload.get("watched"), bool):
+                return jsonify({"error": "Send watched: true or false"}), 400
+            action["watched"] = payload["watched"]
+    inbox = _read_json(_notebook_path(season, "inbox"), [])
+    inbox.append(action)
+    _write_json(_notebook_path(season, "inbox"), inbox[-500:])
+    record = _apply_actions({**EMPTY_NOTEBOOK, "season": season, **_read_json(_notebook_path(season), {})}, [action])
+    record["updated_at"] = _now()
+    _write_json(_notebook_path(season), record)
+    return jsonify({"ok": True, "key": action["key"]})
+
+
+@blueprint.get("/api/march/notebook/inbox")
+def march_notebook_inbox():
+    """The TV's choices the Mac app hasn't taken yet, every season: ``{actions: [...]}``."""
+    actions = []
+    if NOTEBOOK_DIR.exists():
+        for path in sorted(NOTEBOOK_DIR.glob("*.inbox.json")):
+            actions += _read_json(path, [])
+    return jsonify({"actions": actions})
+
+
+@blueprint.delete("/api/march/notebook/inbox")
+def march_notebook_inbox_done():
+    """The Mac app has these (``{keys: [...]}``): drop them from the inbox."""
+    if not _same_origin():
+        abort(403)
+    keys = set((request.get_json(silent=True) or {}).get("keys") or [])
+    if NOTEBOOK_DIR.exists():
+        for path in NOTEBOOK_DIR.glob("*.inbox.json"):
+            remaining = [action for action in _read_json(path, []) if action.get("key") not in keys]
+            _write_json(path, remaining)
+    return jsonify({"ok": True})
 
 
 @blueprint.get("/api/pivot/sync/<gameid>")

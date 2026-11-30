@@ -12,7 +12,7 @@ import { formatDate } from "../../lib/formatters";
 import { featuredGame, gamePhase, networks, statusText, steadyFeatured, stillToCome } from "../tvGames";
 import { useChance } from "../useChance";
 import { useWatch } from "../useWatch";
-import { ChanceBar, GameTile, LiveDot, Logo, Message, Row, Skeleton, SkeletonRow, TvButton, TvLink } from "../ui";
+import { ChanceBar, GameTile, LiveDot, Logo, MacPrompt, Message, Row, Skeleton, SkeletonRow, TvButton, TvLink } from "../ui";
 
 const percent = (value) => `${Math.round(value * 100)}%`;
 
@@ -28,7 +28,7 @@ function Hero({ game }) {
     const navigate = useNavigate();
     const phase = gamePhase(game);
     const chance = useChance(game);
-    const { canWatch, busy, watch, note } = useWatch(game, phase);
+    const { canWatch, busy, watch, note, prompt, cancel } = useWatch(game, phase);
     const label = { live: "Live now", upcoming: "Up next", final: "Final" }[phase];
     const network = networks(game);
     const favored = chance == null ? null : chance >= 0.5 ? [game.away_team, chance] : [game.home_team, 1 - chance];
@@ -59,6 +59,7 @@ function Hero({ game }) {
             </div>
         </section>
         {note && <div role="status" className="tv-toast">{note}</div>}
+        <MacPrompt prompt={prompt} onCancel={cancel} />
     </MatchupColors>;
 }
 

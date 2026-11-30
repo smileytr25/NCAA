@@ -18,7 +18,9 @@ final class ServerProbe extends Thread {
     @Override
     public void run() {
         String base = Servers.LOCAL;
-        if (!Servers.localUp() && cloud != null && (Servers.status(cloud + "/data/manifest.json", null, 4000) == 200
+        boolean local = Servers.localUp();
+        if (local) Servers.copyNotebook(activity);  // March Lab's saved games, for when the Mac is off.
+        if (!local && cloud != null && (Servers.status(cloud + "/data/manifest.json", null, 4000) == 200
                 || Servers.status(cloud + "/api/health", null, 4000) == 200)) {
             base = cloud;
         }

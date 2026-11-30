@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigationType, NavLink } from "react-router-dom";
-import { CalendarDays, House, ListOrdered, Settings as SettingsIcon, Shield, Trophy } from "lucide-react";
+import { CalendarDays, House, ListOrdered, NotebookPen, Settings as SettingsIcon, Shield, Trophy } from "lucide-react";
 import "./tv.css";
 import { TimepointContext } from "../context/timepoint";
 import { TeamColorsProvider } from "../context/TeamColorsContext";
@@ -19,6 +19,9 @@ import Games from "./screens/Games";
 import Game from "./screens/Game";
 import Rankings from "./screens/Rankings";
 import Forecast from "./screens/Forecast";
+import MarchLab from "./screens/MarchLab";
+import { useApi } from "../hooks/useApi";
+import { nativeNotebook } from "./native";
 import Teams from "./screens/Teams";
 import Team from "./screens/Team";
 import Settings from "./screens/Settings";
@@ -60,6 +63,10 @@ function Clock() {
 
 function Rail() {
     const { pathname } = useLocation();
+    // March Lab's saved games: from the Mac's server, or the copy the TV app keeps for when the Mac is off.
+    const { data: notebook } = useApi("/march/notebook");
+    const [onTv] = useState(() => Object.keys(nativeNotebook()?.entries || {}).length > 0);
+    const nav = notebook || onTv ? [...NAV.slice(0, 4), ["/march-lab", NotebookPen, "March Lab"], ...NAV.slice(4)] : NAV;
     const current = (path) => (path === "/" ? pathname === "/" : pathname.startsWith(path));
     return <nav className="tv-rail" aria-label="Courtside" data-focus-group data-focus-entry='[aria-current="page"]'>
         <div className="tv-rail-brand">
@@ -69,7 +76,7 @@ function Rail() {
             </svg>
             <span>Courtside</span>
         </div>
-        {NAV.map(([path, Icon, label]) => <NavLink key={path} to={path} end={path === "/"} className="tv-rail-link tv-focusable" data-focus-key={`rail:${path}`}
+        {nav.map(([path, Icon, label]) => <NavLink key={path} to={path} end={path === "/"} className="tv-rail-link tv-focusable" data-focus-key={`rail:${path}`}
             aria-current={current(path) ? "page" : undefined}>
             <Icon aria-hidden="true" size={22} strokeWidth={2} /><span>{label}</span>
         </NavLink>)}
@@ -157,6 +164,7 @@ export default function TvApp() {
                         <Route path="/games/:gameid" element={<Game />} />
                         <Route path="/rankings" element={<Rankings />} />
                         <Route path="/forecast" element={<Forecast />} />
+                        <Route path="/march-lab" element={<MarchLab />} />
                         <Route path="/teams" element={<Teams />} />
                         <Route path="/teams/:team" element={<Team />} />
                         <Route path="/settings" element={<Settings />} />

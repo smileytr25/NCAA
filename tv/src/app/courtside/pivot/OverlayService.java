@@ -31,9 +31,34 @@ import android.webkit.WebView;
  */
 public class OverlayService extends Service {
     private static final String CHANNEL = "pivot";
+    /** The overlay on screen, for RemoteSwitch (hold Back to move the remote into Pivot and back); null when hidden. */
+    static OverlayService current;
     private WindowManager windows;
     private WebView web;
     private WindowManager.LayoutParams params;
+    boolean panelFocused;
+
+    static boolean showing() {
+        return current != null && current.web != null;
+    }
+
+    /**
+     * Give the remote to Pivot's panel (its controls: pause, nudge, sync, "I just saw a basket") or back to the video.
+     * The window only takes focus while the panel has the remote, so YouTube TV keeps it the rest of the time.
+     */
+    void setPanelFocus(boolean on) {
+        if (web == null) return;
+        panelFocused = on;
+        if (on) params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        else params.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        windows.updateViewLayout(web, params);
+        if (on) {
+            web.setFocusable(true);
+            web.setFocusableInTouchMode(true);
+            web.requestFocus();
+        }
+        web.evaluateJavascript("window.pivotRemote && pivotRemote(" + on + ")", null);
+    }
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -90,6 +115,7 @@ public class OverlayService extends Service {
             settings.setDomStorageEnabled(true);
             settings.setMediaPlaybackRequiresUserGesture(true);
             web.setWebViewClient(new CourtsideOnly());
+            web.addJavascriptInterface(new PanelBridge(this), "CourtsidePanel");
             params = new WindowManager.LayoutParams(width, WindowManager.LayoutParams.MATCH_PARENT,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -97,6 +123,8 @@ public class OverlayService extends Service {
                     PixelFormat.TRANSLUCENT);
             params.gravity = (left ? Gravity.START : Gravity.END) | Gravity.TOP;
             windows.addView(web, params);
+            current = this;
+            panelFocused = false;
             int slide = fraction >= 1f ? metrics.widthPixels / 3 : width;
             web.setTranslationX(left ? -slide : slide);
             web.animate().translationX(0).setDuration(350).start();
@@ -110,6 +138,7 @@ public class OverlayService extends Service {
 
     @Override
     public void onDestroy() {
+        if (current == this) current = null;
         if (web != null) {
             windows.removeView(web);
             web.destroy();

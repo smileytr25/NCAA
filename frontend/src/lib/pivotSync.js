@@ -17,9 +17,14 @@ export const DEFAULT_LIVE_DELAY = 45_000; // Streams usually trail the arena by 
 // ESPN stamps a play when the scorer logs it, several seconds after it happens on screen. Pivot runs this far ahead
 // of the timestamps; every correction you make (a basket tap, a nudge) teaches it your number for next time.
 export const DEFAULT_LEAD = 10_000;
-export const MAX_LEAD = 60_000;
+// Scorers log within seconds; a bigger "lead" is a stream-delay fix or a skip mistaken for ESPN's lag, and it would
+// show plays before they happen on your screen.
+export const MAX_LEAD = 15_000;
 export const LEAD_KEY = "pivot-lead";
 export const SNAP_WINDOW = 45_000;
+// The longest the clock-speed guard (``revealLimit``) holds back a play whose timestamp has passed, so one stray
+// clock value in the feed can't hide the plays after it.
+export const MAX_HOLD = 30_000;
 
 export function periodEnd(period) {
     return period <= 2 ? period * HALF : 2 * HALF + (period - 2) * OVERTIME;
@@ -60,13 +65,30 @@ export function parseClock(text) {
     return match ? Number(match[1]) : null;
 }
 
-/** Index of the last event at or before wall-clock ``wall``; -1 before the first. */
-export function indexAt(events, wall) {
+/** The clock as someone types it on a number pad with no colon: digits only, the colon filled in before the last two
+ * ("1234" → "12:34", "534" → "5:34"). Typing a colon yourself works the same; anything past four digits is dropped. */
+export function typedClock(text) {
+    const digits = String(text ?? "").replace(/\D/g, "").slice(0, 4);
+    return digits.length > 2 ? `${digits.slice(0, -2)}:${digits.slice(-2)}` : digits;
+}
+
+/** Whether a play (or comment) at ``item`` has reached the playhead ``wall``, within game-clock ``limit``. */
+function reached(item, wall, limit) {
+    return item.w <= wall && (item.t === undefined || item.t <= limit || wall - item.w >= MAX_HOLD);
+}
+
+/**
+ * Index of the last event at or before wall-clock ``wall``; -1 before the first. With ``limit`` (see
+ * ``revealLimit``), plays later on the game clock than your screen can be showing wait for it, however ESPN
+ * stamped them.
+ */
+export function indexAt(events, wall, limit = Infinity) {
     let lo = 0, hi = events.length - 1, found = -1;
     while (lo <= hi) {
         const mid = (lo + hi) >> 1;
         if (events[mid].w <= wall) { found = mid; lo = mid + 1; } else hi = mid - 1;
     }
+    while (found >= 0 && !reached(events[found], wall, limit)) found -= 1;
     return found;
 }
 
@@ -93,9 +115,24 @@ export function wallclockAt(events, t) {
 
 const clampLead = (ms) => Math.max(-MAX_LEAD, Math.min(MAX_LEAD, Math.round(ms)));
 
-/** ``lead`` is applied at the last sync; ``correction`` is what you've adjusted by hand since. */
+/**
+ * ``lead`` is applied at the last sync; ``correction`` is what you've adjusted by hand since. Corrections teach the
+ * lead only after you've matched Pivot to your screen (a clock sync or a basket tap): before that, a nudge is fixing
+ * your stream's delay, not ESPN's lag.
+ */
 export function learnedLead(sync) {
-    return clampLead((sync?.lead ?? 0) + (sync?.correction ?? 0));
+    return clampLead((sync?.lead ?? 0) + (sync?.anchor ? sync?.correction ?? 0 : 0));
+}
+
+/**
+ * The latest game time (seconds since tipoff) your screen can be showing. The game clock never runs faster than
+ * real time, so from the last moment you matched (``anchor``: game time ``t`` at playhead ``wall``) it has run at
+ * most as long as the playhead has. When ESPN pushes several plays at once, or Pivot's lead runs ahead, a play
+ * whose clock your screen hasn't reached yet waits for it. Infinity before any match.
+ */
+export function revealLimit(sync, now) {
+    if (!sync?.anchor) return Infinity;
+    return sync.anchor.t + (playhead(sync, now) - sync.anchor.wall) / 1000;
 }
 
 export function initialSync(feed, now, lead = DEFAULT_LEAD) {
@@ -129,10 +166,11 @@ export function nudge(sync, ms, now) {
 
 /** Sync to the clock on your screen: ``period`` and ``left`` seconds, plus the lead you've taught Pivot. */
 export function syncToClock(sync, events, period, left, now) {
-    const wall = wallclockAt(events, gameSeconds(period, left));
+    const t = gameSeconds(period, left);
+    const wall = wallclockAt(events, t);
     if (wall === null) return sync;
     const lead = learnedLead(sync);
-    return { ...seek(sync, wall + lead, now), lead, correction: 0 };
+    return { ...seek(sync, wall + lead, now), lead, correction: 0, anchor: { t, wall: wall + lead } };
 }
 
 /**
@@ -148,7 +186,8 @@ export function snapToBasket(sync, events, now) {
     }
     if (!best) return null;
     const shift = best.w - head;
-    return { event: best, sync: { ...seek(sync, best.w, now), correction: (sync.correction ?? 0) + shift } };
+    const correction = (sync.anchor ? sync.correction ?? 0 : 0) + shift;
+    return { event: best, sync: { ...seek(sync, best.w, now), correction, anchor: { t: best.t, wall: best.w } } };
 }
 
 /** Live and playing, with the playhead within a few seconds of the newest play: nothing to wait for. */
@@ -162,8 +201,8 @@ export function delayLabel(sync, now, latest) {
 
 // --- what has happened by the playhead -------------------------------------------------------------------------
 
-export function visibleComments(comments, wall) {
-    return (comments || []).filter((comment) => comment.w <= wall);
+export function visibleComments(comments, wall, limit = Infinity) {
+    return (comments || []).filter((comment) => reached(comment, wall, limit));
 }
 
 export function storageKey(gameid) {

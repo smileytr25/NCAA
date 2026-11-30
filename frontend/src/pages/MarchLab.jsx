@@ -8,6 +8,7 @@ import SavedGames from "../components/march/SavedGames";
 import WatchedGames from "../components/march/WatchedGames";
 import TrapezoidPanel from "../components/march/TrapezoidPanel";
 import { hydrateFilm, selectFilmQueue } from "../lib/marchQueue";
+import { pushNotebook } from "../lib/notebookSync";
 import { DEFAULT_TRAPEZOID } from "../lib/trapezoid";
 
 const tabs = [["trapezoid", "Trapezoid"], ["film", "Film room"], ["saved", "Saved games"], ["watched", "Watched"]];
@@ -34,6 +35,7 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
         setEntries(next);
         try { localStorage.setItem(storageKey, JSON.stringify(next)); setStorageError(false); }
         catch { setStorageError(true); }
+        pushNotebook(data.season, next);  // The TV app lists saved games from the server's copy.
     };
     const save = (entry) => commit((current) => current[entry.id] ? current : { ...current, [entry.id]: entry });
     const discard = (game) => {
@@ -44,6 +46,7 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
         setDiscardedIds(next);
         try { localStorage.setItem(discardKey, JSON.stringify(next)); setDiscardError(false); }
         catch { setDiscardError(true); }
+        pushNotebook(data.season);  // The TV's Film room skips discarded games too.
     };
     const update = (id, changes) => {
         commit((current) => updateNotebookEntry(current, id, changes));
@@ -65,12 +68,18 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
                 setDiscardedIds(next);
             }
         };
-        // Same-tab saves from the Pivot companion, which lives outside March Lab.
+        // Same-tab saves from the Pivot companion, which lives outside March Lab, and the TV's choices
+        // (lib/notebookSync.js), which can discard film too.
         const companionSave = (event) => {
             if (event.detail?.key !== storageKey) return;
             const next = readNotebook(storageKey);
             entriesRef.current = next;
             setEntries(next);
+            if (event.detail.discards) {
+                const gone = readDiscardedFilms(discardKey);
+                discardedRef.current = gone;
+                setDiscardedIds(gone);
+            }
         };
         window.addEventListener("storage", sync);
         window.addEventListener(NOTEBOOK_CHANGED, companionSave);

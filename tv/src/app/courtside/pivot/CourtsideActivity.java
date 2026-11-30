@@ -29,6 +29,15 @@ import android.webkit.WebView;
  */
 public class CourtsideActivity extends Activity implements Runnable {
     private static final long RETRY_MS = 4000;
+    private static final String SPLASH = "file:///android_asset/splash.html";
+    // The whole intro builds in over about 2.4 seconds (the wordmark, then the tagline and progress line); it then
+    // holds a moment. The Mac app's minimum is shorter because its server always takes longer than that to start.
+    private static final long SPLASH_MIN_MS = 3200;
+    private static final long SPLASH_FADE_MS = 480;
+    private boolean splashUp;      // The launch screen was asked for and hasn't been replaced yet.
+    private long splashShownAt;   // When it finished loading (the intro runs from there); 0 until then.
+    private String splashTarget;  // The page to open once the intro has run, when chosen before it finished loading.
+    private boolean clearHistory;  // The next real page drops the launch/waiting screens from Back.
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView web;
     private boolean waiting;
@@ -41,14 +50,17 @@ public class CourtsideActivity extends Activity implements Runnable {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // The launch screen's own black from the first frame (the web engine takes a moment to start on a TV).
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.rgb(10, 10, 12)));
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(11, 11, 13));
+        web.setBackgroundColor(Color.rgb(10, 10, 12));
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setUserAgentString(settings.getUserAgentString() + " CourtsideTV/1");
         web.setWebViewClient(new TvPageClient(this));
+        web.addJavascriptInterface(new MacBridge(this, web), "CourtsideNative");
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
         setContentView(web);
@@ -58,6 +70,10 @@ public class CourtsideActivity extends Activity implements Runnable {
             base = state.getString("base");
             web.restoreState(state);
         } else {
+            // The same launch screen as the Mac app, while the TV finds the Mac (or the site).
+            splashUp = true;
+            clearHistory = true;
+            web.loadUrl(SPLASH);
             choose();
         }
     }
@@ -74,6 +90,7 @@ public class CourtsideActivity extends Activity implements Runnable {
         if (intent == null) return;
         String cloud = intent.getStringExtra("cloud");
         if (cloud != null) Servers.save(this, cloud, intent.getStringExtra("key"));
+        Servers.saveMac(this, intent.getStringExtra("mac"));
         String wanted = intent.getStringExtra("path");
         if (wanted != null && wanted.startsWith("/") && !wanted.startsWith("//")) pendingPath = wanted;
     }
@@ -92,8 +109,37 @@ public class CourtsideActivity extends Activity implements Runnable {
 
     void serverChosen(String chosen) {
         base = chosen;
-        web.loadUrl(base + (pendingPath != null ? pendingPath : "/"));
+        String target = base + (pendingPath != null ? pendingPath : "/");
         pendingPath = null;
+        if (!splashUp) {
+            load(target);
+            return;
+        }
+        splashTarget = target;
+        if (splashShownAt != 0) finishSplashSoon();  // Otherwise once the launch screen has loaded (loaded()).
+    }
+
+    /** Let the intro run its course (as the Mac app does), then fade it out and open ``splashTarget``. */
+    private void finishSplashSoon() {
+        splashSay(Servers.LOCAL.equals(base) ? "Connecting to your Mac" : "Loading today’s games");
+        long wait = Math.max(0, SPLASH_MIN_MS - (System.currentTimeMillis() - splashShownAt));
+        handler.postDelayed(new SplashStep(this, SplashStep.FINISH, splashTarget), wait);
+        splashTarget = null;
+    }
+
+    void splashSay(String text) {
+        if (splashUp && splashShownAt != 0) web.evaluateJavascript("window.say && say(" + org.json.JSONObject.quote(text) + ")", null);
+    }
+
+    void splashFinish(String target) {
+        web.evaluateJavascript("window.finish && finish()", null);
+        handler.postDelayed(new SplashStep(this, SplashStep.LOAD, target), SPLASH_FADE_MS);
+    }
+
+    void load(String target) {
+        splashUp = false;
+        splashShownAt = 0;
+        web.loadUrl(target);
     }
 
     /** Open a page of the current server (from the phone, or the Mac). */
@@ -113,14 +159,27 @@ public class CourtsideActivity extends Activity implements Runnable {
     }
 
     void loaded(String url) {
+        if (SPLASH.equals(url) && splashUp && splashShownAt == 0) {
+            splashShownAt = System.currentTimeMillis();  // On screen now: the intro's clock starts here.
+            if (splashTarget != null) finishSplashSoon();
+            else splashSay("Finding your Mac");
+            return;
+        }
         if (url == null || !url.startsWith("http")) return;
         waiting = false;
+        if (clearHistory) {  // Back shouldn't return to the launch or waiting screen.
+            web.clearHistory();
+            clearHistory = false;
+        }
         Uri uri = Uri.parse(url);
         path = uri.getEncodedPath() == null ? "/" : uri.getEncodedPath() + (uri.getEncodedQuery() != null ? "?" + uri.getEncodedQuery() : "");
     }
 
     void showWaiting() {
         waiting = true;
+        splashUp = false;
+        splashShownAt = 0;
+        clearHistory = true;
         web.loadDataWithBaseURL(null, Servers.cloud(this) != null ? WAITING_ANY : WAITING_MAC, "text/html", "utf-8", null);
         handler.removeCallbacks(this);
         handler.postDelayed(this, RETRY_MS);

@@ -92,6 +92,8 @@ def parse_events(payload, target):
                            'status_state': status_state, 'status_name': status_name,
                            'status_period': status_period, 'status_display_clock': status_display_clock,
                            'neutral_site': competition.get('neutralSite'),
+                           # ESPN's own flag: False on a finished game means it never posted the plays.
+                           'play_by_play_available': competition.get('playByPlayAvailable'),
                            'venue_name': (competition.get('venue') or {}).get('fullName'),
                            'excluded_reason': excluded_reason,
                            'is_final': final, 'away_points': scores['away'],
@@ -242,6 +244,8 @@ def main():
         if not args.dry_run:
             from utility.schedule_guards import apply_schedule_corrections
             apply_schedule_corrections(connection)
+            with connection.cursor() as cursor:
+                cursor.execute('ALTER TABLE game_broadcasts ADD COLUMN IF NOT EXISTS play_by_play_available BOOLEAN')
             connection.commit()
         game_table = 'display_games' if not args.dry_run else 'games'
         schedule_table = 'display_schedule' if not args.dry_run else 'schedule'
@@ -325,11 +329,11 @@ def main():
                     game['home_team'], event['scheduled_at'], Json(event['broadcasts']), event['source_url'],
                     *matched_scores(event, game, aliases), event['status_state'], event['status_name'],
                     event['status_period'], event['status_display_clock'],
-                    event['neutral_site'], event['venue_name']))
+                    event['neutral_site'], event['venue_name'], event.get('play_by_play_available')))
             if rows and not args.dry_run:
                 with connection.cursor() as cursor:
                     execute_values(cursor, '''INSERT INTO game_broadcasts
-                        (source,source_event_id,season,game_date,away_team,home_team,scheduled_at,broadcasts,source_url,is_final,away_points,home_points,status_state,status_name,status_period,status_display_clock,neutral_site,venue_name)
+                        (source,source_event_id,season,game_date,away_team,home_team,scheduled_at,broadcasts,source_url,is_final,away_points,home_points,status_state,status_name,status_period,status_display_clock,neutral_site,venue_name,play_by_play_available)
                         VALUES %s
                         ON CONFLICT (source,source_event_id) DO UPDATE SET
                         season=EXCLUDED.season,game_date=EXCLUDED.game_date,away_team=EXCLUDED.away_team,
@@ -340,6 +344,7 @@ def main():
                         status_period=EXCLUDED.status_period,status_display_clock=EXCLUDED.status_display_clock,
                         neutral_site=COALESCE(EXCLUDED.neutral_site,game_broadcasts.neutral_site),
                         venue_name=COALESCE(EXCLUDED.venue_name,game_broadcasts.venue_name),
+                        play_by_play_available=COALESCE(EXCLUDED.play_by_play_available,game_broadcasts.play_by_play_available),
                         fetched_at=CURRENT_TIMESTAMP''', rows, page_size=500)
                 connection.commit()
             listed = sum(bool(row[7].adapted) for row in rows)

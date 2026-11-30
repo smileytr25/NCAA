@@ -22,6 +22,7 @@ DROUGHT_SECONDS = 240  # No field goal for four minutes of game clock is worth s
 RUN_WINDOW = 360  # A break looks back up to six minutes of game clock for an x-y run.
 SWING_MIN = 0.10  # A single play must move win probability ten points to be called a swing.
 CLUTCH_SECONDS = 2 * HALF - 300  # The last five minutes of regulation (and all of overtime).
+MAX_PACE_MS = 30_000  # The most a play's time is pushed back to keep pace with the game clock (see _pace_wallclocks).
 
 
 def epoch_ms(value):
@@ -135,6 +136,7 @@ def timeline(payload, espn_away, side_of):
         events[-1]['rim'] = events[-1]['kind'] == 'shot' and any(word in kind_text for word in ('layup', 'dunk', 'tip'))
         last_t = t
     _settle_wallclocks(events)
+    _pace_wallclocks(events)
     annotate(events)
     return [event for event in events if event['w'] is not None]
 
@@ -217,6 +219,22 @@ def _settle_wallclocks(events):
             last = event['w']
         else:
             event['w'] = last
+
+
+def _pace_wallclocks(events):
+    """No play lands sooner after the one before than the game clock between them allows.
+
+    The clock never runs faster than real time, so 19:32, 19:30 and 19:29 can't happen within one second. When ESPN
+    pushes a batch of plays at once (or a missing time was filled from the play before), each is moved back to keep
+    pace with the clock, so they reach your screen as they happen rather than all together. Only later, never
+    earlier (a play is never shown before ESPN logged it), and by at most ``MAX_PACE_MS``, so a stray clock value
+    can't hold up the plays after it.
+    """
+    for before, event in zip(events, events[1:]):
+        if before['w'] is None or event['w'] is None:
+            continue
+        paced = before['w'] + (event['t'] - before['t']) * 1000
+        event['w'] = max(event['w'], min(paced, event['w'] + MAX_PACE_MS))
 
 
 class Narrator:

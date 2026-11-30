@@ -7,9 +7,13 @@
 
 export const isTvApp = () => typeof navigator !== "undefined" && /CourtsideTV/.test(navigator.userAgent);
 
-/** A phone (not a tablet or computer): gets the phone app (src/phone). */
-export const isPhone = () => typeof navigator !== "undefined" && !isTvApp()
-    && (/iPhone|iPod/.test(navigator.userAgent) || /Android.+Mobile/.test(navigator.userAgent));
+/**
+ * A phone (not a tablet, computer, or TV): gets the phone app (src/phone). A TV's browser can call itself "Android ...
+ * Mobile" too (the Pivot overlay's does), so TVs are ruled out first.
+ */
+export const isPhone = (userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "") => !/CourtsideTV/.test(userAgent)
+    && !/\bTV\b|Smart[_ ]?TV|GoogleTV|Android ?TV|AFT[A-Z]|BRAVIA|AppleTV/i.test(userAgent)
+    && (/iPhone|iPod/.test(userAgent) || /Android.+Mobile/.test(userAgent));
 
 const FOCUSABLE = [
     "a[href]", "button:not([disabled])", "input:not([disabled]):not([type=hidden])", "select:not([disabled])",
@@ -99,6 +103,16 @@ function move(dir) {
     const active = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     const viewport = window.innerHeight;
     if (active && keepsArrows(active, dir)) return false;
+    // A scrolling box that takes the remote itself (``data-tv-scroll``, like Pivot's feed): up and down scroll it,
+    // and only up from its top leaves it.
+    if (active?.hasAttribute("data-tv-scroll") && (dir === "up" || dir === "down")) {
+        const atEdge = dir === "up" ? active.scrollTop <= 0 : active.scrollTop + active.clientHeight >= active.scrollHeight - 1;
+        if (!atEdge) {
+            active.scrollBy({ top: (dir === "down" ? 1 : -1) * active.clientHeight * 0.6, behavior: "smooth" });
+            return true;
+        }
+        if (dir === "down") return true;
+    }
     let all = candidates(active);
     // A group (the TV's menu) is its own column: up and down stay inside it, and only left or right go in or out.
     const group = active?.closest("[data-focus-group]") || null;

@@ -56,6 +56,11 @@ def attach_broadcasts(games, listings, mappings, score_cutoff=None):
             if listing.get('neutral_site') is not None:
                 game['neutral_site'] = listing['neutral_site']
             game['venue_name'] = listing.get('venue_name')
+            # ESPN says False for every game before tipoff, so only a finished game's False is final:
+            # it never posted the plays, and Watch with Pivot would have nothing to replay.
+            flag = listing.get('play_by_play_available')  # SQLite hands BOOLEAN back as 0/1 through views
+            if listing.get('status_state') == 'post' and flag is not None and not flag:
+                game['no_play_by_play'] = True
         canonical = game.get('home_points') is not None and game.get('away_points') is not None
         if canonical:
             game.setdefault('score_source', 'sports_reference')

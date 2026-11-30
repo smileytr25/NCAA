@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { CircleDot, Minus, Pause, Play, Plus, RefreshCw, Sparkles, Tv, X } from "lucide-react";
 import { useApi } from "../hooks/useApi";
@@ -11,9 +11,10 @@ import { vizVars } from "../lib/matchupColors";
 import { desktopPost, isDesktop } from "../lib/desktop";
 import { useTv } from "../lib/streaming";
 import { apiLink, sendData } from "../services/apiClient";
+import { installTvRemote } from "../lib/tvRemote";
 import {
-    DEFAULT_LEAD, delayLabel, indexAt, initialSync, LEAD_KEY, learnedLead, nudge, parseClock, pause,
-    periodName, playhead, resume, snapToBasket, storageKey, syncToClock, visibleComments,
+    DEFAULT_LEAD, delayLabel, indexAt, initialSync, LEAD_KEY, learnedLead, nudge, parseClock, typedClock, pause,
+    periodName, playhead, resume, revealLimit, snapToBasket, storageKey, syncToClock, visibleComments,
 } from "../lib/pivotSync";
 
 const pct = (p) => (p > 0.995 ? ">99%" : p < 0.005 ? "<1%" : `${Math.round(p * 100)}%`);
@@ -50,11 +51,12 @@ function readSync(gameid) {
 }
 
 /**
- * The TV panel follows the Mac's sync: it reads it from the server every couple of seconds, along with the server's
- * clock, so both show the same moment even if the TV's clock is a little off.
+ * The sync the Mac's panel and the TV's share: read from the server every couple of seconds, with when it was saved
+ * and the server's clock (so the TV, whose clock may be a little off, shows the same moment). Each side shows the
+ * newer of its own change and this, so pausing or nudging on either moves both.
  */
 function useSharedSync(gameid, enabled) {
-    const [shared, setShared] = useState({ sync: null, skew: 0 });
+    const [shared, setShared] = useState({ sync: null, saved: 0, skew: 0, loaded: false });
     useEffect(() => {
         if (!enabled) return undefined;
         let stopped = false;
@@ -64,7 +66,7 @@ function useSharedSync(gameid, enabled) {
                 const response = await fetch(apiLink(`/pivot/sync/${encodeURIComponent(gameid)}`), { cache: "no-store" });
                 const data = await response.json();
                 const back = Date.now();
-                if (!stopped) setShared({ sync: data.sync || null, skew: data.now - (sent + back) / 2 });
+                if (!stopped) setShared({ sync: data.sync || null, saved: data.saved || 0, skew: data.now - (sent + back) / 2, loaded: true });
             } catch { /* The Mac is away: keep the last sync. */ }
         };
         read();
@@ -150,8 +152,10 @@ function Trace({ events, upto, pregame }) {
     </svg>;
 }
 
-function SyncBar({ sync, setSync, now, events, latest, clock, onReset }) {
+function SyncBar({ sync, setSync, now, events, latest, clock, onReset, clockNow = Date.now, focusFirst = false }) {
     const [open, setOpen] = useState(false);
+    const first = useRef(null);
+    useEffect(() => { if (focusFirst) first.current?.focus(); }, [focusFirst]);
     const [period, setPeriod] = useState(clock.period || 1);
     const [text, setText] = useState("");
     const [error, setError] = useState(null);
@@ -164,8 +168,8 @@ function SyncBar({ sync, setSync, now, events, latest, clock, onReset }) {
     const match = (event) => {
         event.preventDefault();
         const left = parseClock(text);
-        if (left === null) return setError("Type the clock as it reads, like 12:34.");
-        setSync(syncToClock(sync, events, Number(period), left, Date.now()));
+        if (left === null) return setError("Type the clock as it reads, like 1234 for 12:34.");
+        setSync(syncToClock(sync, events, Number(period), left, clockNow()));
         setOpen(false);
     };
     const periods = Math.max(2, ...events.map((e) => e.period));
@@ -177,7 +181,7 @@ function SyncBar({ sync, setSync, now, events, latest, clock, onReset }) {
         return () => clearTimeout(id);
     }, [snap]);
     const sawBasket = () => {
-        const at = Date.now();
+        const at = clockNow();
         const found = snapToBasket(sync, events, at);
         if (!found) return setSnap({ miss: true });
         setSnap({ previous: sync, event: found.event, shift: found.event.w - playhead(sync, at) });
@@ -186,12 +190,12 @@ function SyncBar({ sync, setSync, now, events, latest, clock, onReset }) {
     const shiftText = (ms) => (Math.abs(ms) < 1000 ? "already in step" : `${ms > 0 ? "ahead" : "back"} ${Math.round(Math.abs(ms) / 1000)}s`);
     return <section aria-label="Sync with your video" className="mx-4 mt-3 rounded-xl bg-white/[0.04] p-2">
         <div className="flex items-center gap-1">
-            <button type="button" className="btn btn-ghost btn-sm h-8 w-8 px-0" onClick={() => setSync(sync.paused ? resume(sync, Date.now()) : pause(sync, Date.now()))}
+            <button ref={first} type="button" className="btn btn-ghost btn-sm h-8 w-8 px-0" onClick={() => setSync(sync.paused ? resume(sync, clockNow()) : pause(sync, clockNow()))}
                 aria-label={sync.paused ? "Resume" : "Pause"} title={sync.paused ? "Resume (your video is playing)" : "Pause (your video is paused)"}>
                 {sync.paused ? <Play size={15} /> : <Pause size={15} />}
             </button>
-            <button type="button" className="btn btn-ghost btn-sm h-8 px-2 text-[12px]" onClick={() => setSync(nudge(sync, -5000, Date.now()))} title="Pivot is ahead of your video: back 5 seconds" aria-label="Back 5 seconds"><Minus size={13} />5s</button>
-            <button type="button" className="btn btn-ghost btn-sm h-8 px-2 text-[12px]" onClick={() => setSync(nudge(sync, 5000, Date.now()))} title="Pivot is behind your video: ahead 5 seconds" aria-label="Ahead 5 seconds"><Plus size={13} />5s</button>
+            <button type="button" className="btn btn-ghost btn-sm h-8 px-2 text-[12px]" onClick={() => setSync(nudge(sync, -5000, clockNow()))} title="Pivot is ahead of your video: back 5 seconds" aria-label="Back 5 seconds"><Minus size={13} />5s</button>
+            <button type="button" className="btn btn-ghost btn-sm h-8 px-2 text-[12px]" onClick={() => setSync(nudge(sync, 5000, clockNow()))} title="Pivot is behind your video: ahead 5 seconds" aria-label="Ahead 5 seconds"><Plus size={13} />5s</button>
             <span className="ml-1 min-w-0 flex-1 truncate text-[12px] tabular-nums text-slate-400">
                 {sync.mode === "live" && !sync.paused && <span aria-hidden="true" className="live-dot mr-1.5 inline-block align-middle" />}
                 {delayLabel(sync, now, latest)}{sync.synced ? "" : " · not synced"}
@@ -208,12 +212,12 @@ function SyncBar({ sync, setSync, now, events, latest, clock, onReset }) {
                     <button type="button" className="shrink-0 font-medium text-accent" onClick={() => { setSync(snap.previous); setSnap(null); }}>Undo</button></>}
         </p>}
         {open && <form onSubmit={match} className="mt-2 border-t border-line px-1 pb-1 pt-2.5">
-            <p className="text-[12px] leading-5 text-slate-400">Type the game clock on your screen right now, then press Match.</p>
+            <p className="text-[12px] leading-5 text-slate-400">Type the game clock on your screen right now (just the digits, like 1234 for 12:34), then press Match.</p>
             <div className="mt-2 flex items-center gap-2">
                 <div className="select-wrap"><select className="field h-9 text-[13px]" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Period">
                     {Array.from({ length: periods }, (_, i) => <option key={i + 1} value={i + 1}>{periodName(i + 1)}</option>)}
                 </select></div>
-                <input className="field h-9 w-20 text-center text-[14px] tabular-nums" value={text} onChange={(e) => setText(e.target.value)} aria-label="Game clock" inputMode="numeric" autoFocus />
+                <input className="field h-9 w-20 text-center text-[14px] tabular-nums" value={text} onChange={(e) => setText(typedClock(e.target.value))} aria-label="Game clock" inputMode="numeric" autoFocus />
                 <button type="submit" className="btn btn-primary btn-sm h-9">Match</button>
             </div>
             {error && <p className="mt-1.5 text-[12px] text-negative">{error}</p>}
@@ -227,27 +231,45 @@ function SyncBar({ sync, setSync, now, events, latest, clock, onReset }) {
 export default function PivotLive() {
     const { gameid } = useParams();
     const [searchParams] = useSearchParams();
-    const onTv = searchParams.get("tv") === "1";  // The panel the TV overlay shows (tv/): read-only, follows the Mac.
-    const shared = useSharedSync(gameid, onTv);
-    const now = useNow(500) + (onTv ? shared.skew : 0);
+    const onTv = searchParams.get("tv") === "1";  // The panel the TV overlay shows (tv/OverlayService).
+    const shared = useSharedSync(gameid, true);
+    const skew = onTv ? shared.skew : 0;  // The TV keeps time by the server's clock (the Mac is the server).
+    const now = useNow(500) + skew;
+    const clockNow = () => Date.now() + skew;
+    // The TV's remote: holding Back hands it to this panel (tv/RemoteSwitch), which then shows the sync controls.
+    const [remote, setRemote] = useState(false);
+    useEffect(() => {
+        if (!onTv) return undefined;
+        installTvRemote();  // The arrows move between the controls, OK presses one.
+        window.pivotRemote = (on) => setRemote(Boolean(on));
+        return () => { delete window.pivotRemote; };
+    }, [onTv]);
+    // Back with the game: the feed returns to the newest plays.
+    const feedBox = useRef(null);
+    useEffect(() => { if (!remote && feedBox.current) feedBox.current.scrollTop = 0; }, [remote]);
     const [liveHint, setLiveHint] = useState(false);
     const { data, error } = useApi(`/games/${encodeURIComponent(gameid)}/pivot-live`, {}, { refreshInterval: liveHint ? 20000 : 0 });
     const feed = data?.feed;
     const [ownSync, setSyncState] = useState(null);
-    const sync = onTv && shared.sync ? shared.sync : ownSync;
+    const [changedAt, setChangedAt] = useState(0);  // When this side last changed the sync (server time).
+    // Whichever side changed it last: this one, or the other (the Mac's panel or the TV's) through the server.
+    const sync = shared.sync && shared.saved > changedAt ? shared.sync : ownSync;
+    const share = (next) => sendData(`/pivot/sync/${encodeURIComponent(gameid)}`, { method: "PUT", body: { sync: next } }).catch(() => {});
     const setSync = (next) => {
         setSyncState(next);
+        setChangedAt(clockNow());
+        share(next);
         try {
             localStorage.setItem(storageKey(gameid), JSON.stringify(next));
             localStorage.setItem(LEAD_KEY, String(learnedLead(next)));  // what Pivot has learned about ESPN's lag, for next time
         } catch { /* storage blocked: sync still works */ }
     };
-    const reset = () => feed && setSync(initialSync(feed, Date.now(), readLead()));
-    // Every sync change goes to the server too, for the TV panel.
+    const reset = () => feed && setSync(initialSync(feed, clockNow(), readLead()));
+    // Neither side has synced this game yet: the first to load it starts one for both.
     useEffect(() => {
-        if (onTv || !ownSync) return;
-        sendData(`/pivot/sync/${encodeURIComponent(gameid)}`, { method: "PUT", body: { sync: ownSync } }).catch(() => {});
-    }, [onTv, ownSync, gameid]);
+        if (ownSync && shared.loaded && !shared.sync) share(ownSync);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [ownSync, shared.loaded, shared.sync]);
 
     useEffect(() => {
         const classes = onTv ? ["pivot-window", "pivot-tv"] : ["pivot-window"];
@@ -273,11 +295,12 @@ export default function PivotLive() {
 
     const events = feed?.events || [];
     const wall = sync ? playhead(sync, now) : null;
-    const upto = wall === null ? -1 : indexAt(events, wall);
+    const limit = sync ? revealLimit(sync, now) : Infinity;  // nothing past the clock on your screen
+    const upto = wall === null ? -1 : indexAt(events, wall, limit);
     const event = upto >= 0 ? events[upto] : null;
     const clock = lastPlayClock(event);
     const [tab, setTab] = useState(() => (TABS.some(([key]) => key === searchParams.get("tab")) ? searchParams.get("tab") : "live"));
-    const shown = useMemo(() => (wall === null ? [] : visibleComments(feed?.comments, wall).slice().reverse()), [feed, wall]);
+    const shown = useMemo(() => (wall === null ? [] : visibleComments(feed?.comments, wall, limit).slice().reverse()), [feed, wall, limit]);
 
     // A comment that just reached your playhead gets a short entrance.
     const fresh = new Set(shown.filter((comment) => !sync?.paused && wall - comment.w < 6000).map((comment) => comment.id));
@@ -293,10 +316,18 @@ export default function PivotLive() {
         .map((side) => [names[side], { primary: feed.teams[side].color, secondary: feed.teams[side].alternate_color }])));
 
     const close = () => { if (!desktopPost("closePivot")) window.close(); };
+    // The TV's X: the Mac closes Pivot and YouTube TV and brings Courtside back where you left it (tv_app.exit_watch).
+    // The Mac closes Pivot and YouTube TV both; when it can't (off, or older), the TV app closes Pivot itself and
+    // brings Courtside forward (tv/PanelBridge.java).
+    const exitWatching = () => {
+        const closeHere = () => window.CourtsidePanel?.close();
+        const slow = new Promise((_, reject) => setTimeout(() => reject(new Error("slow")), 4000));
+        Promise.race([sendData("/tv/watch/exit", { body: {} }), slow]).catch(closeHere);
+    };
     const game = data?.game;
     // Side by side on the TV (?split=0.32): the video sits in a window beside the panel; the page frames it.
     const split = onTv ? Number(searchParams.get("split")) : 0;
-    const panel = <div className="pivot-root flex h-screen flex-col overflow-hidden bg-canvas text-slate-200" style={colorVars}>
+    const panel = <div className={`pivot-root flex h-screen flex-col overflow-hidden bg-canvas text-slate-200 ${remote ? "pivot-remote" : ""}`} style={colorVars}>
         <header className="pivot-titlebar flex items-center gap-2.5 border-b border-line px-4 pb-2.5">
             <span aria-hidden="true" className="pivot-badge" data-state="idle"><Sparkles size={15} strokeWidth={2.2} /></span>
             <div className="min-w-0 flex-1">
@@ -305,6 +336,8 @@ export default function PivotLive() {
             </div>
             {!onTv && <TvButton gameid={gameid} />}
             {!isDesktop() && !onTv && <button type="button" onClick={close} className="btn btn-ghost btn-sm h-8 w-8 px-0" aria-label="Close Pivot"><X size={16} /></button>}
+            {onTv && <button type="button" onClick={exitWatching} className="btn btn-ghost btn-sm h-8 w-8 px-0" aria-label="Done watching: close Pivot and YouTube TV"
+                title="Close Pivot and YouTube TV, and go back to Courtside"><X size={16} /></button>}
         </header>
         {!feed ? <div className="flex flex-1 items-center justify-center px-8 text-center text-[13px] leading-6 text-slate-400">
             {error ? `Pivot couldn't load this game: ${error.message || error}.`
@@ -313,10 +346,19 @@ export default function PivotLive() {
             <Scoreboard feed={feed} event={event} clock={clock} game={game} />
             <StatusChips feed={feed} upto={upto} />
             <Trace events={events} upto={upto} pregame={feed.pregame} />
-            {onTv ? <div className="mt-3 min-h-0 flex-1 overflow-hidden px-4 pb-4">
-                <LiveTab compact feed={feed} upto={upto} shown={shown} fresh={fresh} emptyText={shared.sync ? "Plays and comments show up as the game gets to them."
-                    : "Open Watch with Pivot on your Mac to sync this panel to your stream."} />
-            </div> : <>
+            {onTv ? <>
+                {remote
+                    ? <SyncBar sync={sync} setSync={setSync} now={now} events={events} latest={feed.latest} clock={clock} onReset={reset} clockNow={clockNow} focusFirst />
+                    : <p className="mx-4 mt-3 text-[11.5px] text-slate-500">Hold Back on the remote for pause, ±5s, and sync.</p>}
+                {/* With the remote, down from the controls goes into the feed, and up and down scroll it. */}
+                <div ref={feedBox} className={`pivot-feed mt-3 min-h-0 flex-1 px-4 pb-4 ${remote ? "overflow-y-auto" : "overflow-hidden"}`}
+                    {...(remote ? { tabIndex: 0, "data-tv-scroll": "", "aria-label": "Plays and comments" } : {})}>
+                    <LiveTab compact feed={feed} upto={upto} shown={shown} fresh={fresh} emptyText={sync.mode === "replay" && sync.paused && !sync.synced
+                        ? "Hold Back for the controls, then press play as the game tips (or I just saw a basket at the first score)."
+                        : "Plays and comments show up as the game gets to them."} />
+                </div>
+                {remote && <p className="border-t border-line px-4 py-2 text-[11.5px] text-slate-500">Hold Back to give the remote back to the game.</p>}
+            </> : <>
             <SyncBar sync={sync} setSync={setSync} now={now} events={events} latest={feed.latest} clock={clock} onReset={reset} />
             <Segmented options={TABS} value={tab} onChange={setTab} label="Pivot views" size="sm" className="mx-4 mt-3" />
             <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-4">

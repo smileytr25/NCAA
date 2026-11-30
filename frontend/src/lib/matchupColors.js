@@ -119,6 +119,20 @@ export function distinct(a, b) {
     return deltaE(a, b) >= MIN_NORMAL && deltaE(a, b, "protan") >= MIN_CVD && deltaE(a, b, "deutan") >= MIN_CVD;
 }
 
+/** Lighter and darker shades of a fitted color (same hue) that still read at 3:1 on both surfaces, nearest first. */
+function shades(hex) {
+    const ok = (c) => contrast(c, DARK) >= MIN_CONTRAST && contrast(c, PAPER) >= MIN_CONTRAST;
+    const start = oklab(rgb(hex).map(linear))[0];
+    const out = [];
+    for (let d = 0.02; d <= 0.3; d += 0.02) {
+        for (const L of [start + d, start - d]) {
+            const shade = L > 0 && L < 1 ? withLightness(hex, L) : null;
+            if (shade && ok(shade) && chroma(shade) >= MIN_CHROMA && !out.includes(shade)) out.push(shade);
+        }
+    }
+    return out;
+}
+
 function choose(first, second, defaults) {
     const a = candidates(first), b = candidates(second);
     const pairs = [];
@@ -126,8 +140,17 @@ function choose(first, second, defaults) {
     if (a[0] && b[1]) pairs.push([a[0], b[1]]);
     if (a[1] && b[0]) pairs.push([a[1], b[0]]);
     if (a[1] && b[1]) pairs.push([a[1], b[1]]);
-    for (const x of a) pairs.push([x, defaults[1]]);
-    for (const y of b) pairs.push([defaults[0], y]);
+    // Before giving a team a color that isn't its own, try a lighter or darker shade of one team's color.
+    if (a[0] && b[0]) {
+        const lighterB = shades(b[0]), lighterA = shades(a[0]);
+        for (let i = 0; i < Math.max(lighterA.length, lighterB.length); i += 1) {
+            if (lighterB[i]) pairs.push([a[0], lighterB[i]]);
+            if (lighterA[i]) pairs.push([lighterA[i], b[0]]);
+        }
+    }
+    // A default steps in for one team; either slot color will do, whichever doesn't clash.
+    for (const x of a) pairs.push([x, defaults[1]], [x, defaults[0]]);
+    for (const y of b) pairs.push([defaults[0], y], [defaults[1], y]);
     pairs.push([defaults[0], defaults[1]]);
     return pairs.find(([x, y]) => distinct(x, y)) || [defaults[0], defaults[1]];
 }

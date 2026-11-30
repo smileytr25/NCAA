@@ -61,7 +61,7 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(events[0]['w'], epoch_ms('2025-11-04T01:00:00Z'))
         layup = next(e for e in events if e['id'] == '21')
         timeout = next(e for e in events if e['id'] == '20')
-        self.assertEqual(layup['w'], timeout['w'])
+        self.assertEqual(layup['w'], timeout['w'] + 30_000)  # the timeout's time, kept to clock pace (capped)
         self.assertEqual(layup['t'], 240)
         self.assertEqual([e['kind'] for e in events[-2:]], ['period_end', 'period_end'])
         self.assertTrue(all(b['w'] >= a['w'] and b['t'] >= a['t'] for a, b in zip(events, events[1:])))
@@ -71,8 +71,19 @@ class TimelineTest(unittest.TestCase):
         plays[3]['wallclock'] = (T0 + timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M:%SZ')
         events = timeline(_payload(plays), True, {'10': 'away', '20': 'home'})
         by_id = {e['id']: e for e in events}
-        self.assertEqual(by_id['3']['w'], by_id['2']['w'])  # the outlier takes its neighbour's time
+        self.assertEqual(by_id['3']['w'], by_id['2']['w'] + 30_000)  # its neighbour's time, kept to clock pace
         self.assertEqual(by_id['4']['w'], epoch_ms((T0 + timedelta(seconds=160)).strftime('%Y-%m-%dT%H:%M:%SZ')))
+
+    def test_plays_espn_pushes_at_once_keep_pace_with_the_clock(self):
+        # Tip at 0s; a miss, rebound and layup (19:32, 19:30, 19:29) all logged in the same second at 30s.
+        plays = [_play(0, 1, '20:00', 0, 0, None, kind='Jumpball', shooting=False, wall=0),
+                 _play(1, 1, '19:32', 0, 0, '10', text='miss', wall=30),
+                 _play(2, 1, '19:30', 0, 0, '10', kind='Offensive Rebound', text='reb', shooting=False, wall=30),
+                 _play(3, 1, '19:29', 2, 0, '10', text='layup', scored=True, value=2, wall=30),
+                 _play(4, 1, '19:10', 2, 0, '20', text='later', wall=60)]
+        events = timeline(_payload(plays), True, {'10': 'away', '20': 'home'})
+        start = events[0]['w']
+        self.assertEqual([(e['w'] - start) // 1000 for e in events], [0, 30, 32, 33, 60])  # spread out, never sooner
 
     def test_marks_which_plays_leave_the_clock_running(self):
         events = timeline(_payload(_game()), True, {'10': 'away', '20': 'home'})

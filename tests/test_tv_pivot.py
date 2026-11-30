@@ -40,6 +40,8 @@ class FakeTv:
             if self.home:
                 return 'topResumedActivity=ActivityRecord{1 u0 com.google.android.apps.tv.launcherx/.MainActivity t2}'
             return ACTIVITIES % (self.mode, '%d, %d - %d, %d' % self.bounds)
+        if args[:4] == ('shell', 'settings', 'get', 'secure'):
+            return 'com.example/.Other\n'
         if args[:2] == ('shell', 'wm'):
             return 'Physical size: 3840x2160\nOverride size: 1920x1080'
         if args[:3] == ('shell', 'am', 'start') and self.windows:
@@ -50,11 +52,21 @@ class FakeTv:
 
 
 class TvPivotTests(unittest.TestCase):
+    def test_the_remote_switch_is_written_off_and_on_until_android_runs_it(self):
+        tv = FakeTv()
+        self.assertFalse(tv_pivot.enable_remote_switch(tv))  # FakeTv never reports it running.
+        writes = [call[-1] for call in tv.calls if call[:4] == ('shell', 'settings', 'put', 'secure') and call[4] == 'enabled_accessibility_services']
+        self.assertEqual(writes[:2], ['com.example/.Other', 'com.example/.Other:' + tv_pivot.REMOTE_SWITCH])
+        self.assertEqual(len(writes), 6)
+
     def test_show_installs_tunnels_and_starts_the_overlay(self):
         tv = FakeTv()
         tv_pivot.show('192.168.0.75', '2026-11-28-Elon-vs-NC State-m', 4310, tv=tv)
         self.assertIn(('shell', 'appops', 'set', tv_pivot.PACKAGE, 'SYSTEM_ALERT_WINDOW', 'allow'), tv.calls)
         self.assertIn(('reverse', 'tcp:4310', 'tcp:4310'), tv.calls)
+        # The remote switch (hold Back) is turned on, keeping the TV's other accessibility services.
+        self.assertIn(('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services',
+                       'com.example/.Other:app.courtside.pivot/app.courtside.pivot.RemoteSwitch'), tv.calls)
         self.assertTrue(any(call[0] == 'install' for call in tv.calls))
         start = next(call for call in tv.calls if 'start-foreground-service' in call)
         url = start[start.index('url') + 1]
