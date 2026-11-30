@@ -122,7 +122,7 @@ def main(argv=None):
     load_dotenv()
     today = arizona_today()
     fetched_at = datetime.now(timezone.utc).isoformat(timespec='seconds')
-    client = session(browser=True)
+    client = session()
     with get_db_connection() as connection:
         if not args.dry_run:
             with connection.cursor() as cursor:

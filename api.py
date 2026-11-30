@@ -3154,6 +3154,9 @@ if ASSESSMENTS_READY:
 if MODEL_ARCHIVE_READY:
     from utility.pregame_worker import start as start_pregame_worker
     start_pregame_worker()
+# T-Rank comes from this Mac (barttorvik.com refuses GitHub's servers): at startup and daily, only if out of date.
+from utility.torvik_sync import start as start_torvik_sync
+start_torvik_sync()
 
 if __name__ == "__main__":
     app.run(

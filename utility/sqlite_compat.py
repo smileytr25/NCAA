@@ -17,8 +17,9 @@ import sqlglot
 from sqlglot import exp
 
 
-# Private tables stored in the attached personal database, never in snapshots.
-PERSONAL_TABLES = ('watch_lists', 'watch_list_items', 'game_assessment_jobs')
+# Tables stored in the attached personal database, never in snapshots: private ones, and T-Rank, which this Mac
+# imports itself (barttorvik.com refuses GitHub's servers; see utility.torvik_sync).
+PERSONAL_TABLES = ('watch_lists', 'watch_list_items', 'game_assessment_jobs', 'torvik_ratings', 'torvik_players')
 
 
 def quote(name):

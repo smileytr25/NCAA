@@ -208,12 +208,15 @@ to `data/sqlite/`:
 - **Daily:** scores and box scores.
 - **On their own schedules:** NET, KenPom and AP rankings, rosters, team logos
   and photos, TV listings and tournament brackets.
-- **Outside data:** T-Rank ratings and player ratings (`torvik.yml`), betting
-  lines and title odds (`market-lines.yml`: CollegeBasketballData, The Odds API
+- **Outside data:** betting lines and title odds (`market-lines.yml`: CollegeBasketballData, The Odds API
   and Kalshi), and game officials (`officials.yml`). Game sites are geocoded with
   Open-Meteo as part of the TV listings job. The two paid APIs run on free plans
   and need the `CBBD_API_KEY` and `ODDS_API_KEY` repository secrets; each run
   stays inside its monthly budget (see `scraper/market_lines_scraper.py`).
+- **From the Mac:** Bart Torvik's site refuses GitHub's servers, so the desktop
+  app imports T-Rank team and player ratings itself, at startup and once a day
+  while open, only when they are out of date (`utility/torvik_sync.py`). They
+  are kept in `.local/personal.sqlite`, which data updates never replace.
 
 A separate workflow saves verified pregame forecasts every morning.
 
