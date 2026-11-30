@@ -1226,6 +1226,8 @@ def game_pivot_live(gameid):
     except Exception:  # noqa: BLE001 - extra context only
         app.logger.exception("Pivot season context failed for %s", gameid)
     feed = watch_feed(context, game["away_team"], game["home_team"], prediction, season)
+    if not feed['events'] and not context['live'] and game.get('espn_status_state') == 'post':
+        return jsonify({"feed": None, "game": base, "reason": "ESPN has no play-by-play for this game"})
     return jsonify(_normalize({"feed": feed, "game": base, "reason": None}))
 
 

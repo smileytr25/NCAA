@@ -13,7 +13,7 @@ import TeamStatsCompare from "../components/game/TeamStatsCompare";
 import PlayByPlay from "../components/game/PlayByPlay";
 import EspnBoxScore from "../components/game/EspnBoxScore";
 import { statusLine } from "../lib/gameCenter";
-import { announceWatching, openPivot } from "../lib/desktop";
+import { announceWatching, openPivot, pivotAvailable } from "../lib/desktop";
 import { MatchupColors } from "../context/TeamColorsContext";
 
 function BoxTable({ team, logo, players }) {
@@ -86,7 +86,7 @@ function GameDetail() {
                     </div>
                     {center && <LineScore teams={center.teams} logos={logos} />}
                     <div className="mx-auto max-w-2xl">
-                        <div className="mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-line pt-5"><WatchOptions game={game} compact className="text-center" />{started && <button type="button" onClick={() => openPivot(game)} className="btn btn-accent-ghost btn-sm" title="Pivot slides out beside your video, synced to where you are in the game, with stats and comments as it goes"><Sparkles aria-hidden="true" size={14} />Watch with Pivot</button>}<AssessButton game={game} /></div>
+                        <div className="mt-8 flex flex-wrap items-center justify-center gap-3 border-t border-line pt-5"><WatchOptions game={game} compact className="text-center" />{started && pivotAvailable(game) && <button type="button" onClick={() => openPivot(game)} className="btn btn-accent-ghost btn-sm" title="Pivot slides out beside your video, synced to where you are in the game, with stats and comments as it goes"><Sparkles aria-hidden="true" size={14} />Watch with Pivot</button>}<AssessButton game={game} /></div>
                         <GamePredictionDistribution data={prediction ? { ...prediction, game } : null} />
                     </div>
                 </section>

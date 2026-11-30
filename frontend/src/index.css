@@ -570,6 +570,10 @@ html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(inp
 .pivot-tv, .pivot-tv body { background: transparent; }
 .pivot-tv .pivot-root { background: rgb(21 21 23 / 0.93); box-shadow: inset 1px 0 0 rgb(255 255 255 / 0.08); }
 .pivot-tv * { cursor: none !important; }
+/* The TV's remote is on the panel (hold Back, tv/RemoteSwitch): it lights up, and the focused control is easy to see. */
+.pivot-tv .pivot-remote { box-shadow: inset 0 0 0 3px var(--color-accent); }
+.pivot-tv :focus { outline: 3px solid #fff !important; outline-offset: 2px; border-radius: 8px; }
+.pivot-tv .pivot-feed:focus { outline-offset: -3px; scrollbar-width: none; }
 /* Side by side: the video's window shows through the hole; black bars fill above and below it. */
 .pivot-frame { position: fixed; inset: 0; display: flex; }
 .pivot-frame[data-side="left"] { flex-direction: row-reverse; }

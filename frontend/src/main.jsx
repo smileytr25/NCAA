@@ -24,7 +24,8 @@ if (isTvApp()) {
   import("./tv/TvApp").then(({ default: TvApp }) => createRoot(document.getElementById("root")).render(
     <StrictMode><TvApp /></StrictMode>,
   ));
-} else if (isPhone() || import.meta.env.VITE_STATIC === "1") {
+} else if ((isPhone() || import.meta.env.VITE_STATIC === "1") && !window.location.pathname.includes("/pivot/")) {
+  // (Pivot's panel, /pivot/..., is the desktop app's on every device: the Mac's window and the TV's overlay.)
   // Phones get their own interface too (src/phone), also loaded only there. The static site (no server) has no
   // desktop app to offer, so computers get the phone app there too, centered.
   document.documentElement.classList.add("phone-app");
@@ -32,6 +33,10 @@ if (isTvApp()) {
     <StrictMode><PhoneApp /></StrictMode>,
   ));
 } else {
+  // The Mac app shares March Lab's saved games with the TV app (through Courtside's server).
+  import("./lib/notebookSync").then(({ installNotebookSync }) => installNotebookSync());
+  // A game started on the TV puts up the Mac's Pivot menu too.
+  import("./lib/tvWatching").then(({ installTvWatching }) => installTvWatching());
   createRoot(document.getElementById("root")).render(
     <StrictMode>
       <ThemeProvider><App /></ThemeProvider>

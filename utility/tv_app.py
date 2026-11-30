@@ -61,7 +61,7 @@ def set_up(host, port, open_now=True, tv=None):
     remember(host)
     start_keeper(port)
     if open_now:
-        out = tv.call('shell', 'am', 'start', '-n', ACTIVITY, *fallback_extras())
+        out = tv.call('shell', 'am', 'start', '-n', ACTIVITY, *fallback_extras(host))
         if 'Error' in out:
             raise AdbError(f'The TV didn’t open Courtside: {out.strip()[-160:]}')
     return dict(host=host, opened=open_now)
@@ -111,6 +111,7 @@ def start_keeper(port):
 
 _watch = {'state': 'idle'}
 _watch_lock = threading.Lock()
+_watch_title = None  # "Kansas at Kentucky": shown by the Mac app's Pivot menu while the TV watches.
 
 
 def watch_status():
@@ -121,7 +122,7 @@ def watch_status():
 def _set_watch(**values):
     with _watch_lock:
         _watch.clear()
-        _watch.update(values, updated=time.time())
+        _watch.update(values, title=_watch_title, updated=time.time())
 
 
 def run_watch(host, gameid, query, replay, port, play=None, pivot=None):
@@ -140,8 +141,12 @@ def run_watch(host, gameid, query, replay, port, play=None, pivot=None):
         _set_watch(state='error', gameid=gameid, error=str(error))
 
 
-def start_watch(gameid, query, replay, port, host=None, run=run_watch):
-    """Start Watch with Pivot on the TV the app is set up on; raises AdbError when it can't start."""
+def start_watch(gameid, query, replay, port, host=None, run=run_watch, title=None):
+    """Start Watch with Pivot on the TV the app is set up on; raises AdbError when it can't start.
+
+    The status (``watch_status``) carries ``title`` so the Mac app can put up its Pivot menu for the game too.
+    """
+    global _watch_title
     host = host or remembered()
     if not host:
         raise AdbError('Set up Courtside on this TV from the Mac first (Settings › Watch on your TV)')
@@ -151,6 +156,7 @@ def start_watch(gameid, query, replay, port, host=None, run=run_watch):
         busy = _watch.get('state') in ('playing', 'pivot') and time.time() - _watch.get('updated', 0) < 180
     if busy:
         raise AdbError('The TV is already opening a game')
+    _watch_title = str(title or query or '')[:120] or None
     _set_watch(state='playing', gameid=gameid)
     threading.Thread(target=run, args=(host, gameid, query, bool(replay), port), name='tv-watch', daemon=True).start()
     return watch_status()
@@ -198,10 +204,24 @@ def fallback():
     return {'url': site, 'key': ''} if site else None
 
 
-def fallback_extras():
-    """The ``am start`` extras that hand the TV app its fallback (none when there isn't one)."""
+def mac_address(tv_host):
+    """This Mac's address on the network it reaches ``tv_host`` by (no packet is sent), or None."""
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect((safe_host(tv_host), 5555))
+            return probe.getsockname()[0]
+    except (OSError, RokuError):
+        return None
+
+
+def fallback_extras(tv_host=None):
+    """The ``am start`` extras for the TV app: its fallback for when the Mac is off (a cloud server or the static
+    site), and this Mac's address, so Watch with Pivot can tell "Courtside isn't open" from "the Mac is off"."""
     server = fallback()
-    return ['--es', 'cloud', shlex.quote(server['url']), '--es', 'key', shlex.quote(server['key'])] if server else []
+    extras = ['--es', 'cloud', shlex.quote(server['url']), '--es', 'key', shlex.quote(server['key'])] if server else []
+    mac = mac_address(tv_host) if tv_host else None
+    return extras + (['--es', 'mac', mac] if mac else [])
 
 
 def point_tv(host=None, tv=None):
@@ -213,8 +233,22 @@ def point_tv(host=None, tv=None):
     tv = tv or Tv(host)
     tv.connect()
     ensure_installed(tv)
-    out = tv.call('shell', 'am', 'start', '-n', ACTIVITY, '--es', 'cloud', shlex.quote(server['url']),
-                  '--es', 'key', shlex.quote(server['key']))
+    out = tv.call('shell', 'am', 'start', '-n', ACTIVITY, *fallback_extras(host))
     if 'Error' in out:
         raise AdbError(f'The TV didn’t take the cloud server: {out.strip()[-160:]}')
     return dict(host=host, cloud=server['url'])
+
+
+def exit_watch(host=None, tv=None):
+    """Done watching (the X on Pivot's panel): close Pivot, quit YouTube TV, and bring Courtside back to the screen
+    you left (the TV app is still there underneath, so it opens where it was, without reloading)."""
+    from utility.tv_adb import YOUTUBE_TV
+    from utility.tv_pivot import SERVICE
+    host = safe_host(host or remembered())
+    tv = tv or Tv(host)
+    tv.connect()
+    tv.call('shell', 'am', 'stopservice', '-n', SERVICE)
+    tv.call('shell', 'am', 'force-stop', YOUTUBE_TV)
+    tv.call('shell', 'am', 'start', '-n', ACTIVITY)
+    _set_watch(state='idle')
+    return dict(host=host, closed=True)

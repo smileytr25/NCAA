@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-    DEFAULT_LEAD, delayLabel, learnedLead, snapToBasket, gameSeconds, indexAt, initialSync, nudge, parseClock, pause, playhead, resume,
+    DEFAULT_LEAD, MAX_HOLD, MAX_LEAD, delayLabel, revealLimit, learnedLead, snapToBasket, gameSeconds, indexAt, initialSync, nudge, parseClock, typedClock, pause, playhead, resume,
     syncToClock, visibleComments, wallclockAt,
 } from "./pivotSync.js";
 
@@ -24,6 +24,15 @@ test("parses the clocks people type", () => {
     assert.equal(parseClock("45.3"), 45);
     assert.equal(parseClock("3:61"), null);
     assert.equal(parseClock("soon"), null);
+});
+
+test("fills in the colon for a number pad without one", () => {
+    assert.equal(typedClock("1234"), "12:34");
+    assert.equal(typedClock("534"), "5:34");
+    assert.equal(typedClock("12:3"), "1:23");  // Deleting a digit shifts the rest along.
+    assert.equal(typedClock("45"), "45");
+    assert.equal(typedClock("12:34.5"), "12:34");
+    assert.equal(parseClock(typedClock("2000")), 1200);
 });
 
 test("game seconds count from tipoff through overtime", () => {
@@ -100,4 +109,39 @@ test("syncing to a clock reading leans on whether the clock was running", () => 
     ];
     assert.equal(wallclockAt(live, 35), T0 + 35_000);
     assert.equal(wallclockAt(live, 45), T0 + 95_000); // after the whistle it holds, then runs up to the next play
+});
+
+test("after a clock sync, plays past the clock on your screen wait for it, whatever the lead", () => {
+    // Tip at T0; ESPN stamps a miss, rebound and layup (19:32, 19:30, 19:29) a second apart, 28s after the tip.
+    const tip = [
+        { w: T0, t: 0, period: 1 },
+        { w: T0 + 1_000, t: 2, period: 1, run: true },
+        { w: T0 + 28_000, t: 28, period: 1, kind: "shot" },
+        { w: T0 + 30_000, t: 30, period: 1, kind: "reb" },
+        { w: T0 + 31_000, t: 31, period: 1, kind: "shot", made: true, value: 2 },
+    ];
+    const comments = [{ w: T0 + 31_000, t: 31, text: "layup" }];
+    const now = T0 + 9_000_000;
+    // A lead of 15s (the most it can learn): synced at 19:57, the playhead is already near the miss's stamp.
+    const sync = resume(syncToClock(initialSync({ live: false, tipoff: T0 }, now, 60_000), tip, 1, 1197, now), now);
+    assert.equal(sync.lead, MAX_LEAD);
+    const at = (seconds) => indexAt(tip, playhead(sync, now + seconds * 1000), revealLimit(sync, now + seconds * 1000));
+    assert.equal(at(2), 1);    // 2s later: the stamps say the miss is in, but your clock reads 19:55
+    assert.equal(at(25), 2);   // 19:32 on your clock: the miss
+    assert.equal(at(28), 4);   // 19:29: the layup
+    assert.equal(visibleComments(comments, playhead(sync, now + 5_000), revealLimit(sync, now + 5_000)).length, 0);
+    // The guard holds a play only so long past its stamp, so a stray clock value can't hide the rest of the game.
+    assert.equal(indexAt(tip, T0 + 28_000 + MAX_HOLD, 0), 2);
+    // Before any match there's no guard.
+    assert.equal(revealLimit(initialSync({ live: false, tipoff: T0 }, now), now), Infinity);
+});
+
+test("a nudge before you've matched fixes your stream's delay, not ESPN's lag", () => {
+    const now = T0 + 300_000;
+    const live = initialSync({ live: true, status: { completed: false } }, now, DEFAULT_LEAD);
+    const nudged = nudge(nudge(nudge(live, 5_000, now), 5_000, now), 5_000, now);
+    assert.equal(playhead(nudged, now), playhead(live, now) + 15_000);
+    assert.equal(learnedLead(nudged), DEFAULT_LEAD);
+    const matched = syncToClock(nudged, events, 1, 1180, now);
+    assert.equal(learnedLead(nudge(matched, 5_000, now)), DEFAULT_LEAD + 5_000);
 });

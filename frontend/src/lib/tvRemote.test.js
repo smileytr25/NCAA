@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pickNext, tooFar } from "./tvRemote.js";
+import { isPhone, pickNext, tooFar } from "./tvRemote.js";
 
 const box = (left, top, width = 100, height = 40, name = `${left},${top}`) =>
     ({ name, rect: { left, top, width, height, right: left + width, bottom: top + height } });
@@ -44,4 +44,13 @@ test("left goes to what lines up with it (the menu), not diagonally into the row
     assert.equal(pickNext(button, [tileBelowLeft, menu], "left").name, "menu");
     // With nothing in line, it still moves diagonally.
     assert.equal(pickNext(button, [tileBelowLeft], "left").name, "tile");
+});
+
+test("phones get the phone app; TVs, including the Pivot overlay's browser, don't", () => {
+    assert.equal(isPhone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"), true);
+    assert.equal(isPhone("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"), true);
+    assert.equal(isPhone("Mozilla/5.0 (Linux; Android 12; Smart TV Build/STT2.230; wv) AppleWebKit/537.36 Version/4.0 Chrome/157.0 Mobile Safari/537.36"), false);
+    assert.equal(isPhone("Mozilla/5.0 (Linux; Android 12; Smart_TV; wv) AppleWebKit/537.36 Chrome/157.0 Mobile Safari/537.36"), false);
+    assert.equal(isPhone("Mozilla/5.0 (Linux; Android 12; Smart TV) AppleWebKit/537.36 Chrome/157.0 Safari/537.36 CourtsideTV/1"), false);
+    assert.equal(isPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"), false);
 });

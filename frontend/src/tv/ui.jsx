@@ -1,4 +1,5 @@
 /** Building blocks for the TV screens: focusable tiles, rows, tabs, the game tile, and loading/empty states. */
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { TeamMark } from "../components/ui";
 import { gamePhase, leader, networks, statusText } from "./tvGames";
@@ -104,5 +105,34 @@ export function Message({ title, children, action }) {
         <p className="text-[22px] font-semibold">{title}</p>
         {children && <p className="mt-3 max-w-[460px] text-[15px] leading-6 text-[var(--tv-muted)]">{children}</p>}
         {action && <div className="mt-6">{action}</div>}
+    </div>;
+}
+
+/**
+ * Watch with Pivot's "your Mac isn't there" prompt (useWatch): what to do, while it keeps looking for the Mac.
+ * Everything behind it is inert, so the remote stays on Cancel; Back on the remote also leaves the screen.
+ */
+export function MacPrompt({ prompt, onCancel }) {
+    const button = useRef(null);
+    useEffect(() => {
+        if (!prompt) return undefined;
+        const behind = [...document.querySelectorAll(".tv-main, .tv-rail")];
+        const before = document.activeElement;
+        behind.forEach((element) => { element.inert = true; });
+        button.current?.focus();
+        return () => {
+            behind.forEach((element) => { element.inert = false; });
+            before?.focus?.({ preventScroll: true });
+        };
+    }, [prompt]);
+    if (!prompt) return null;
+    return <div role="alertdialog" aria-labelledby="mac-prompt-title" className="fixed inset-0 z-40 flex items-center justify-center bg-black/75">
+        <div className="tv-panel w-[560px] px-10 py-9 text-center shadow-2xl">
+            <div aria-hidden="true" className="mx-auto mb-6 h-14 w-14 animate-pulse rounded-full bg-[var(--color-accent)]" />
+            <h2 id="mac-prompt-title" className="text-[26px] font-bold tracking-[-0.02em]">{prompt.title}</h2>
+            <p className="mx-auto mt-3 max-w-[440px] text-[16px] leading-7 text-[var(--tv-muted)]">{prompt.body}</p>
+            <p className="mt-5 text-[13px] font-semibold text-[var(--tv-dim)]">Looking for your Mac…</p>
+            <button ref={button} type="button" onClick={onCancel} className="tv-button tv-focusable mt-6" data-focus-key="mac-prompt:cancel">Cancel</button>
+        </div>
     </div>;
 }

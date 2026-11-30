@@ -10,6 +10,7 @@ const themes = {
     TCU: { primary: "#4d1979", secondary: "#ffffff" },
     Army: { primary: "#000000", secondary: "#d6c499" },
     Texas: { primary: "#bf5700", secondary: "#ffffff" },
+    "Michigan State": { primary: "#173f35", secondary: "#ffffff" },
 };
 
 test("every fitted color reads on the dark screen and on white paper", () => {
@@ -31,10 +32,10 @@ test("distinct colors keep both primaries", () => {
     assert.equal(colors.Texas, fitColor("#bf5700"));
 });
 
-test("blue against purple is too close for protanopia, so the team without a usable secondary takes a default", () => {
+test("blue against purple is too close for protanopia, so one goes lighter or darker instead of taking a default", () => {
     const colors = matchupColors("Duke", "TCU", themes);
-    assert.equal(colors.Duke, fitColor("#00539b"));
-    assert.equal(colors.TCU, DEFAULTS.home);
+    assert.ok(distinct(colors.Duke, colors.TCU));
+    assert.ok(![colors.Duke, colors.TCU].some((c) => c === DEFAULTS.home || c === DEFAULTS.away));
 });
 
 test("when the primaries clash, a secondary steps in", () => {
@@ -44,10 +45,24 @@ test("when the primaries clash, a secondary steps in", () => {
     assert.ok(distinct(colors.Pitt, colors["Penn State"]));
 });
 
-test("with no usable secondary, a default color steps in, and it's still distinct", () => {
+test("with no usable secondary, a lighter or darker shade of a team's own color steps in before a default", () => {
     const colors = matchupColors("Duke", "UConn", themes);
     assert.ok(distinct(colors.Duke, colors.UConn));
-    assert.ok([colors.Duke, colors.UConn].some((c) => c === DEFAULTS.home || c === DEFAULTS.away));
+    assert.ok(![colors.Duke, colors.UConn].some((c) => c === DEFAULTS.home || c === DEFAULTS.away));
+});
+
+test("Duke against Michigan State stays blue and green, never the default orange", () => {
+    const colors = matchupColors("Michigan State", "Duke", themes);
+    assert.equal(colors["Michigan State"], fitColor("#173f35"));
+    assert.notEqual(colors.Duke, DEFAULTS.home);
+    assert.notEqual(colors.Duke, DEFAULTS.away);
+    assert.ok(distinct(colors.Duke, colors["Michigan State"]));
+});
+
+test("when a default must step in, it's whichever slot color doesn't clash", () => {
+    const colors = matchupColors("Nowhere", "Duke", { Duke: themes.Duke });
+    assert.equal(colors.Duke, fitColor("#00539b"));
+    assert.ok(distinct(colors.Duke, colors.Nowhere));
 });
 
 test("colors follow the team whichever side it's listed on", () => {

@@ -149,3 +149,33 @@ export function matchesNotebookSearch(query, ...values) {
 export function notebookEntryMatches(entry, query) {
     return matchesNotebookSearch(query, entry.team, entry.title, entry.conference, entry.kind === "game" ? gameTeams(entry) : []);
 }
+
+/** The seasons with a March Lab notebook in this browser (lib/notebookSync.js sends them to the server). */
+export function storedSeasons(storage = globalThis.localStorage) {
+    const seasons = [];
+    for (let i = 0; i < (storage?.length || 0); i++) {
+        const key = storage.key(i);
+        if (key?.startsWith("courtside-march-notebook:")) seasons.push(key.slice("courtside-march-notebook:".length));
+    }
+    return seasons.filter((season) => /^\d{4}-\d{2}$/.test(season)).sort();
+}
+
+/**
+ * The TV's choices (from Courtside's server inbox, lib/notebookSync.js) applied to this browser's notebook and
+ * discards: a save adds the game unless it's already here (never replacing your notes), a discard adds its ID once,
+ * and watched moves a saved game to Watched or back, as the Watched and "Back to saved" buttons do here.
+ */
+export function applyTvChoices(entries, discarded, actions) {
+    const nextEntries = { ...entries };
+    const nextDiscarded = [...discarded];
+    for (const action of actions) {
+        if (action.action === "save" && action.entry?.id && !nextEntries[action.entry.id]) nextEntries[action.entry.id] = action.entry;
+        if (action.action === "discard" && action.id && !nextDiscarded.includes(action.id)) nextDiscarded.push(action.id);
+        if (action.action === "watched" && nextEntries[action.id]) {
+            const entry = { ...nextEntries[action.id] };
+            delete entry.watched_at;
+            nextEntries[action.id] = action.watched ? { ...entry, watched: true, watched_at: action.at } : { ...entry, watched: false };
+        }
+    }
+    return { entries: nextEntries, discarded: nextDiscarded };
+}

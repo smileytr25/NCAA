@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Full screen, and the launch screen's black from the very first frame (Android shows the theme's window
+         background while the app starts, before the web engine is up). -->
+    <style name="Courtside" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/launch</item>
+        <item name="android:colorBackground">@color/launch</item>
+    </style>
+    <color name="launch">#0A0A0C</color>
+</resources>

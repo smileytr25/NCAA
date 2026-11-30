@@ -45,6 +45,9 @@ class TvAppTests(unittest.TestCase):
         site = patch.object(tv_app, 'static_site', return_value='https://someone.github.io/NCAA')
         site.start()
         self.addCleanup(site.stop)
+        mac = patch.object(tv_app, 'mac_address', return_value='192.168.0.20')
+        mac.start()
+        self.addCleanup(mac.stop)
 
     def test_set_up_installs_tunnels_remembers_and_opens(self):
         tv = FakeTv()
@@ -52,9 +55,10 @@ class TvAppTests(unittest.TestCase):
         self.assertTrue(any(call[0] == 'install' for call in tv.calls))
         # The TV always loads 127.0.0.1:4310, whatever port this Mac serves on.
         self.assertIn(('reverse', 'tcp:4310', 'tcp:5123'), tv.calls)
-        # Opened with its fallback for when the Mac is off: the static site, which has no key.
+        # Opened with its fallback for when the Mac is off (the static site, which has no key), and the Mac's
+        # address, so Watch with Pivot can say whether the Mac is off or just Courtside is closed.
         self.assertIn(('shell', 'am', 'start', '-n', 'app.courtside.pivot/.CourtsideActivity',
-                       '--es', 'cloud', 'https://someone.github.io/NCAA', '--es', 'key', "''"), tv.calls)
+                       '--es', 'cloud', 'https://someone.github.io/NCAA', '--es', 'key', "''", '--es', 'mac', '192.168.0.20'), tv.calls)
         self.assertEqual(tv_app.remembered(), '192.168.0.75')
         self.keeper.assert_called_once_with(5123)
 
@@ -118,6 +122,18 @@ class WatchWithPivotTests(unittest.TestCase):
             tv_app.start_watch('g2', 'C vs D', False, '4310', host='192.168.0.75', run=lambda *args: None)
         self.assertEqual(started[0][:4], ('192.168.0.75', 'g1', 'A vs B', False))
 
+
+
+class ExitWatchTests(unittest.TestCase):
+    def test_x_closes_pivot_and_youtube_tv_and_brings_courtside_back(self):
+        tv = FakeTv()
+        self.assertEqual(tv_app.exit_watch('192.168.0.75', tv=tv), {'host': '192.168.0.75', 'closed': True})
+        self.assertEqual([call for call in tv.calls if call[:2] == ('shell', 'am')], [
+            ('shell', 'am', 'stopservice', '-n', 'app.courtside.pivot/.OverlayService'),
+            ('shell', 'am', 'force-stop', 'com.google.android.youtube.tvunplugged'),
+            ('shell', 'am', 'start', '-n', 'app.courtside.pivot/.CourtsideActivity'),  # No page: it opens where it was.
+        ])
+        self.assertEqual(tv_app.watch_status()['state'], 'idle')
 
 
 class PointTvTests(unittest.TestCase):

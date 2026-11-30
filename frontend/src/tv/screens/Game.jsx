@@ -12,7 +12,7 @@ import { formatDate, formatGameTime, formatNumber } from "../../lib/formatters";
 import { lineScoreColumns, periodLabel, rotation, statusLine, teamStatRows } from "../../lib/gameCenter";
 import { gamePhase, latestAwayChance, networks, statusText } from "../tvGames";
 import { useWatch } from "../useWatch";
-import { ChanceBar, LiveDot, Logo, Message, Skeleton, Tabs, TvButton } from "../ui";
+import { ChanceBar, LiveDot, Logo, MacPrompt, Message, Skeleton, Tabs, TvButton } from "../ui";
 import WinChart from "../WinChart";
 
 const percent = (value) => `${Math.round(value * 100)}%`;
@@ -196,7 +196,7 @@ export default function Game() {
     const { data: espn } = useApi(game && phase !== "upcoming" ? `/games/${id}/live` : null, {}, { refreshInterval: phase === "live" ? 15000 : 0 });
     const { data: wp } = useApi(game && phase !== "upcoming" && !predictionLoading ? `/games/${id}/win-probability` : null, {}, { refreshInterval: phase === "live" ? 15000 : 0 });
     const nowPhase = espn?.center ? (espn.center.live && !espn.center.status?.completed ? "live" : espn.center.status?.completed ? "final" : phase) : phase;
-    const { canWatch, busy, pivotShowing, watch, hidePivot, note } = useWatch(game, nowPhase);
+    const { canWatch, busy, pivotShowing, watch, hidePivot, note, prompt, cancel } = useWatch(game, nowPhase);
     const [tab, setTab] = useState("overview");
     const center = espn?.center;
 
@@ -244,5 +244,6 @@ export default function Game() {
         {tab === "plays" && <Plays game={game} center={center} />}
         {tab === "stats" && <TeamStats center={center} />}
         {note && <div role="status" className="tv-toast">{note}</div>}
+        <MacPrompt prompt={prompt} onCancel={cancel} />
     </MatchupColors>;
 }

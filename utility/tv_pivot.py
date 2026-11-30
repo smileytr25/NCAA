@@ -10,8 +10,9 @@ the app you're watching is moved into a 16:9 window beside the panel instead of 
 whole screen: the panel on one side, black bars above and below the video (the newest comment in the lower one), and
 a clear hole the video shows through. Hiding Pivot gives the app the full screen back.
 
-Sync: the Mac's Pivot panel stores its sync state here (``put_sync``) every time you change it, and the TV's page reads
-it (``get_sync``) with the server's clock, so a basket tap or nudge on the Mac moves the TV too.
+Sync: the Mac's Pivot panel and the TV's (hold Back on the remote for its controls) store the sync state here
+(``put_sync``) every time you change it, and each reads it (``get_sync``) with the server's clock and takes the newer
+change, so a basket tap or nudge on either moves both.
 """
 import re
 import shlex
@@ -25,7 +26,7 @@ from utility.tv_adb import AdbError, Tv
 PACKAGE = 'app.courtside.pivot'
 SERVICE = f'{PACKAGE}/.OverlayService'
 APK = Path(__file__).resolve().parents[1] / 'tv' / 'pivot-overlay.apk'
-APK_VERSION = 6  # android:versionCode in tv/AndroidManifest.xml
+APK_VERSION = 15  # android:versionCode in tv/AndroidManifest.xml
 SIDES = ('right', 'left')
 GAME_ID = re.compile(r'^[^/\\\x00-\x1f]{1,120}$')  # e.g. "2026-11-28-Elon-vs-NC State-m"
 
@@ -50,6 +51,36 @@ def ensure_installed(tv):
         if 'Success' not in out:
             raise AdbError(f'The TV wouldn’t install the Pivot overlay: {out.strip()[-160:]}')
     tv.call('shell', 'appops', 'set', PACKAGE, 'SYSTEM_ALERT_WINDOW', 'allow')
+
+
+REMOTE_SWITCH = f'{PACKAGE}/{PACKAGE}.RemoteSwitch'
+
+
+def enable_remote_switch(tv):
+    """Turn on the TV app's remote switch (hold Back to move the remote between the game and Pivot), keeping any other
+    accessibility services that are on. Android only lets apps from the store be switched on in Settings; over ADB
+    it's one setting."""
+    # Right after the app is installed or updated, Android can clear the setting once the update settles, or leave
+    # it set with the service not running; so check that it's running, and if not, write it off and on again.
+    for _ in range(3):
+        current = tv.call('shell', 'settings', 'get', 'secure', 'enabled_accessibility_services').strip()
+        others = [name for name in current.split(':') if name and name != 'null' and '/' in name and name != REMOTE_SWITCH]
+        if REMOTE_SWITCH in current.split(':') and remote_switch_running(tv):
+            return True
+        tv.call('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services', ':'.join(others) or 'null')
+        tv.sleep(1)  # Let Android see it off, or the two writes count as no change.
+        tv.call('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services', ':'.join(others + [REMOTE_SWITCH]))
+        tv.call('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1')
+        tv.sleep(1.5)
+    return False
+
+
+def remote_switch_running(tv):
+    """Whether Android has the remote switch running (not just switched on)."""
+    for line in tv.call('shell', 'dumpsys', 'accessibility').splitlines():
+        if 'Bound services' in line:
+            return 'Courtside remote switch' in line
+    return False
 
 
 def page_url(port, gameid, split=None, side='right'):
@@ -135,6 +166,7 @@ def show(host, gameid, port, side='right', width=0.32, tv=None):
     tv = tv or Tv(host)
     tv.connect()
     ensure_installed(tv)
+    enable_remote_switch(tv)
     tv.call('reverse', f'tcp:{int(port)}', f'tcp:{int(port)}')
     enable_windows(tv)
     beside = place_video(tv, width, side)
@@ -143,6 +175,9 @@ def show(host, gameid, port, side='right', width=0.32, tv=None):
                   '--ef', 'width', f'{1.0 if beside else width:.2f}')
     if 'Error' in out:
         raise AdbError(f'The TV didn’t start the Pivot overlay: {out.strip()[-160:]}')
+    # Just after an update Android can stop the remote switch again a few seconds on; by now that has happened.
+    if not remote_switch_running(tv):
+        enable_remote_switch(tv)
     return dict(side_by_side=beside)
 
 
@@ -156,7 +191,8 @@ def hide(host, tv=None):
 def showing(host, tv=None):
     tv = tv or Tv(host)
     tv.connect()
-    return 'ServiceRecord' in tv.call('shell', 'dumpsys', 'activity', 'services', PACKAGE)
+    # Only Pivot's own service: the remote switch and the WebView's helper run as services of the app too.
+    return '/.OverlayService}' in tv.call('shell', 'dumpsys', 'activity', 'services', PACKAGE)
 
 
 def put_sync(gameid, sync):
@@ -167,6 +203,8 @@ def put_sync(gameid, sync):
 
 
 def get_sync(gameid):
+    """The game's sync, when it was last saved (ms), and the server's clock: the TV and the Mac each take the other's
+    change when it's newer than their own, so pausing or nudging on either moves both."""
     with _lock:
         found = _syncs.get(str(gameid))
-    return dict(sync=found['sync'] if found else None, now=time.time() * 1000)
+    return dict(sync=found['sync'] if found else None, saved=found['saved'] if found else None, now=time.time() * 1000)

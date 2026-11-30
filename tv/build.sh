@@ -20,7 +20,7 @@ if [ ! -f "$KEYSTORE" ]; then
         -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Courtside Pivot" >/dev/null
 fi
 "$TOOLS/aapt2" compile --dir res -o "$OUT/res.zip"  # res/drawable-xhdpi: from make_art.swift
-"$TOOLS/aapt2" link --manifest AndroidManifest.xml -I "$PLATFORM" -R "$OUT/res.zip" -o "$OUT/base.apk"
+"$TOOLS/aapt2" link --manifest AndroidManifest.xml -I "$PLATFORM" -R "$OUT/res.zip" --auto-add-overlay -A assets -o "$OUT/base.apk"  # assets: splash.html
 javac --release 11 -classpath "$PLATFORM" -d "$OUT/classes" $(find src -name '*.java') 2>&1 | grep -v "^warning\|^1 warning" || true
 "$TOOLS/d8" --release --min-api 26 --lib "$PLATFORM" --output "$OUT" $(find "$OUT/classes" -name '*.class')
 (cd "$OUT" && zip -q base.apk classes.dex)

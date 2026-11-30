@@ -1,7 +1,7 @@
 // Run with `npm test` (Node's built-in test runner; no extra framework).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attachAssessment, watchedGames, gameId, refreshNotebook, saveAssessmentToNotebook, updateNotebookEntry } from "./marchNotebook.js";
+import { applyTvChoices, attachAssessment, watchedGames, gameId, refreshNotebook, saveAssessmentToNotebook, storedSeasons, updateNotebookEntry } from "./marchNotebook.js";
 
 const game = { gameid: "g1", date: "2026-11-10", away_team: "Away U", home_team: "Home State" };
 const record = { job_id: "j1", headline: "Home State won", ai_generated: true, team_assessments: [] };
@@ -51,4 +51,35 @@ test("watched games keep their record through refresh and removal of an old asse
     const removed = JSON.parse(JSON.stringify(updateNotebookEntry(entries, id, { ai_assessment: undefined })));
     assert.equal(removed[id].ai_assessment, undefined);
     assert.equal(removed[id].watched, true);
+});
+
+test("the seasons with a saved notebook in this browser", () => {
+    const keys = ["courtside-march-notebook:2026-27", "courtside-march-discarded:2026-27", "other", "courtside-march-notebook:2025-26", "courtside-march-notebook:bad"];
+    const storage = { length: keys.length, key: (i) => keys[i] };
+    assert.deepEqual(storedSeasons(storage), ["2025-26", "2026-27"]);
+});
+
+test("the TV's choices join this browser's notebook without replacing anything", () => {
+    const mine = { "game:1": { id: "game:1", kind: "game", notes: "mine" } };
+    const { entries, discarded } = applyTvChoices(mine, ["game:9"], [
+        { action: "save", entry: { id: "game:1", kind: "game", notes: "" } },
+        { action: "save", entry: { id: "game:2", kind: "game" } },
+        { action: "discard", id: "game:9" },
+        { action: "discard", id: "game:3" },
+    ]);
+    assert.equal(entries["game:1"].notes, "mine");
+    assert.ok(entries["game:2"]);
+    assert.deepEqual(discarded, ["game:9", "game:3"]);
+});
+
+test("the TV can move a saved game to Watched and back, keeping your notes", () => {
+    const mine = { "game:1": { id: "game:1", kind: "game", notes: "mine", watched: false } };
+    const watched = applyTvChoices(mine, [], [{ action: "watched", id: "game:1", watched: true, at: "2026-11-29T04:00:00+00:00" }]).entries["game:1"];
+    assert.equal(watched.watched, true);
+    assert.equal(watched.watched_at, "2026-11-29T04:00:00+00:00");
+    assert.equal(watched.notes, "mine");
+    const back = applyTvChoices({ "game:1": watched }, [], [{ action: "watched", id: "game:1", watched: false }]).entries["game:1"];
+    assert.equal(back.watched, false);
+    assert.equal("watched_at" in back, false);
+    assert.deepEqual(applyTvChoices({}, [], [{ action: "watched", id: "game:2", watched: true }]).entries, {});  // Not saved here: nothing to mark.
 });
