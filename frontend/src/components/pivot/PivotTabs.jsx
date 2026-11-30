@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-    AlertTriangle, ArrowLeftRight, Award, BarChart3, Flag, Flame, Gauge, KeyRound, Snowflake, Sparkles, Target, Timer, TrendingUp, Zap,
+    AlertTriangle, ArrowLeftRight, Award, BarChart3, Flag, Flame, Gauge, KeyRound, MapPin, Snowflake, Sparkles, Target, Timer, TrendingUp, Zap,
 } from "lucide-react";
 import { Segmented } from "../ui";
 import { FILTERS, buildTimeline } from "../../lib/pivotTimeline";
@@ -9,6 +9,7 @@ import { boxScore, SIDE_COLOR, stamp, teamStats } from "../../lib/pivotStats";
 const KIND = {
     tipoff: { Icon: Sparkles, label: "Tipoff" },
     keys: { Icon: KeyRound, label: "Keys to the game" },
+    setting: { Icon: MapPin, label: "The setting" },
     insight: { Icon: BarChart3, label: "Analytics" },
     run: { Icon: Flame, label: "Run" },
     swing: { Icon: TrendingUp, label: "Swing" },

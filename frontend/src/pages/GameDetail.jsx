@@ -12,6 +12,7 @@ import LineScore from "../components/game/LineScore";
 import TeamStatsCompare from "../components/game/TeamStatsCompare";
 import PlayByPlay from "../components/game/PlayByPlay";
 import EspnBoxScore from "../components/game/EspnBoxScore";
+import GameContext from "../components/game/GameContext";
 import { statusLine } from "../lib/gameCenter";
 import { announceWatching, openPivot, pivotAvailable } from "../lib/desktop";
 import { MatchupColors } from "../context/TeamColorsContext";
@@ -52,6 +53,8 @@ function GameDetail() {
     const nowLive = center ? center.live && !center.status?.completed : live;
     // After the forecast settles (it may compute and store one the chart then reuses).
     const { data: winProbability } = useApi(predictionLoading ? null : `/games/${id}/win-probability`, {}, { refreshInterval: nowLive ? 15000 : 0 });
+    // Lines, T-Rank, travel and officials: after the forecast (the comparison reuses it); Kalshi's price every 30 seconds while live.
+    const { data: context } = useApi(predictionLoading ? null : `/games/${id}/context`, {}, { refreshInterval: nowLive ? 30000 : 0 });
     const away = center?.teams?.away, home = center?.teams?.home;
     const awayPoints = away?.score ?? game?.away_points, homePoints = home?.score ?? game?.home_points;
     const hasScore = awayPoints !== null && awayPoints !== undefined && homePoints !== null && homePoints !== undefined;
@@ -93,6 +96,7 @@ function GameDetail() {
                 {winProbability?.series && <section aria-label="Win probability" className="card mt-5 px-5 py-6 sm:px-8">
                     <WinProbabilityChart series={winProbability.series} us={game.away_team} hero logos={logos} />
                 </section>}
+                <GameContext context={context} logos={logos} />
                 {center && <div className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
                     <PlayByPlay center={center} logos={logos} />
                     <TeamStatsCompare teams={center.teams} logos={logos} />

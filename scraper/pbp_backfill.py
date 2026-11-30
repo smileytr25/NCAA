@@ -137,9 +137,11 @@ CHILD_TABLES = ('pbp_player_games', 'pbp_player_zones', 'pbp_pair_games')
 
 
 def install(connection):
+    from utility.officials import ensure_schema as officials_schema
     with connection.cursor() as cursor:
         cursor.execute(SCHEMA)
     connection.commit()
+    officials_schema(connection)
 
 
 def _rows(connection, sql, params=()):
@@ -356,6 +358,8 @@ def process(connection, game, fetch, mappings, resolve, previous=None):
         return 'unmapped'
     aggregates = game_aggregates(payload, inputs_for(game, mapped['ids'], _box_rows(connection, game, resolve)))
     write_game(connection, game, aggregates)
+    from utility import officials  # The same summary names the officials; record them without another fetch.
+    officials.store(connection, game, officials.extract(payload, mapped['ids'], game['away_team'], game['home_team']))
     return aggregates['game']['status']
 
 
