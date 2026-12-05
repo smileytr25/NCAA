@@ -1,0 +1,289 @@
+{
+  "format": 1,
+  "database_sha256": "62ea80b5bee23e701c1d850d032559678c755afcc48802d62734ec815984c7ef",
+  "database_bytes": 196771840,
+  "tables": {
+    "ap_polls": 29016,
+    "bracket_net_snapshots": 1,
+    "bracket_simulations": 1,
+    "coach_seasons": 15654,
+    "conference_tournament_winners": 0,
+    "conferences": 730,
+    "current_ap": 25,
+    "espn_poll_state": 1,
+    "external_api_usage": 4,
+    "game_broadcasts": 9831,
+    "game_distribution_metrics": 247,
+    "game_officials": 1677,
+    "game_point_predictions": 1041,
+    "game_sites": 12364,
+    "games": 8079,
+    "kenpom_rankings": 16060,
+    "logo_images": 395,
+    "market_futures": 1878,
+    "market_line_snapshots": 4233,
+    "market_lines": 16306,
+    "matchups": 16158,
+    "matchups_w_conferences": 16158,
+    "model_prediction_archive": 1107,
+    "name_mappings": 228,
+    "nba_mock_draft": 60,
+    "net_rankings": 492,
+    "official_ratings": 683,
+    "officials_checked": 38,
+    "places": 352,
+    "player_photos": 10802,
+    "players_box": 167765,
+    "players_box_advanced": 136583,
+    "players_box_w_conferences": 167765,
+    "recruiting_class_ranks": 50,
+    "recruits": 845,
+    "schedule": 21546,
+    "schedule_exclusions": 24,
+    "team_ratings": 17061,
+    "team_season_roster": 11293,
+    "team_totals": 1379,
+    "teams": 16162,
+    "teams_w_conferences": 0,
+    "tournament_brackets": 1,
+    "watch_list_items": 0,
+    "watch_lists": 0
+  },
+  "parts": [
+    {
+      "name": "database.part000.gz",
+      "sha256": "4556c58f9a5d2deba72a771511db1aa84953e27a4109929a6a2e23d1e433824c",
+      "bytes": 1074649
+    },
+    {
+      "name": "database.part001.gz",
+      "sha256": "bc2168b436e52ea64299d7de0a1050b427a63d6ef09b6df84768db47a61ff3c2",
+      "bytes": 736489
+    },
+    {
+      "name": "database.part002.gz",
+      "sha256": "80f8304f2bb246515949468f00a9e4aa0791cb78f5e924ed578a9493b3954919",
+      "bytes": 1084001
+    },
+    {
+      "name": "database.part003.gz",
+      "sha256": "47b547258d4288f20783bac499f36590d8ffcdd49520458a604a09ee50885c58",
+      "bytes": 1279001
+    },
+    {
+      "name": "database.part004.gz",
+      "sha256": "36ecd0e2fa4ee414317f9f1857b5de9be5e895cb407bba24060ed0addf831041",
+      "bytes": 1208000
+    },
+    {
+      "name": "database.part005.gz",
+      "sha256": "4284f5626b9f93c672494f0c507c09ce758d308cd110ea1ab247a7fe3d86e99d",
+      "bytes": 1282858
+    },
+    {
+      "name": "database.part006.gz",
+      "sha256": "b75874e4a84d6195ebb5c7f10199efbe2c41e06697bfb7ac3408df149a0f13b3",
+      "bytes": 1033168
+    },
+    {
+      "name": "database.part007.gz",
+      "sha256": "016cc4d241cef436ffe475ecf3cfb04b14778d5b5e937018118246ca353877c7",
+      "bytes": 1145890
+    },
+    {
+      "name": "database.part008.gz",
+      "sha256": "490d6e6ec77be076bb82dd955ec7e4e6f3db75b9a909c2fd69b3791017dde9fd",
+      "bytes": 1061819
+    },
+    {
+      "name": "database.part009.gz",
+      "sha256": "28571cdf024ca988561ffc49ece4cd316a6e1ba6171f8d41e4336be3666162b6",
+      "bytes": 1059207
+    },
+    {
+      "name": "database.part010.gz",
+      "sha256": "591adf2bb85b12242814869248177b4b7638c9fcd497165efa40fe56189be8ae",
+      "bytes": 1074816
+    },
+    {
+      "name": "database.part011.gz",
+      "sha256": "45416524d441d01444483c603efe40427f022e0a2ddebf0c79e08ee5f7f9f2fb",
+      "bytes": 1071568
+    },
+    {
+      "name": "database.part012.gz",
+      "sha256": "a745c1713cbcd585e6765595ab4907b91977d0b0a191830f35e18c1c7de5c2b1",
+      "bytes": 1060016
+    },
+    {
+      "name": "database.part013.gz",
+      "sha256": "7aebe239f0024b7e35ae40cfc753ac62de1f64e2cc390301fab21068489d1f03",
+      "bytes": 1079614
+    },
+    {
+      "name": "database.part014.gz",
+      "sha256": "3134a0218f10ca2b145d44735735de8603ef23e328e8f9a0f466c692524959e4",
+      "bytes": 1137970
+    },
+    {
+      "name": "database.part015.gz",
+      "sha256": "ced7beb6df08a9aeffc21e255055807484b6da28e58af4ac0304793a2899b1cf",
+      "bytes": 1134214
+    },
+    {
+      "name": "database.part016.gz",
+      "sha256": "c7a4bd41eaa4b39fbc3b9a350f30fe5e373070e1340c5bf20124d9245fdca601",
+      "bytes": 1124134
+    },
+    {
+      "name": "database.part017.gz",
+      "sha256": "c3e4c105c62d789ffcec089c4effb657bd3ec469180e677283fff58a4c79730f",
+      "bytes": 1141780
+    },
+    {
+      "name": "database.part018.gz",
+      "sha256": "f91893f39ef06d214178a06794aef2cccc536572e0da8b7e55c56580c9076529",
+      "bytes": 1170202
+    },
+    {
+      "name": "database.part019.gz",
+      "sha256": "e25aac111a8e6043157b99f9b9e55a07ff4f3bb062e4494fd79f919392a21d6b",
+      "bytes": 1212918
+    },
+    {
+      "name": "database.part020.gz",
+      "sha256": "0ca58896748d09b60b74f19974959180b4d4e57c1b367fe4dbb5e24beb81171b",
+      "bytes": 1228771
+    },
+    {
+      "name": "database.part021.gz",
+      "sha256": "f48a589c43344d2494e8fcf177fc1e98cd5157c05ca66471707ece5948edfbbe",
+      "bytes": 1225612
+    },
+    {
+      "name": "database.part022.gz",
+      "sha256": "24dc75bc41858ff6dc21af3007979e55ffd8f7e24cea5d8be2d3919295ef1425",
+      "bytes": 1216606
+    },
+    {
+      "name": "database.part023.gz",
+      "sha256": "8860fb0662229219ea3134b54a33a8fd73c670533a71a8d57c7c9681cf8fd907",
+      "bytes": 1201724
+    },
+    {
+      "name": "database.part024.gz",
+      "sha256": "21148b96f34b37edcd6ed7fae9957f420bc400fb0fc879384bc9b4bca1507466",
+      "bytes": 1137935
+    },
+    {
+      "name": "database.part025.gz",
+      "sha256": "5077749e1e6946848f88f37ee91521cc7f4e189f9c06f10895d5bea93476036d",
+      "bytes": 1132567
+    },
+    {
+      "name": "database.part026.gz",
+      "sha256": "6005b7af3c175d63a67d90b187341ac8f428aa77421323ffef496a74804fa49e",
+      "bytes": 1139362
+    },
+    {
+      "name": "database.part027.gz",
+      "sha256": "55073d3bd112e2ce4b54ef2a7dfa8a71e3ed8575146f4d17388e3c32854702d0",
+      "bytes": 1119912
+    },
+    {
+      "name": "database.part028.gz",
+      "sha256": "c39cc9883eb2a10ab3328b30dc671a2f3a873653c34856f111dd63e57f410704",
+      "bytes": 1045952
+    },
+    {
+      "name": "database.part029.gz",
+      "sha256": "5b1d1f00ce193172a44e5d3aa7dec69650fc7655f7fa048fb1301d046f484330",
+      "bytes": 1072632
+    },
+    {
+      "name": "database.part030.gz",
+      "sha256": "3a981106f27a287ac63f5490e63df5ec06f5d31b9ce1747dda622f3a3bbbe60f",
+      "bytes": 1069202
+    },
+    {
+      "name": "database.part031.gz",
+      "sha256": "16bc983a832586dd7e6f49977c77147037ee85ca3d1e6cdc20fc477a418d5cd8",
+      "bytes": 1070622
+    },
+    {
+      "name": "database.part032.gz",
+      "sha256": "fb3abb15ee751c6a02f3b2bf912cb07e354831e53246eb8cbeb01b965393a062",
+      "bytes": 1071386
+    },
+    {
+      "name": "database.part033.gz",
+      "sha256": "1fdeb34d8f4f9cae7c8bcd8a17c6424c5f14c6b7ef8d2d9e87f7f168fc6f5306",
+      "bytes": 1081857
+    },
+    {
+      "name": "database.part034.gz",
+      "sha256": "31b31bff654545c81b2ea97063b9c99a0e6a0b71771268626af054791d82fd55",
+      "bytes": 1086288
+    },
+    {
+      "name": "database.part035.gz",
+      "sha256": "62fffe845f33139a4d34add1da91aeb0c22fb8e789456707831996ec647e362d",
+      "bytes": 1133575
+    },
+    {
+      "name": "database.part036.gz",
+      "sha256": "b05956ff6229a32569cf19a20097774836d4949b92163a5a41d28c455c88e63a",
+      "bytes": 1124277
+    },
+    {
+      "name": "database.part037.gz",
+      "sha256": "fae3fd70d9aa597bde557fa2afb8f797d409b94ad24176b78b5145ea8d28067a",
+      "bytes": 1121292
+    },
+    {
+      "name": "database.part038.gz",
+      "sha256": "37729380ad86825fef331d019369650672d9f5a0d524bbbe3904bcdb5d77a5dc",
+      "bytes": 1133642
+    },
+    {
+      "name": "database.part039.gz",
+      "sha256": "c2c8aebe5a4ba0e9e1672dd2295205fcbb9ebc743f18a2ecfff3eea5f2d6ee3f",
+      "bytes": 987021
+    },
+    {
+      "name": "database.part040.gz",
+      "sha256": "ed22e107f1479d3b09c0dac97425dc755f9bbed6b16e407f71cc09efdda4e770",
+      "bytes": 1062972
+    },
+    {
+      "name": "database.part041.gz",
+      "sha256": "99cc216242113985667e18d50ef7da65a751c925c00a521a72e33e5ff3991306",
+      "bytes": 1254301
+    },
+    {
+      "name": "database.part042.gz",
+      "sha256": "92d9c6564d645335a6203ae2912754f6fe38d983e8c5f5345492edeedd8d2bc1",
+      "bytes": 967492
+    },
+    {
+      "name": "database.part043.gz",
+      "sha256": "098a5c19f20ddecafef4d018357a1180d41c19f3f4542e35e1b63ac9e4af8b57",
+      "bytes": 914600
+    },
+    {
+      "name": "database.part044.gz",
+      "sha256": "5f5a3d38973239a732a12e9293dff75684c3a077eabe86c81de084abd45e9523",
+      "bytes": 1107605
+    },
+    {
+      "name": "database.part045.gz",
+      "sha256": "84985d8c121c0be643703d09c39954ac22bad22fa7a0459e25508386ea49fa45",
+      "bytes": 1046538
+    },
+    {
+      "name": "database.part046.gz",
+      "sha256": "c94e237ddb210dd2c185a94aaeeeabf636472925bc33d23ade19d1197dc52e98",
+      "bytes": 777122
+    }
+  ]
+}
