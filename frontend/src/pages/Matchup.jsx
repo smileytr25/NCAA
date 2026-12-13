@@ -71,7 +71,7 @@ export default function Matchup() {
             {first && second ? <DataState loading={leftLoading || rightLoading} error={leftError || rightError} skeleton={<div className="mt-6"><SkeletonRows rows={7} /></div>}>
                 {left?.team && right?.team && <>
                     <section className="card mt-6 overflow-hidden">
-                        <div className="grid grid-cols-2 gap-4 p-5 sm:p-7" style={{ boxShadow: "inset 0 -1px 0 var(--color-line)" }}><TeamIdentity profile={left.team} stats={left.stats} /><TeamIdentity profile={right.team} stats={right.stats} align="right" /></div>
+                        <div className="scoreboard grid grid-cols-2 gap-4 p-5 sm:p-7" style={{ boxShadow: "inset 0 -1px 0 var(--color-line)" }}><TeamIdentity profile={left.team} stats={left.stats} /><TeamIdentity profile={right.team} stats={right.stats} align="right" /></div>
                         <div className="px-5 py-1 sm:px-7">{statRows.map(([key, label, higherBetter], index) => {
                             const a = Number(left.stats[key]);
                             const b = Number(right.stats[key]);

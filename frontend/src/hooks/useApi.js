@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getCachedData, getData, isLiveDataPath } from "../services/apiClient";
 import { useTimepoint } from "./useTimepoint";
 
-export function useApi(path, params = {}, { refreshInterval = 0 } = {}) {
+export function useApi(path, params = {}, { refreshInterval = 0, readResponse } = {}) {
     const { asOf, loading: timepointLoading } = useTimepoint();
     const [manualRevision, setManualRevision] = useState(0);
     const refresh = useCallback(() => setManualRevision((value) => Math.max(Date.now(), value + 1)), []);
@@ -26,7 +26,7 @@ export function useApi(path, params = {}, { refreshInterval = 0 } = {}) {
     useEffect(() => {
         if (!path || timepointLoading) return undefined;
         let active = true;
-        const fetchData = () => getData(path, JSON.parse(paramsKey))
+        const fetchData = () => getData(path, JSON.parse(paramsKey), readResponse)
             .then((data) => { if (active) setState({ key: requestKey, dataKey, data, loading: false, error: null }); })
             .catch((error) => { if (active && error.name !== "AbortError") setState((previous) => ({
                 key: requestKey, dataKey, data: previous.dataKey === dataKey ? previous.data : null,
@@ -37,7 +37,7 @@ export function useApi(path, params = {}, { refreshInterval = 0 } = {}) {
         window.addEventListener("watchlists-changed", changed);
         const timer = refreshInterval ? setInterval(fetchData, refreshInterval) : null;
         return () => { active = false; window.removeEventListener("watchlists-changed", changed); if (timer) clearInterval(timer); };
-    }, [path, paramsKey, requestKey, dataKey, timepointLoading, refreshInterval]);
+    }, [path, paramsKey, requestKey, dataKey, timepointLoading, refreshInterval, readResponse]);
 
     if (!path) return { data: null, loading: false, error: null, refresh };
     if (timepointLoading) return { data: null, loading: true, error: null, refresh };

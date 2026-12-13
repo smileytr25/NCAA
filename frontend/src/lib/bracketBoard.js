@@ -10,3 +10,11 @@ export function bracketSides(data) {
     const valid = sides.length === 2 && sides.every((side) => side.length === 2) && new Set(sides.flat()).size === 4;
     return valid ? sides : [names.slice(0, 2), names.slice(2, 4)];
 }
+
+// Some historical simulations serialize missing odds as bare NaN. Leave quoted
+// text (including escaped quotes), zeroes and all finite probabilities intact.
+export async function readBracket(response) {
+    const raw = await response.text();
+    if (!raw.includes("NaN")) return JSON.parse(raw);
+    return JSON.parse(raw.replace(/"(?:[^"\\]|\\.)*"|\bNaN\b/g, token => token === "NaN" ? "null" : token));
+}

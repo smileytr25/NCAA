@@ -116,7 +116,7 @@ export default function NavBar() {
         <header className="app-header" data-scrolled={scrolled}>
             <nav className="mx-auto flex h-14 max-w-[1440px] items-center gap-1 px-3 sm:px-5 lg:px-8" aria-label="Main navigation">
                 <IconButton ref={triggerRef} icon={Menu} label="Open navigation menu" aria-controls="navigation-drawer" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)} className="lg:hidden" />
-                <NavLink to="/" aria-label="Courtside home" className="mr-3 flex h-9 items-center rounded-lg px-1.5 text-[17px] font-semibold tracking-[-0.02em] text-slate-100 lg:-ml-1.5">{favoriteTeam?.logo && <img src={favoriteTeam.logo} alt="" className="mr-2 h-7 w-7 object-contain" />}Courtside</NavLink>
+                <NavLink to="/" aria-label="Courtside home" className="court-brand mr-3 flex h-9 items-center rounded-lg px-1.5 text-[17px] font-semibold tracking-[-0.02em] text-slate-100 lg:-ml-1.5">{favoriteTeam?.logo ? <img src={favoriteTeam.logo} alt="" className="mr-2 h-7 w-7 object-contain" /> : <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" className="mr-2 text-accent" fill="currentColor"><circle cx="16" cy="16" r="15"/><path stroke="var(--color-on-accent)" strokeWidth="2" fill="none" transform="rotate(-38 16 16)" d="M16 1v30M1 16h30M6 5q12 11 0 22M26 5q-12 11 0 22"/></svg>}Courtside</NavLink>
                 <div className="hidden items-center gap-0.5 lg:flex">
                     {PRIMARY_NAV.map(([label, to]) => <NavLink key={to} to={to} className="nav-link">{label}</NavLink>)}
                     <MoreMenu />

@@ -33,6 +33,11 @@ if (isTvApp()) {
     <StrictMode><PhoneApp /></StrictMode>,
   ));
 } else {
+  const tvOverlay = window.location.pathname.startsWith("/pivot/") && new URLSearchParams(window.location.search).get("tv") === "1";
+  if (!tvOverlay && !isPhone()) {
+    document.documentElement.classList.add("court-desktop");
+    import("./desktop.css");
+  }
   // The Mac app shares March Lab's saved games with the TV app (through Courtside's server).
   import("./lib/notebookSync").then(({ installNotebookSync }) => installNotebookSync());
   // A game started on the TV puts up the Mac's Pivot menu too.

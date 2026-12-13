@@ -2,7 +2,7 @@ import { CircleAlert } from "lucide-react";
 import { SkeletonRows } from "./Skeleton";
 
 export function EmptyState({ title, children, action, className = "" }) {
-    return <div className={`flex flex-col items-center rounded-2xl px-6 py-14 text-center ${className}`} style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}>
+    return <div className={`empty-panel flex flex-col items-center rounded-2xl px-6 py-14 text-center ${className}`} style={{ boxShadow: "inset 0 0 0 1px var(--color-line)" }}>
         {title && <p className="text-base font-semibold text-slate-100">{title}</p>}
         {children && <div className={`max-w-md text-sm leading-6 text-slate-400 ${title ? "mt-2" : ""}`}>{children}</div>}
         {action && <div className="mt-5">{action}</div>}

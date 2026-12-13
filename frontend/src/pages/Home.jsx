@@ -1,5 +1,6 @@
+import CourtHero from "../components/CourtHero";
 import { Link } from "react-router-dom";
-import { ArrowLeftRight, BarChart3, ChevronRight, LayoutGrid } from "lucide-react";
+import { ArrowUpRight, ArrowLeftRight, BarChart3, ChevronRight, LayoutGrid } from "lucide-react";
 import { useApi } from "../hooks/useApi";
 import { formatDate } from "../lib/api";
 import { DataState, GameSummary, PageShell, SectionHeading, SkeletonCards, SkeletonRows, TeamMark } from "../components/ui";
@@ -17,19 +18,16 @@ function Home() {
 
     return (
         <PageShell>
-            <section className="grid items-center gap-10 pb-14 pt-2 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] lg:gap-16 lg:pb-20">
-                <div>
+            <section className="court-hero">
+                <CourtHero />
+                <div className="hero-copy">
                     <p className="eyebrow mb-4">{data?.season ? `${data.season} season` : "College basketball"}</p>
-                    <h1 className="max-w-2xl text-[2.75rem] font-semibold leading-[1.02] tracking-[-0.035em] text-slate-100 sm:text-6xl lg:text-[4.25rem]">Every game, in context.</h1>
+                    <h1 className="max-w-2xl text-[2.75rem] font-semibold leading-[1.02] tracking-[-0.035em] text-slate-100 sm:text-6xl lg:text-[4.25rem]">Every game, <em>in context.</em></h1>
                     <p className="mt-5 max-w-lg text-[17px] leading-7 text-slate-400">Scores, ratings, forecasts, and player production in one place. Rewind to any day of the season and see what was known then.</p>
                     <div className="mt-8 flex flex-wrap gap-3">
-                        <Link to="/today" className="btn btn-primary btn-lg">Today’s games</Link>
-                        <Link to="/rankings" className="btn btn-secondary btn-lg">Rankings</Link>
+                        <Link to="/today" className="btn btn-primary btn-lg">Today’s games <ArrowUpRight size={18} aria-hidden="true" /></Link>
+                        <Link to="/rankings" className="btn btn-secondary btn-lg"><BarChart3 size={17} aria-hidden="true"/> Rankings</Link>
                     </div>
-                </div>
-                <div className="min-w-0">
-                    <p className="mb-3 text-[13px] font-medium text-slate-400">{preseason ? "Next on the calendar" : "Latest result"}</p>
-                    {loading && !games[0] ? <SkeletonCards count={1} className="" /> : games[0] && <GameSummary game={games[0]} />}
                 </div>
             </section>
 
@@ -37,7 +35,9 @@ function Home() {
                 <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10">
                     <section className="min-w-0">
                         <SectionHeading title={preseason ? "Preseason schedule" : "Around the country"} caption={preseason ? `Upcoming ${data.season} games` : "Latest final scores"} link="/today" linkText="All games" />
-                        {games.length > 1 && <div className="stagger grid gap-3 md:grid-cols-2">{games.slice(1, 7).map((game) => <GameSummary key={game.gameid} game={game} />)}</div>}
+                        {games.length > 0 && <div className="stagger grid gap-3 md:grid-cols-2">
+                            <div className="latest-score"><p>{preseason ? "Next on the calendar" : "Latest result"}</p><GameSummary game={games[0]} /></div>
+                            {games.slice(1, 7).map((game) => <GameSummary key={game.gameid} game={game} />)}</div>}
                         {!games.length && <DataState empty="No games are available at this date. Open the daily slate to choose another day." />}
                         {games.length === 1 && <p className="text-sm text-slate-400">More scores are available in the daily slate. <Link to="/today" className="link">Browse games</Link></p>}
                     </section>

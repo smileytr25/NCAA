@@ -1,6 +1,6 @@
 /** Identity header for a team or player page: mark, name, and one meta line. */
 export default function EntityHeader({ media, eyebrow, title, meta, action }) {
-    return <header className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-4">
+    return <header className="entity-banner mt-5 flex flex-wrap items-center gap-x-5 gap-y-4">
         {media}
         <div className="min-w-0 flex-1">
             {eyebrow && <p className="mb-1 text-[13px] font-medium text-slate-400">{eyebrow}</p>}

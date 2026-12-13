@@ -2,7 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export default function SectionHeading({ title, caption, link, linkText = "See all", action, as: Heading = "h2" }) {
-    return <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+    return <div className="section-heading mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
             <Heading className="text-xl font-semibold tracking-[-0.015em] text-slate-100">{title}</Heading>
             {caption && <p className="mt-1 text-sm leading-6 text-slate-400">{caption}</p>}

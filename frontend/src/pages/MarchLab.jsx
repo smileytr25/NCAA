@@ -109,7 +109,7 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
     const studyTeam = (team) => { switchTab("film"); setTeamFilter(team); };
 
     return <>
-        <header className="mb-8">
+        <header className="page-banner mb-8">
             <p className="eyebrow mb-2">March Lab · {data.season}</p>
             <h1 className="max-w-3xl text-[2rem] font-semibold leading-[1.08] tracking-[-0.025em] text-slate-100 sm:text-[2.75rem]">Study the teams behind the tournament field</h1>
             <p className="mt-3 max-w-2xl text-[15px] leading-7 text-slate-400 sm:text-base">Find contenders on the Trapezoid, save the games that test them, and keep track of what you’ve watched before Selection Sunday.</p>

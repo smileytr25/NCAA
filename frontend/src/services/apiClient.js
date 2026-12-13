@@ -80,7 +80,7 @@ export function getCachedData(path, params = {}) {
     return { hit: true, data: entry.data };
 }
 
-export async function getData(path, params = {}) {
+export async function getData(path, params = {}, readResponse) {
     const url = buildUrl(path, params);
     const key = url.toString();
     const cached = getCachedData(path, params);
@@ -95,7 +95,7 @@ export async function getData(path, params = {}) {
     const answer = STATIC_SITE
         ? staticApi().then(({ staticGet }) => staticGet(path, params))
         : fetch(url, controller ? { signal: controller.signal } : undefined).then(async (response) => {
-            const data = await response.json();
+            const data = readResponse ? await readResponse(response) : await response.json();
             if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
             return data;
         });

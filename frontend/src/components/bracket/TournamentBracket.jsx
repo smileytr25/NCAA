@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import BracketScene from "./BracketScene";
 import { Trophy } from "lucide-react";
 import { Segmented, TeamMark } from "../ui";
 import BracketMatchup from "./BracketMatchup";
@@ -73,6 +74,8 @@ function FinalFourPanel({ data, projected }) {
 // The whole bracket as one board: left regions, the Final Four, right regions; two rows of regions.
 // The board snap-scrolls one panel at a time in both directions, and the pill jumps between panels.
 export default function TournamentBracket({ data, region, onRegionChange, projected }) {
+    const [layout, setLayout] = useState("3d");
+    const spatial = projected && layout === "3d";
     const board = useRef(null);
     const [left, right] = bracketSides(data);
     const openingName = data.games.filter((game) => game.round === 0).length > 4 ? "Opening Round" : "First Four";
@@ -94,14 +97,18 @@ export default function TournamentBracket({ data, region, onRegionChange, projec
         <RegionPanel data={data} region={name} mirrored={column === 2} projected={projected} openingName={openingName} />
     </div>;
     return <section>
-        <Segmented label="Bracket region" value={region} onChange={onRegionChange} options={options.map((name) => [name, name])} className="mb-4" />
-        <div ref={board} aria-label="Tournament bracket" className="card -mx-4 overflow-hidden sm:mx-0"
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Segmented label="Bracket region" value={region} onChange={onRegionChange} options={options.map((name) => [name, name])} />
+            {projected && <Segmented label="Display" options={[["3d", "3D"], ["flat", "Flat"]]} value={layout} onChange={setLayout} />}
+        </div>
+        {spatial ? <BracketScene options={options} onRegionChange={onRegionChange} data={data} region={region} openingName={openingName}
+            bracket={feeders(data.games, region)} rounds={ROUNDS} /> : <div ref={board} aria-label="Tournament bracket" className="card -mx-4 overflow-hidden sm:mx-0"
             style={{ height: PANEL_HEIGHT, boxSizing: "content-box", containerType: "inline-size" }}>
             <div className="grid" style={{ gridTemplateColumns: `repeat(3, ${PANEL_WIDTH})`, gridTemplateRows: `repeat(2, ${PANEL_HEIGHT}px)` }}>
                 {left.map((name, row) => regionCell(name, 0, row))}
                 <div className="overflow-x-auto" style={{ gridColumn: 2, gridRow: 1 }}><FinalFourPanel data={data} projected={projected} /></div>
                 {right.map((name, row) => regionCell(name, 2, row))}
             </div>
-        </div>
+        </div>}
     </section>;
 }

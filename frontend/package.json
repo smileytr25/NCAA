@@ -11,6 +11,8 @@
     "test": "node --test src/lib/*.test.js src/tv/*.test.js src/static/*.test.js tests/*.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@tailwindcss/vite": "^4.3.3",
     "axios": "^1.20.0",
     "lucide-react": "^0.468.0",

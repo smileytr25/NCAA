@@ -72,7 +72,7 @@ function GameDetail() {
             {game && <MatchupColors a={game.away_team} b={game.home_team}
                 fallback={{ [game.away_team]: away && { primary: away.color, secondary: away.alternate_color }, [game.home_team]: home && { primary: home.color, secondary: home.alternate_color } }}>
                 <h1 className="sr-only">{game.away_team} at {game.home_team} — {nowLive ? "live" : "box score"}</h1>
-                <section className="card mt-5 px-5 pb-6 pt-7 sm:px-10 sm:pb-8 sm:pt-9">
+                <section className="scoreboard card mt-5 px-5 pb-6 pt-7 sm:px-10 sm:pb-8 sm:pt-9">
                     <p className="flex items-center justify-center gap-2 text-center text-[13px] font-medium text-slate-400">
                         {nowLive && <span aria-hidden="true" className="live-dot" />}
                         <span className={nowLive ? "font-semibold tabular-nums text-[#ff8a82]" : ""}>{status}</span>

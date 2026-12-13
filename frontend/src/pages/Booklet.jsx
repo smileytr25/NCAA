@@ -158,7 +158,7 @@ export default function Booklet() {
     const current = chapters.find((chapter) => chapter.team === team) || null;
     useEffect(() => { window.scrollTo({ top: 0 }); }, [team]);
     return <PageShell>
-        <div className="no-print mb-6"><h1 className="text-3xl font-semibold tracking-[-0.03em] text-slate-100">Analytics booklet</h1>
+        <div className="page-banner no-print mb-6"><h1 className="text-3xl font-semibold tracking-[-0.03em] text-slate-100">Analytics booklet</h1>
             <p className="mt-2 max-w-2xl text-[15px] leading-6 text-slate-400">Every finished game’s Analytics report for {season}, built automatically within about half an hour of the final, one chapter per team in date order. Each game lives in its home team’s chapter; the other team’s chapter links to it. The exported book repeats every game in both teams’ chapters.</p>
             {data?.auto_build && <p className="mt-2 text-[13px] text-slate-500">{data.auto_build.enabled
                 ? `Reports update automatically every ${data.auto_build.every_minutes} minutes while the Courtside API runs${data.auto_build.last_run?.finished_at ? ` · last checked ${new Date(data.auto_build.last_run.finished_at).toLocaleString()}${data.auto_build.last_run.ok ? ` (${data.auto_build.last_run.built} new)` : " (that run failed; it will retry)"}` : ""}.`

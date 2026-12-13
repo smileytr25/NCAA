@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 240" fill="none" stroke="#9eb9dc" stroke-opacity=".35" stroke-width="1.4">
+  <g transform="translate(70 -130) skewX(-26)">
+    <path d="M20 10H470V490H20Z M470 30H335A222 222 0 0 0 335 470H470 M470 174H280V326H470 M442 217V283"/>
+    <circle cx="280" cy="250" r="58" stroke-dasharray="6 5"/>
+    <circle cx="430" cy="250" r="10"/>
+    <path d="M430 209a41 41 0 0 0 0 82M20 192a58 58 0 0 1 0 116"/>
+  </g>
+</svg>

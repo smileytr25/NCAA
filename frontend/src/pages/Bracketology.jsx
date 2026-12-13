@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Info } from "lucide-react";
 import TeamsToWatch from "../components/bracket/TeamsToWatch";
 import TitleMarket from "../components/bracket/TitleMarket";
 import TournamentBracket from "../components/bracket/TournamentBracket";
-import { FINAL_FOUR } from "../lib/bracketBoard";
+import { FINAL_FOUR, readBracket } from "../lib/bracketBoard";
 import BracketMatchup from "../components/bracket/BracketMatchup";
 import { DataState, Disclosure, EmptyState, Metric, PageHeading, PageShell, SectionHeading, Segmented, SkeletonRows, StatGrid, Tabs, TeamMark } from "../components/ui";
 import { formatDate } from "../lib/api";
@@ -235,7 +235,7 @@ export default function Bracketology() {
     const [view, setView] = useState("bracket");
     const [strategy, setStrategy] = useState("best");
     const [selectedRegion, setSelectedRegion] = useState("West");
-    const { data, loading, error } = useApi(mode === "watch" || mode === "market" ? null : "/bracket/tournament");
+    const { data, loading, error } = useApi(mode === "watch" || mode === "market" ? null : "/bracket/tournament", {}, { readResponse: readBracket });
     const projected = mode === "projection";
     const bracket = projected ? withStrategy(data?.projection, strategy) : data?.[mode];
     const strategies = projected ? (data?.projection?.strategy_order ?? []).map((key) => data.projection.strategies[key]) : [];

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { Check, Circle, LoaderCircle, Maximize2, Minimize2, Minus, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Check, Circle, LoaderCircle, Maximize2, Minimize2, Minus, RotateCcw } from "lucide-react";
 import { useCompanion } from "../../context/CompanionContext";
 import { assessmentRecord } from "../../lib/marchNotebook";
 import { formatDate } from "../../lib/api";
+import { useApi } from "../../hooks/useApi";
+import PivotSignal from "./PivotSignal";
 import AiAssessmentCard from "./AiAssessmentCard";
 import PivotButton, { PivotBadge } from "./PivotButton";
 
@@ -19,12 +21,12 @@ function moodFor(job, pending) {
 
 function Stages({ job }) {
     const current = STEPS.findIndex(([key]) => key === (job?.stage || "queued"));
-    return <ol className="mt-4 space-y-2" aria-label="Assessment progress">{STEPS.map(([key, label], index) => {
+    return <><PivotSignal busy /><ol className="mt-4 space-y-2" aria-label="Assessment progress">{STEPS.map(([key, label], index) => {
         const done = index < current, active = index === current;
         return <li key={key} className={`flex items-center gap-2.5 text-[13px] ${active ? "text-slate-100" : done ? "text-slate-400" : "text-slate-600"}`} aria-current={active ? "step" : undefined}>
             {done ? <Check aria-hidden="true" size={15} className="text-positive" /> : active ? <LoaderCircle aria-hidden="true" size={15} className="animate-spin text-accent" /> : <Circle aria-hidden="true" size={15} />}{label}
         </li>;
-    })}</ol>;
+    })}</ol></>;
 }
 
 function Ask({ onAsk, disabled, first }) {
@@ -33,17 +35,33 @@ function Ask({ onAsk, disabled, first }) {
     return <form className={first ? "mt-4" : "mt-4 border-t border-line pt-4"} onSubmit={(event) => { event.preventDefault(); send(question); }}>
         <label htmlFor="pivot-question" className="text-[12px] font-medium text-slate-400">{first ? "Ask Pivot about this game" : "Ask another question"}</label>
         <div className="mt-1.5 flex gap-2"><input id="pivot-question" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={500} placeholder="e.g. How did the late-game scoring compare?" className="field min-w-0 flex-1 text-[13px]" />
-            <button type="submit" disabled={disabled || !question.trim()} className="btn btn-secondary btn-sm">Ask</button></div>
-        {first && <div className="mt-3 flex flex-wrap gap-1.5">{SUGGESTIONS.map((text) => <button key={text} type="button" disabled={disabled} onClick={() => send(text)} className="chip text-[12px]">{text}</button>)}</div>}
+            <button type="submit" disabled={disabled || !question.trim()} className="btn btn-primary">Ask</button></div>
+        {first && <div className="pivot-prompts">{SUGGESTIONS.map((text) => <button key={text} type="button" disabled={disabled} onClick={() => send(text)} className="chip text-[12px]">{text}</button>)}</div>}
         <p className="mt-2 text-[11.5px] leading-4 text-slate-500">Pivot answers only from this game’s data and cites every number. Answers are read-only; the game’s full report is in the booklet, built automatically.</p>
     </form>;
+}
+
+function RecentGames() {
+    const { openGame } = useCompanion();
+    const { data } = useApi("/overview");
+    const games = data?.recent_games?.filter(game => game.gameid && game.away_points != null && game.home_points != null).slice(0, 3);
+    if (!games?.length) return null;
+    return <div className="pivot-games">
+        {games.map(game => <button type="button" key={game.gameid} onClick={() => openGame(game)}>
+            <span className="min-w-0 truncate">{game.away_team} at {game.home_team}</span>
+            <span className="ml-auto shrink-0 tabular-nums text-slate-400">{game.away_points}–{game.home_points}</span>
+            <ArrowUpRight size={16} aria-hidden="true" className="shrink-0 text-accent"/>
+        </button>)}
+    </div>;
 }
 
 function Body() {
     const { launch, job, error, pending, status, retry, cancel, ask, clear } = useCompanion();
     const provider = status?.provider;
     if (!launch && !job) return <div className="mt-3 text-[13.5px] leading-6 text-slate-400">
+        <PivotSignal />
         <p>I’m Pivot, your courtside scout. Open a finished game or a film assignment and choose <span className="text-slate-200">Ask Pivot</span>, then ask me anything about that game. I answer from its data, compared with the pregame forecast and each team’s earlier games, and cite every number.</p>
+        <RecentGames />
         {status?.unreachable && <p className="mt-3 text-negative">The Courtside API isn’t reachable right now.</p>}
         {provider && !provider.configured && <p className="mt-3 rounded-lg bg-caution/10 p-3 text-[12.5px] text-caution">Pivot is unavailable: {provider.message}</p>}
     </div>;
@@ -92,10 +110,10 @@ export default function Companion() {
         label={`Open Pivot, the game question companion${mood === "working" ? " (answer in progress)" : mood === "done" ? " (answer ready)" : ""}`} />;
     const frame = expanded
         ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-surface sm:inset-4 sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-line-strong"
-        : "fixed inset-x-3 bottom-3 z-40 flex max-h-[min(78vh,680px)] flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-line-strong sm:inset-x-auto sm:right-4 sm:w-[400px]";
+        : "fixed inset-x-3 bottom-3 z-40 flex max-h-[min(78vh,680px)] flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-line-strong sm:inset-x-auto sm:right-4 sm:w-[438px]";
     return <>
         {expanded && <div aria-hidden="true" onClick={toggleExpanded} className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />}
-        <aside aria-label="Pivot, ask about a game" aria-modal={expanded || undefined} role={expanded ? "dialog" : undefined} className={`companion-panel ${frame}`}>
+        <aside aria-label="Pivot, ask about a game" aria-modal={expanded || undefined} role={expanded ? "dialog" : undefined} data-mood={mood} className={`companion-panel ${frame}`}>
             <header className="flex items-center gap-3 border-b border-line px-4 py-3">
                 <PivotBadge mood={mood} />
                 <div className="min-w-0 flex-1"><p className="text-[14px] font-semibold text-slate-100">Pivot</p><p className="text-[11.5px] text-slate-500">Courtside scout · ask about any finished game</p></div>
