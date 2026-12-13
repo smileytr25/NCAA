@@ -1,3 +1,5 @@
+import { useTeamColors } from "../context/TeamColorsContext";
+import { vizVars } from "../lib/matchupColors";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChartNoAxesColumn, ChevronRight, X } from "lucide-react";
@@ -53,6 +55,7 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
     const closePrediction = () => setPredictionOpen(false);
 
     const { away_team, home_team, away_points, home_points } = gamePayload;
+    const themes = useTeamColors();
     const pendingBox = gamePayload.box_score_available === false;
     const hasScore = hasValue(away_points) && hasValue(home_points);
     const scheduled = !hasScore && !gamePayload.score_source;
@@ -77,16 +80,16 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
     </> : null;
 
     return (
-        <article className="game-card card card-interactive flex min-w-0 flex-col">
+        <article style={vizVars(away_team,home_team,themes)} data-live={live} className="game-card card card-interactive flex min-w-0 flex-col">
             <div inert={predictionOpen} className="flex min-w-0 flex-1 flex-col">
-                <CardLink {...cardLinkProps} className="block rounded-t-2xl px-4 pb-3 pt-3.5">
+                <CardLink {...cardLinkProps} className="game-top block rounded-t-2xl px-4 pb-3 pt-3.5">
                     <div className="flex min-h-6 items-center gap-2 text-[13px]">
                         {live && <span aria-hidden="true" className="live-dot" />}
                         <span className={live ? "font-semibold tabular-nums text-[#ff8a82]" : "font-medium text-slate-400"}>{status}</span>
                         {!live && pills}
                         <span className="ml-auto truncate text-[12px] tabular-nums text-slate-500">{day}{time ? ` · ${time}` : ""}</span>
                     </div>
-                    <div className="mt-2.5 space-y-1.5">
+                    <div className="score-lines mt-2.5 space-y-1.5">
                         <TeamRow name={away_team} logo={gamePayload.away_logo} rank={gamePayload.away_rank} score={away_points} dim={awayDim} />
                         <TeamRow name={home_team} logo={gamePayload.home_logo} rank={gamePayload.home_rank} score={home_points} dim={homeDim} />
                     </div>

@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { ArrowLeftRight } from "lucide-react";
+import { MatchupColors } from "../context/TeamColorsContext";
 import { Link, useSearchParams } from "react-router-dom";
 import SearchPicker from "../components/SearchPicker";
 import { DataState, EmptyState, ErrorState, PageHeading, PageShell, Segmented, SkeletonRows, TeamMark } from "../components/ui";
@@ -31,7 +33,7 @@ function ScoreProjection({ team, result, leads }) {
 export default function Matchup() {
     const [params] = useSearchParams();
     const [first, setFirst] = useState(params.get("team") || "");
-    const [second, setSecond] = useState("");
+    const [second, setSecond] = useState(params.get("opponent") === first ? "" : params.get("opponent") || "");
     const [date, setDate] = useState("");
     const [location, setLocation] = useState("neutral");
     const [projection, setProjection] = useState(null);
@@ -64,13 +66,17 @@ export default function Matchup() {
         <DataState loading={teamsLoading} error={teamsError} skeleton={<SkeletonRows rows={2} />}>
             <div className="card grid items-end gap-4 p-5 sm:p-6 lg:grid-cols-[1fr_auto_1fr]">
                 <SearchPicker label="First team" value={first} options={choices.filter((row) => row.value !== second)} showLogo placeholder="Search for a team" onSelect={(name) => { setFirst(name); setProjection(null); }} />
-                <span aria-hidden="true" className="hidden h-11 items-center text-[13px] font-semibold text-slate-500 lg:flex">vs</span>
+                <button type="button" className="icon-btn swap-teams" aria-label="Swap teams" title="Swap teams" disabled={projecting || (!first && !second)}
+                    onClick={()=>{setFirst(second);setSecond(first);setProjection(null);setProjectionError(null);setLocation(location==="home"?"away":location==="away"?"home":"neutral");}}>
+                    <ArrowLeftRight size={18}/>
+                </button>
                 <SearchPicker label="Second team" value={second} options={choices.filter((row) => row.value !== first)} showLogo placeholder="Search for an opponent" onSelect={(name) => { setSecond(name); setProjection(null); }} />
             </div>
 
             {first && second ? <DataState loading={leftLoading || rightLoading} error={leftError || rightError} skeleton={<div className="mt-6"><SkeletonRows rows={7} /></div>}>
                 {left?.team && right?.team && <>
-                    <section className="card mt-6 overflow-hidden">
+                    <MatchupColors a={first} b={second}>
+                    <section className="comparison card mt-6 overflow-hidden">
                         <div className="scoreboard grid grid-cols-2 gap-4 p-5 sm:p-7" style={{ boxShadow: "inset 0 -1px 0 var(--color-line)" }}><TeamIdentity profile={left.team} stats={left.stats} /><TeamIdentity profile={right.team} stats={right.stats} align="right" /></div>
                         <div className="px-5 py-1 sm:px-7">{statRows.map(([key, label, higherBetter], index) => {
                             const a = Number(left.stats[key]);
@@ -78,13 +84,16 @@ export default function Matchup() {
                             const valid = left.stats[key] != null && right.stats[key] != null;
                             const firstLeads = valid && (higherBetter ? a > b : a < b);
                             const secondLeads = valid && (higherBetter ? b > a : b < a);
-                            return <div key={key} className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-3.5 text-[15px]" style={{ boxShadow: index ? "inset 0 1px 0 var(--color-line)" : undefined }}>
-                                <span className={`flex items-center gap-2 font-semibold tabular-nums ${firstLeads ? "text-slate-100" : "text-slate-500"}`}>{firstLeads && <i aria-label="Leads" className="h-1.5 w-1.5 rounded-full bg-accent" />}{formatNumber(left.stats[key])}</span>
+                            const scale = Math.max(Math.abs(a), Math.abs(b),1);
+                            const bar = n => valid && a>=0 && b>=0 && <span className="comparison-track" aria-hidden="true"><i style={{width:(n/scale*100)+"%"}}/></span>;
+                            return <div key={key} className="comparison-row grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-3.5 text-[15px]" style={{ boxShadow: index ? "inset 0 1px 0 var(--color-line)" : undefined }}>
+                                <span className={`flex items-center gap-2 font-semibold tabular-nums ${firstLeads ? "text-slate-100" : "text-slate-500"}`}>{firstLeads && <i aria-label="Leads" className="h-1.5 w-1.5 rounded-full bg-accent" />}{formatNumber(left.stats[key])}{bar(a)}</span>
                                 <span className="text-center text-[13px] text-slate-400">{label}</span>
-                                <span className={`flex items-center justify-end gap-2 font-semibold tabular-nums ${secondLeads ? "text-slate-100" : "text-slate-500"}`}>{formatNumber(right.stats[key])}{secondLeads && <i aria-label="Leads" className="h-1.5 w-1.5 rounded-full bg-accent" />}</span>
+                                <span className={`flex items-center justify-end gap-2 font-semibold tabular-nums ${secondLeads ? "text-slate-100" : "text-slate-500"}`}>{bar(b)}{formatNumber(right.stats[key])}{secondLeads && <i aria-label="Leads" className="h-1.5 w-1.5 rounded-full bg-accent" />}</span>
                             </div>;
                         })}</div>
                     </section>
+                    </MatchupColors>
 
                     <section className="mt-14">
                         <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-semibold tracking-[-0.015em] text-slate-100">Score projection</h2><p className="mt-1 max-w-xl text-sm leading-6 text-slate-400">Pick a date and where {first} plays. The estimate only uses results from before that date.</p></div><span className="badge">Experimental</span></div>

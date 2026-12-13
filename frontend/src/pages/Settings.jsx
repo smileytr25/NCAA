@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { Check, RotateCcw } from "lucide-react";
+import { Bell, Check, Palette, RotateCcw, Sparkles, Tv } from "lucide-react";
 import { getData, sendData } from "../services/apiClient";
 import { modelName } from "../lib/claudeModels";
 import { ThemeContext } from "../context/theme";
@@ -97,9 +97,13 @@ export default function Settings() {
 
     return <PageShell>
         <PageHeading title="Settings" description="Make Courtside yours." />
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <nav className="settings-links" aria-label="Settings sections">
+            {[[Palette,"Appearance","appearance"],[Bell,"Notifications","notifications-title"],[Tv,"Streaming","streaming-title"],[Sparkles,"Pivot","pivot-spend-title"]].map(([Icon,label,id])=>
+                <button key={id} type="button" onClick={()=>document.getElementById(id)?.scrollIntoView({block:"start"})}><Icon size={16}/>{label}</button>)}
+        </nav>
+        <div className="settings-body grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
             <section className="card p-6 sm:p-8">
-                <h2 className="text-[17px] font-semibold text-slate-100">Favorite team</h2>
+                <h2 id="appearance" className="text-[17px] font-semibold text-slate-100">Favorite team</h2>
                 <p className="mb-6 mt-1.5 max-w-lg text-[14px] leading-6 text-slate-400">Its colors tint buttons, highlights, and charts across the site. This doesn’t change the season or date you’re viewing.</p>
                 <SearchPicker label="Team" value={favoriteTeam?.id || ""} options={options} onSelect={selectTeam} showLogo placeholder="Search college teams" />
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-3">

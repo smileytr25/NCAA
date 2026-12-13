@@ -1,18 +1,7 @@
+import { chances } from "../../lib/bracketBoard";
 import { Link } from "react-router-dom";
 import { TeamMark } from "../ui";
 import { formatDate, formatNumber } from "../../lib/api";
-
-// Whole-number chances that add up to 100: the favorite's is rounded and the underdog gets the rest
-// (50.5% and 49.5% would otherwise both round up and show 51% and 50%).
-function chances(teams) {
-    const p = teams.map((team) => team.win_prob);
-    if (p.length !== 2 || p.some((value) => value == null)) return p.map((value) => (value == null ? null : Math.round(value * 100)));
-    const favorite = p[0] >= p[1] ? 0 : 1;
-    const shown = [0, 0];
-    shown[favorite] = Math.round(p[favorite] * 100);
-    shown[1 - favorite] = 100 - shown[favorite];
-    return shown;
-}
 
 export default function BracketMatchup({ game, projected = false, compact = false }) {
     const linked = !projected && game.played && game.gameid;

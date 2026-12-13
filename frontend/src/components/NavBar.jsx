@@ -1,9 +1,11 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { ThemeContext } from "../context/theme";
 import { createPortal } from "react-dom";
-import { NavLink, useLocation } from "react-router-dom";
-import { ArrowLeftRight, BarChart3, Binoculars, Bookmark, CalendarDays, ChevronDown, House, LayoutGrid, ListOrdered, Menu, NotebookPen, Settings, Shield, Target, Trophy, Users, X, BookOpen } from "lucide-react";
-import { PRIMARY_NAV, SECONDARY_NAV } from "../config/navigation";
+import { NavLink } from "react-router-dom";
+import { ArrowLeftRight, BarChart3, Binoculars, Bookmark, CalendarDays, ChevronDown, House, LayoutGrid, ListOrdered, Menu, PanelLeftClose, PanelLeftOpen, NotebookPen, Settings, Shield, Target, Trophy, Users, X, BookOpen } from "lucide-react";
+import { NAV_LINKS, PRIMARY_NAV, SECONDARY_NAV } from "../config/navigation";
+import { PivotLauncher } from "./companion/Companion";
+import QuickFind from "./QuickFind";
 import TimepointSelector from "./TimepointSelector";
 import { useTimepoint } from "../hooks/useTimepoint";
 import { formatDate } from "../lib/api";
@@ -23,20 +25,39 @@ function shortDate(value) {
     return Number.isFinite(date.getTime()) ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(date) : value;
 }
 
-function MoreMenu() {
-    const { pathname } = useLocation();
-    const menuRef = useRef(null);
-    const menu = usePopover(menuRef);
-    const active = SECONDARY_NAV.some(([, to]) => pathname.startsWith(to));
-    return <div ref={menuRef} className="relative">
-        <button type="button" aria-expanded={menu.open} aria-haspopup="menu" onClick={menu.toggle} data-active={active} className="nav-link gap-1">More<ChevronDown aria-hidden="true" size={14} strokeWidth={2.2} className={`transition-transform duration-200 ${menu.open ? "rotate-180" : ""}`} /></button>
-        {menu.open && <div role="menu" className="popover left-0 top-[calc(100%+8px)] w-56" style={{ "--origin": "top left" }}>
-            {SECONDARY_NAV.map(([label, to]) => {
-                const Icon = ICONS[to];
-                return <NavLink key={to} role="menuitem" to={to} onClick={menu.close} className="menu-item"><Icon aria-hidden="true" size={16} strokeWidth={1.9} className="text-slate-500" />{label}</NavLink>;
-            })}
-        </div>}
-    </div>;
+const groups = [
+    ["Courtside", ["/", "/today", "/teams", "/players"]],
+    ["Season", ["/stats", "/rankings", "/conferences", "/bracketology", "/march-lab"]],
+    ["Research", ["/matchup", "/scouting", "/watchlists", "/booklet", "/model-evaluation"]],
+];
+const labels = new Map(NAV_LINKS.map(([label,to])=>[to,label]));
+
+function Rail() {
+    const [compact,setCompact] = useState(() => {
+        try { return localStorage.getItem("court-rail") === "compact"; } catch { return false; }
+    });
+    const Toggle = compact ? PanelLeftOpen : PanelLeftClose;
+    function toggle() {
+        setCompact(!compact);
+        try { localStorage.setItem("court-rail",compact ? "wide" : "compact"); } catch { /* Session only. */ }
+    }
+    return <nav aria-label="Main navigation" className="court-rail" data-compact={compact}>
+        <div className="rail-scroll">
+            {groups.map(([label,links]) => <div key={label} className="rail-group">
+                <p>{label}</p>
+                {links.map(to => {
+                    const name = labels.get(to);
+                    const Icon = ICONS[to];
+                    return <NavLink key={to} to={to} end={to==="/"} title={name} aria-label={name}>
+                        <Icon size={17} strokeWidth={1.8}/><span>{name}</span>
+                    </NavLink>;
+                })}
+            </div>)}
+        </div>
+        <button className="rail-toggle" onClick={toggle} aria-label={compact ? "Expand navigation" : "Collapse navigation"}>
+            <Toggle size={17}/><span>Collapse</span>
+        </button>
+    </nav>;
 }
 
 function ViewingContext() {
@@ -113,17 +134,17 @@ export default function NavBar() {
     };
 
     return (
+        <>
+        <Rail />
         <header className="app-header" data-scrolled={scrolled}>
-            <nav className="mx-auto flex h-14 max-w-[1440px] items-center gap-1 px-3 sm:px-5 lg:px-8" aria-label="Main navigation">
+            <nav className="mx-auto flex h-14 max-w-[1440px] items-center gap-1 px-3 sm:px-5 lg:px-8" aria-label="Courtside tools">
                 <IconButton ref={triggerRef} icon={Menu} label="Open navigation menu" aria-controls="navigation-drawer" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)} className="lg:hidden" />
                 <NavLink to="/" aria-label="Courtside home" className="court-brand mr-3 flex h-9 items-center rounded-lg px-1.5 text-[17px] font-semibold tracking-[-0.02em] text-slate-100 lg:-ml-1.5">{favoriteTeam?.logo ? <img src={favoriteTeam.logo} alt="" className="mr-2 h-7 w-7 object-contain" /> : <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" className="mr-2 text-accent" fill="currentColor"><circle cx="16" cy="16" r="15"/><path stroke="var(--color-on-accent)" strokeWidth="2" fill="none" transform="rotate(-38 16 16)" d="M16 1v30M1 16h30M6 5q12 11 0 22M26 5q-12 11 0 22"/></svg>}Courtside</NavLink>
-                <div className="hidden items-center gap-0.5 lg:flex">
-                    {PRIMARY_NAV.map(([label, to]) => <NavLink key={to} to={to} className="nav-link">{label}</NavLink>)}
-                    <MoreMenu />
-                </div>
+                <QuickFind icons={ICONS} />
                 <div className="ml-auto flex items-center gap-1.5">
-                    <EspnUpdateTimer className="mr-2 hidden md:flex lg:hidden xl:flex" />
+                    <EspnUpdateTimer className="mr-2 hidden lg:flex" />
                     <ViewingContext />
+                    <PivotLauncher />
                     <IconButton as={NavLink} to="/settings" icon={Settings} label="Settings" />
                 </div>
                 {createPortal(
@@ -148,5 +169,6 @@ export default function NavBar() {
                 )}
             </nav>
         </header>
+        </>
     );
 }

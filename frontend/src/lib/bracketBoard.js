@@ -18,3 +18,15 @@ export async function readBracket(response) {
     if (!raw.includes("NaN")) return JSON.parse(raw);
     return JSON.parse(raw.replace(/"(?:[^"\\]|\\.)*"|\bNaN\b/g, token => token === "NaN" ? "null" : token));
 }
+
+// Whole-number chances that add up to 100: the favorite's is rounded and the underdog gets the rest
+// (50.5% and 49.5% would otherwise both round up and show 51% and 50%).
+export function chances(teams) {
+    const p = teams.map((team) => team.win_prob);
+    if (p.length !== 2 || p.some((value) => value == null)) return p.map((value) => (value == null ? null : Math.round(value * 100)));
+    const favorite = p[0] >= p[1] ? 0 : 1;
+    const shown = [0, 0];
+    shown[favorite] = Math.round(p[favorite] * 100);
+    shown[1 - favorite] = 100 - shown[favorite];
+    return shown;
+}

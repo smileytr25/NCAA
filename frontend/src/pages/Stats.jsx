@@ -23,15 +23,27 @@ export default function Stats() {
         </div>
         <div role="group" aria-label="Statistic" className="edge-fade -mx-4 mb-6 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">{stats.map(([key, label]) => <button type="button" key={key} aria-pressed={stat === key} onClick={() => setStat(key)} className="chip">{label}</button>)}</div>
         <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={data?.rows?.length === 0 ? "No qualified leaders yet for this selection." : null}>
-            <div className="card list overflow-hidden">
+            {data?.rows?.length >= 3 && <div className="leader-podium" key={scope+stat+conference}>
+                {data.rows.slice(0,3).map((row,i)=><Link className="card card-interactive" key={row.name+row.team}
+                    to={scope === "players" ? "/players/"+encodeURIComponent(row.name)+"?team="+encodeURIComponent(row.team) : "/teams/"+encodeURIComponent(row.name)}>
+                    <span className="podium-rank" aria-hidden="true">0{i+1}</span>
+                    {scope==="players" ? <PlayerPortrait name={row.name} src={row.image_url} size="h-14 w-14"/> : <TeamMark name={row.name} src={row.image_url} size="h-14 w-14"/>}
+                    <div className="min-w-0"><small>#{i+1} · {statLabel}</small>
+                        <b>{formatNumber(row.value)}</b>
+                        <strong className="truncate">{row.name}</strong>
+                        <span>{row.team ? row.team+" · " : ""}{row.conference || "Independent"} · {row.games} GP</span>
+                    </div>
+                </Link>)}
+            </div>}
+            {data?.rows?.length !== 3 && <div className="card list overflow-hidden">
                 <div className="grid grid-cols-[2rem_minmax(0,1fr)_4.5rem] items-center gap-3 px-4 py-2.5 text-[12px] font-medium text-slate-500 sm:grid-cols-[2.5rem_minmax(0,1fr)_10rem_5rem]"><span className="text-right">#</span><span>{scope === "players" ? "Player" : "Team"}</span><span className="hidden sm:block" /><span className="text-right">{statLabel}</span></div>
-                {data?.rows?.map((row, index) => <Link key={`${row.name}-${row.team || ""}`} to={scope === "players" ? `/players/${encodeURIComponent(row.name)}?team=${encodeURIComponent(row.team)}` : `/teams/${encodeURIComponent(row.name)}`} className="list-row grid grid-cols-[2rem_minmax(0,1fr)_4.5rem] gap-3 sm:grid-cols-[2.5rem_minmax(0,1fr)_10rem_5rem]">
+                {data?.rows?.map((row, index) => data.rows.length >= 3 && index<3 ? null : <Link key={`${row.name}-${row.team || ""}`} to={scope === "players" ? `/players/${encodeURIComponent(row.name)}?team=${encodeURIComponent(row.team)}` : `/teams/${encodeURIComponent(row.name)}`} className="list-row grid grid-cols-[2rem_minmax(0,1fr)_4.5rem] gap-3 sm:grid-cols-[2.5rem_minmax(0,1fr)_10rem_5rem]">
                     <span className={`text-right text-[14px] font-semibold tabular-nums ${index < 3 ? "text-accent" : "text-slate-500"}`}>{index + 1}</span>
                     <span className="flex min-w-0 items-center gap-3">{scope === "players" ? <PlayerPortrait name={row.name} src={row.image_url} size="h-9 w-9" /> : <TeamMark name={row.name} src={row.image_url} size="h-8 w-8" />}<span className="min-w-0"><span className="block truncate text-[15px] font-semibold text-slate-100">{row.name}</span><span className="block truncate text-[13px] text-slate-500">{row.team ? `${row.team} · ` : ""}{row.conference || "Independent"} · {row.games} GP</span></span></span>
                     <span aria-hidden="true" className="meter hidden sm:block"><span style={{ width: `${top ? Math.max(4, Math.min(100, (Number(row.value) / Number(top)) * 100)) : 0}%`, animationDelay: `${Math.min(index, 12) * 30}ms` }} /></span>
                     <span className="text-right text-[17px] font-semibold tabular-nums text-slate-100">{formatNumber(row.value)}</span>
                 </Link>)}
-            </div>
+            </div>}
         </DataState>
     </PageShell>;
 }

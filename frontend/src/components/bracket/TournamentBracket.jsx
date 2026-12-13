@@ -96,7 +96,7 @@ export default function TournamentBracket({ data, region, onRegionChange, projec
     const regionCell = (name, column, row) => name && <div key={name} className="overflow-x-auto" style={{ gridColumn: column + 1, gridRow: row + 1, height: PANEL_HEIGHT }}>
         <RegionPanel data={data} region={name} mirrored={column === 2} projected={projected} openingName={openingName} />
     </div>;
-    return <section>
+    return <section className="bracket-workspace">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <Segmented label="Bracket region" value={region} onChange={onRegionChange} options={options.map((name) => [name, name])} />
             {projected && <Segmented label="Display" options={[["3d", "3D"], ["flat", "Flat"]]} value={layout} onChange={setLayout} />}

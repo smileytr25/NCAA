@@ -1,3 +1,4 @@
+import FormChart from "../components/FormChart";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
@@ -36,6 +37,7 @@ function PlayerDetail() {
                         <Metric label="Field goal %" value={pct(profile.fg_pct)} detail={rankDetail("fg_pct")} />
                         <Metric label="Three-point %" value={pct(profile.fg3_pct)} detail={rankDetail("fg3_pct")} />
                     </StatGrid>
+                    <FormChart games={data.games}/>
                 </section>
                 <section className="mt-14">
                     <SectionHeading title="Game log" />

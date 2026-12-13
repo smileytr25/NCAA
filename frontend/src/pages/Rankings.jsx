@@ -2,21 +2,23 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
-import { DataState, PageHeading, PageShell, Segmented, Select, SkeletonRows, TeamMark } from "../components/ui";
+import { DataState, PageHeading, PageShell, SearchField, Segmented, Select, SkeletonRows, TeamMark } from "../components/ui";
 
 const sources = [["net", "NET"], ["kenpom", "KenPom"], ["trank", "T-Rank"], ["ap", "AP poll"]];
 
 function Rankings() {
+    const [team,setTeam] = useState("");
     const [source, setSource] = useState("net");
     const [conference, setConference] = useState("");
     const [pollDate, setPollDate] = useState("");
     const { data, loading, error } = useApi("/rankings", { source, ...(source === "ap" && pollDate ? { poll_date: pollDate } : {}) });
     const conferences = [...new Set((data?.rows || []).map((row) => row.conference).filter(Boolean))].sort();
-    const rows = (data?.rows || []).filter((row) => !conference || row.conference === conference);
+    const rows = (data?.rows || []).filter((row) => (!conference || row.conference === conference) && row.team.toLowerCase().includes(team.trim().toLowerCase()));
     return <PageShell>
         <PageHeading title="Rankings" description="The systems that frame the season, each at its latest update for the date you’re viewing." />
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <Segmented label="Ranking source" value={source} onChange={(key) => { setSource(key); setConference(""); if (key !== "ap") setPollDate(""); }} options={sources} />
+            <SearchField value={team} onChange={setTeam} aria-label="Find a ranked team" placeholder="Find a ranked team" className="min-w-48 flex-1 sm:max-w-xs"/>
             {source === "ap"
                 ? <Select aria-label="Select AP poll date" value={pollDate || data?.selected_poll?.poll_date || ""} onChange={(event) => setPollDate(event.target.value)} wrapClassName="w-full sm:w-64"><option value="">Latest poll for selected season</option>{(data?.polls || []).map((poll) => <option key={poll.poll_id} value={poll.poll_date}>{formatDate(poll.poll_date)} · {poll.season}</option>)}</Select>
                 : <Select aria-label="Filter rankings by conference" value={conference} onChange={(event) => setConference(event.target.value)} wrapClassName="w-full sm:w-60"><option value="">All conferences</option>{conferences.map((name) => <option key={name}>{name}</option>)}</Select>}

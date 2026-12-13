@@ -8,10 +8,10 @@ const rankValue = (rank) => {
 };
 
 /** A responsive grid of game cards that reveals long slates in pages. */
-function GamesContainer({ games, pageSize = 12 }) {
+function GamesContainer({ games, pageSize = 12, slate = games }) {
     const [limit, setLimit] = useState(pageSize);
-    const marqueeRank = games.length
-        ? Math.min(...games.map((game) => rankValue(game.away_kenpom_rank) + rankValue(game.home_kenpom_rank)))
+    const marqueeRank = slate.length
+        ? Math.min(...slate.map((game) => rankValue(game.away_kenpom_rank) + rankValue(game.home_kenpom_rank)))
         : null;
     const remaining = games.length - limit;
 

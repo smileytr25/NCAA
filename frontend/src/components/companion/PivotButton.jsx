@@ -12,9 +12,9 @@ const STATES = {
  * Colors come from the theme accent (and positive/negative for finished states);
  * styles live under .pivot-button in index.css.
  */
-export default function PivotButton({ mood = "idle", label, onOpen }) {
+export default function PivotButton({ mood = "idle", label, onOpen, open }) {
     const { label: text, Icon } = STATES[mood] || STATES.idle;
-    return <button type="button" onClick={onOpen} aria-label={label} data-state={mood in STATES ? mood : "idle"} className="pivot-button">
+    return <button type="button" onClick={onOpen} aria-expanded={open} aria-label={label} data-state={mood in STATES ? mood : "idle"} className="pivot-button">
         <Icon aria-hidden="true" size={16} strokeWidth={2.2} className={mood === "working" ? "animate-spin" : ""} />
         <span>{text}</span>
     </button>;

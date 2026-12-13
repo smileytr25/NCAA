@@ -32,10 +32,10 @@ function Home() {
             </section>
 
             <DataState loading={loading} error={error} skeleton={<SkeletonCards count={4} className="grid gap-3 md:grid-cols-2" />}>
-                <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10">
+                <div className="home-feed">
                     <section className="min-w-0">
                         <SectionHeading title={preseason ? "Preseason schedule" : "Around the country"} caption={preseason ? `Upcoming ${data.season} games` : "Latest final scores"} link="/today" linkText="All games" />
-                        {games.length > 0 && <div className="stagger grid gap-3 md:grid-cols-2">
+                        {games.length > 0 && <div className="home-games stagger grid gap-3 md:grid-cols-2">
                             <div className="latest-score"><p>{preseason ? "Next on the calendar" : "Latest result"}</p><GameSummary game={games[0]} /></div>
                             {games.slice(1, 7).map((game) => <GameSummary key={game.gameid} game={game} />)}</div>}
                         {!games.length && <DataState empty="No games are available at this date. Open the daily slate to choose another day." />}
@@ -43,7 +43,7 @@ function Home() {
                     </section>
                     <section className="min-w-0">
                         <SectionHeading title={data?.ranking_label || "Rankings"} caption={data?.ranking_through_date ? `AP poll · ${formatDate(data.ranking_through_date)}` : "Latest available rankings"} link="/rankings" />
-                        {loading ? <SkeletonRows rows={8} /> : <div className="card list overflow-hidden">
+                        {loading ? <SkeletonRows rows={8} /> : <div className="home-ranks card list overflow-hidden">
                             {!data?.top_25?.length && <p className="p-5 text-sm leading-6 text-slate-400">Rankings appear when a snapshot is available for this season and date.</p>}
                             {data?.top_25?.map((team) => <Link to={`/teams/${encodeURIComponent(team.team)}`} key={team.team} className="list-row min-h-12 py-2">
                                 <span className="w-6 text-right text-[13px] font-semibold tabular-nums text-slate-500">{team.rank}</span>

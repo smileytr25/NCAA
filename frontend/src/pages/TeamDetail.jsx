@@ -1,3 +1,4 @@
+import FormChart from "../components/FormChart";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeftRight } from "lucide-react";
 import WatchOptions from "../components/WatchOptions";
@@ -44,6 +45,7 @@ function TeamDetail() {
                         <Metric label="Net rating" value={formatNumber(stats?.net_rating)} detail={rankDetail("net_rating")} />
                         <Metric label="Games" value={stats?.games ?? 0} />
                     </StatGrid>
+                    <FormChart games={data.recent_games} team={profile.team}/>
                 </section>}
                 <div className="mt-14 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10">
                     <section className="min-w-0">

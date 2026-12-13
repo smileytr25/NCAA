@@ -1,5 +1,8 @@
+import BannerArt from "./BannerArt";
+
 export default function PageHeading({ eyebrow, title, description, action, children }) {
     return <header className="page-banner mb-8 flex flex-col justify-between gap-5 sm:mb-10 md:flex-row md:items-end">
+        <BannerArt/>
         <div className="min-w-0 max-w-3xl">
             {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
             <h1 className="text-[2rem] font-semibold leading-[1.1] tracking-[-0.025em] text-slate-100 sm:text-[2.5rem]">{title}</h1>
