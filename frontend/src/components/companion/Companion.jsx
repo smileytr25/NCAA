@@ -119,7 +119,7 @@ export function PivotLauncher() {
     const { open, setOpen, job, pending } = useCompanion();
     const mood = moodFor(job, pending);
     return <PivotButton open={open} mood={mood} onOpen={() => setOpen(!open)}
-        label={`Open Pivot, the game question companion${mood === "working" ? " (answer in progress)" : mood === "done" ? " (answer ready)" : ""}`} />;
+        label={`Ask Pivot, the game question companion${mood === "working" ? " (answer in progress)" : mood === "done" ? " (answer ready)" : ""}`} />;
 }
 
 export default function Companion() {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { finalRounds, pct, projectedRecord, regionRounds, seedLines } from "./forecast.js";
+import { finalRounds, firstSites, pct, projectedRecord, regionRounds, seedLines, tournamentSites } from "./forecast.js";
 
 test("percentages", () => {
     assert.equal(pct(0.2362), "24%");
@@ -35,4 +35,26 @@ test("final rounds and the champion", () => {
 test("seed lines", () => {
     const lines = seedLines([{ team: "B", seed: 1, seed_list: 2 }, { team: "C", seed: 2, seed_list: 5 }, { team: "A", seed: 1, seed_list: 1 }]);
     assert.deepEqual(lines.map((line) => [line.seed, line.teams.map((team) => team.team)]), [[1, ["A", "B"]], [2, ["C"]]]);
+});
+
+test("sites group games by city and day, in playing order", () => {
+    const site = (city, date) => ({ city, venue: `${city} Arena`, host: "Host", date });
+    const game = (round, slot, where, ...teams) => ({ round, slot, site: where, teams: teams.map((team) => ({ team })) });
+    const projection = { placement: { sites_assigned: true }, games: [
+        game(2, 0, site("Omaha", "2027-03-20"), "A", "C"),
+        game(1, 1, site("Omaha", "2027-03-18"), "C", "D"),
+        game(1, 0, site("Omaha", "2027-03-18"), "A", "B"),
+        game(0, 0, site("Dayton", "2027-03-16"), "B", "E"),
+    ] };
+    const [dayton, omaha] = tournamentSites(projection);
+    assert.equal(dayton.city, "Dayton");
+    assert.deepEqual(omaha.days.map((day) => [day.date, day.round, day.games.map((item) => item.slot)]),
+        [["2027-03-18", "Round of 64", [0, 1]], ["2027-03-20", "Round of 32", [0]]]);
+    assert.equal(firstSites(projection).B.city, "Dayton");
+    assert.equal(firstSites(projection).A.date, "2027-03-18");
+});
+
+test("no sites until they're assigned", () => {
+    assert.deepEqual(tournamentSites({ games: [{ round: 1, site: { city: "Omaha", date: "2027-03-18" }, teams: [] }] }), []);
+    assert.deepEqual(firstSites(null), {});
 });

@@ -1,4 +1,5 @@
 import { useApi } from "../hooks/useApi";
+import { liveProbabilityMatches } from "../lib/freshness";
 import { fromSide } from "../lib/winProbability";
 
 const percent = (p) => `${Math.round(p * 100)}%`;
@@ -9,7 +10,7 @@ export default function LiveWinProbability({ game }) {
     const revision = [game.away_points, game.home_points, game.espn_status_period, game.espn_status_display_clock].join(":");
     const { data } = useApi(typeof window === "undefined" ? null : `/games/${encodeURIComponent(game.gameid)}/win-probability`, { score_revision: revision }, { refreshInterval: 30000 });
     const series = data?.series;
-    if (!series?.points?.length) return null;
+    if (!liveProbabilityMatches(game, series)) return null;
     const points = fromSide(series, series.away);
     const last = points.at(-1);
     const leader = last.p >= 0.5 ? series.away : series.home;
@@ -19,7 +20,7 @@ export default function LiveWinProbability({ game }) {
     const y = (p) => 2 + (1 - p) * (H - 4);
     const line = points.flatMap((point, i) => (i ? [[point.t, points[i - 1].p], [point.t, point.p]] : [[point.t, point.p]]))
         .map(([t, p], i) => `${i ? "L" : "M"}${x(t).toFixed(1)},${y(p).toFixed(1)}`).join(" ");
-    return <div className="mt-2.5 flex items-center gap-2.5 text-[12px]" title={`Win probability from Courtside's pregame forecast and the score. ${series.away} ${percent(points[0].p)} at tipoff.`}>
+    return <div className="mt-2.5 flex items-center gap-2.5 text-[12px]" title={`Win probability from ${series.prior === "market" ? "the pregame betting line" : "Courtside's pregame forecast"} and the score. ${series.away} ${percent(points[0].p)} at tipoff.`}>
         <span className="text-slate-500">Win prob</span>
         <span className="font-semibold tabular-nums text-slate-200">{leader} {percent(share)}</span>
         <svg viewBox={`0 0 ${W} ${H}`} className="ml-auto h-[22px] w-[120px] shrink-0" role="img" aria-label={`${leader} ${percent(share)} to win`}>

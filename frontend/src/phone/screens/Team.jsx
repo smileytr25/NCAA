@@ -16,21 +16,22 @@ function withLogos(game, team) {
 
 export default function Team() {
     const { team: name } = useParams();
-    const { data, loading, error } = useApi(`/teams/${encodeURIComponent(name)}`);
+    const { data, loading, error, refresh } = useApi(`/teams/${encodeURIComponent(name)}`);
     if (loading && !data) return <><TopBar /><Skeleton height={180} /><Skeleton height={300} className="mt-4" /></>;
-    if (error || !data?.team) return <><TopBar /><Empty title="Couldn’t load this team">{error}</Empty></>;
+    if (!data?.team) return <><TopBar /><Empty title="Couldn’t load this team" onRetry={refresh}>{error}</Empty></>;
     const { team, stats, stat_ranks: ranks } = data;
+    const record = data.record || stats;
     const roster = [...(data.roster || [])].sort((a, b) => (b.pts ?? 0) - (a.pts ?? 0));
     return <TeamColor team={team.team} className="block">
         <TopBar />
-        <section className="ph-hero flex items-center gap-4" style={{ "--viz-home": "#141417" }}>
+        <section className="ph-hero court-matchup flex items-center gap-4" style={{ "--viz-home": "var(--color-surface)" }}>
             <Logo name={team.team} src={team.logo_url} size={76} plate />
             <div className="min-w-0">
-                <p className="text-[11.5px] font-bold uppercase tracking-[0.08em] opacity-80">{team.conference}</p>
-                <h1 className="text-[28px] font-bold leading-tight tracking-[-0.03em]">{team.team}</h1>
+                <p className="court-label text-[11.5px] opacity-80">{team.conference}</p>
+                <h1 className="court-display mt-1 text-[42px] uppercase">{team.team}</h1>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-[var(--ph-muted)]">
-                    <span className="text-[17px] font-bold ph-num text-[var(--ph-text)]">{stats?.wins ?? 0}–{stats?.losses ?? 0}</span>
-                    {team.ap_rank && <span className="rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-[#0b0b0d]">AP #{team.ap_rank}</span>}
+                    <span className="court-display text-[25px] text-[var(--ph-text)]">{record?.wins ?? 0}–{record?.losses ?? 0}</span>
+                    {team.ap_rank && <span className="rounded-full bg-white px-2.5 py-0.5 text-[12px] font-bold text-[var(--color-canvas)]">AP #{team.ap_rank}</span>}
                     {team.net_rank && <span className="ph-num">NET #{team.net_rank}</span>}
                 </p>
             </div>
@@ -39,7 +40,7 @@ export default function Team() {
         {stats?.games > 0 && <Section title="Per game" caption="Rank in D-I">
             <div className="grid grid-cols-3 gap-2">{STATS.map(([key, label]) => <div key={key} className="ph-card px-3 py-3">
                 <p className="text-[11.5px] font-semibold text-[var(--ph-dim)]">{label}</p>
-                <p className="mt-0.5 text-[21px] font-bold ph-num tracking-[-0.02em]">{formatNumber(stats[key], 1)}</p>
+                <p className="court-display mb-1 mt-1.5 text-[31px]">{formatNumber(stats[key], 1)}</p>
                 <p className="text-[11.5px] ph-num text-[var(--ph-muted)]">{ranks?.[key] ? `#${ranks[key].national}` : "—"}</p>
             </div>)}</div>
         </Section>}

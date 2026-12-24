@@ -53,6 +53,16 @@ def _sigmoid(x):
     return 1 / (1 + np.exp(-x))
 
 
+def matchup_margin(rating, tempo, opp_rating, opp_tempo, sign):
+    return float((rating - opp_rating) * (tempo + opp_tempo) / 200 + sign * HOME_COURT)
+
+
+def matchup_chance(rating, tempo, opp_rating, opp_tempo, sign):
+    """Single-game win chance used by both the expected season and its timeline."""
+    margin = matchup_margin(rating, tempo, opp_rating, opp_tempo, sign)
+    return float(_sigmoid(GAME_SLOPE * margin))
+
+
 def _season(teams, played, remaining, conference_games, rng, neutral=None):
     """Everything both the simulation and the single projected season start from: ratings, the bubble, results so far
     (wins above bubble, records), and the games left. Unposted conference games are added against league rivals, and
@@ -160,8 +170,31 @@ def _season(teams, played, remaining, conference_games, rng, neutral=None):
             "games": games, "imputed": imputed, "left": left, "scheduled_conf": scheduled_conf, "results": results}
 
 
+def committee_quality(teams, efficiency, net, sos=None):
+    """Heuristic ensemble in the fitted model's log-rank units, not NCAA weights.
+
+    Keep KenPom as the anchor. Missing or stale sources return their weight to
+    efficiency. AP is a top-25 poll and supplies no numeric tail ranks.
+    """
+    base = np.log(efficiency)
+    quality = base.copy()
+    for key, weight in (("trank", .20), ("ap_rank", .05)):
+        ranks = np.array([row.get(key) or np.nan for row in teams])
+        valid = np.isfinite(ranks) & (ranks > 0)
+        if key == "ap_rank":
+            valid &= ranks <= 25
+        else:
+            weight = weight * np.array([max(0, 1 - row.get("trank_age", 0) / 30) for row in teams])
+        quality += np.where(valid, weight * (np.log(ranks) - base), 0)
+    if net is not None:
+        quality += .30 * (np.log(net) - base)
+    if sos is not None:
+        quality += .05 * (np.log(sos) - base)
+    return quality
+
+
 def simulate_field(teams, played, remaining, conference_games=None, champions=None, field=None, selection=None,
-                   simulations=SIMULATIONS, seed=0, neutral=None):
+                   simulations=SIMULATIONS, seed=0, neutral=None, net=None):
     """Chance of an automatic bid, an at-large bid, the field, the Opening Round, and the round of 64, per team.
 
     teams: [{"team", "conference", "rating" (KenPom adjusted margin), "tempo"}] for every Division I team.
@@ -230,7 +263,11 @@ def simulate_field(teams, played, remaining, conference_games=None, champions=No
 
     # At-large: best selection scores among the rest, with the committee's noise.
     quality_rank = np.argsort(np.argsort(-true, axis=1), axis=1) + 1
-    score = selection["intercept"] + selection["wab"] * final_wab + selection["log_rank"] * np.log(quality_rank)
+    # Monte Carlo uses a proxy for the future NET, regressing published ranks
+    # toward each draw's efficiency as the remaining share grows.
+    official = np.array([(net or {}).get(name, np.nan) for name in names])
+    proxy = np.where(np.isfinite(official), official*(1-share_left) + quality_rank*share_left, quality_rank)
+    score = selection["intercept"] + selection["wab"] * final_wab + selection["log_rank"] * committee_quality(teams, quality_rank, proxy)
     noisy = score + rng.logistic(size=score.shape)
     noisy[auto] = -np.inf
     at_large_slots = field.get("at_large_slots") or (field.get("size", 68) - len(members))
@@ -352,7 +389,7 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
 
     def p_win(i, j, sign):
         opp_rating, opp_tempo = (rating[j], tempo[j]) if j >= 0 else (NON_D1_RATING, 68.0)
-        return float(_sigmoid(GAME_SLOPE * ((rating[i] - opp_rating) * (tempo[i] + opp_tempo) / 200 + sign * HOME_COURT)))
+        return matchup_chance(rating[i], tempo[i], opp_rating, opp_tempo, sign)
 
     def bank(i, j, sign, p, two_sided, league):
         opp = (rating[j], tempo[j]) if j >= 0 else (NON_D1_RATING, 68.0)
@@ -384,6 +421,7 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
     picks = _balanced_champions(leagues, champions, index, title_odds) if title_odds else {}
 
     conferences = {}
+    tournament_wins = np.zeros(n, dtype=int)
     for conf, group in members.items():
         standings, bracket, seeds = leagues[conf]
         recorded = champions.get(conf) if champions.get(conf) in index else None
@@ -391,7 +429,8 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
         def win_chance(a, b, home):
             return p_win(index[a], index[b], home)
         rounds = conference_tournaments.project(bracket, seeds, win_chance, recorded or picks.get(conf))
-        for round_ in rounds:
+        # Finals of a completed league are already in the dated game log.
+        for round_ in ([] if recorded else rounds):
             for game in round_["games"]:
                 (sa, a), (sb, b) = game["teams"]
                 ia, ib = index[a], index[b]
@@ -399,6 +438,7 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
                 a_won = game["winner"] == a
                 for me, opp, sign, won in ((ia, ib, home, a_won), (ib, ia, -home, not a_won)):
                     log.append((me, opp, sign, float(won)))
+                    tournament_wins[me] += int(won)
                     wins[me] += won; losses[me] += not won
                     wab[me] += won - bubble_win(rating[opp], tempo[opp], sign)
         champion = rounds[-1]["games"][0]["winner"] if rounds else seeds[0]
@@ -406,10 +446,6 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
                              "champion": recorded or champion, "recorded": recorded is not None, "upset_pick": conf in picks}
 
     quality_rank = np.argsort(np.argsort(-rating)) + 1
-    score = selection["intercept"] + selection["wab"] * wab + selection["log_rank"] * np.log(quality_rank)
-    order = np.argsort(-score)
-    selection_rank = np.empty(n, dtype=int)
-    selection_rank[order] = np.arange(1, n + 1)
     seed_of = {name: k + 1 for c in conferences.values() for k, name in enumerate(c["standings"])}
     champions_now = {c["champion"] for c in conferences.values()}
 
@@ -423,8 +459,7 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
     played_games = season["wins"] + season["losses"]
     share = float(np.mean(played_games / np.maximum(played_games + season["left"], 1))) if has_real.any() else 0.0
     if has_real.any():
-        current_net = np.where(has_real, real, current_net + 10_000)             # unpublished teams after the published ones
-        current_net = _rank(current_net, descending=False)
+        current_net = np.where(has_real, real, current_net)
         blended = np.where(has_real, share * real + (1 - share) * projected_net, projected_net)
         selection_sunday_net = _rank(blended, descending=False)
     else:
@@ -434,11 +469,14 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
     # top-25 team would win, ranked.
     elite = rating[np.argsort(-rating)[max(0, min(ELITE_RANK, n) - 5):min(ELITE_RANK, n) + 5]].mean()
     q1_wins, q12_wins, above_elite = np.zeros(n), np.zeros(n), np.zeros(n)
+    difficulty, opponents = np.zeros(n), np.zeros(n)
     for i, j, sign, won in log:
         opp_rating, opp_tempo = (rating[j], tempo[j]) if j >= 0 else (NON_D1_RATING, 68.0)
         above_elite[i] += won - float(_sigmoid(GAME_SLOPE * ((elite - opp_rating) * (tempo.mean() + opp_tempo) / 200 + sign * HOME_COURT)))
         if j < 0:
             continue
+        difficulty[i] += 1 - bubble_win(opp_rating, opp_tempo, sign)
+        opponents[i] += 1
         venue = 0 if sign > 0 else 1 if sign == 0 else 2
         if selection_sunday_net[j] <= QUADRANT_LIMITS[1][venue]:
             q1_wins[i] += won
@@ -447,7 +485,12 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
             q12_wins[i] += won
     sor_rank = np.argsort(np.argsort(-above_elite)) + 1
     auto_bid = np.array([name in champions_now for name in names], dtype=float)
-    seed_score = (seeding["wab"] * wab + seeding["log_quality_rank"] * np.log(quality_rank) + seeding["log_sor_rank"] * np.log(sor_rank)
+    # SOS is the expected loss rate of a bubble team on this D-I schedule.
+    sos = _rank(difficulty / np.maximum(1, opponents))
+    log_quality = committee_quality(teams, quality_rank, selection_sunday_net, np.where(opponents, sos, quality_rank))
+    score = selection["intercept"] + selection["wab"] * wab + selection["log_rank"] * log_quality
+    selection_rank = _rank(score)
+    seed_score = (seeding["wab"] * wab + seeding["log_quality_rank"] * log_quality + seeding["log_sor_rank"] * np.log(sor_rank)
                   + seeding["q1_wins"] * q1_wins + seeding["q12_wins"] * q12_wins + seeding["auto_bid"] * auto_bid)
     profiles = {}
     for i, name in enumerate(names):
@@ -459,6 +502,10 @@ def project_season(teams, played, remaining, conference_games=None, champions=No
             "wab": round(float(wab[i]), 2), "quality_rank": int(quality_rank[i]),
             "selection_score": round(float(score[i]), 3), "selection_rank": int(selection_rank[i]),
             "sor_rank": int(sor_rank[i]), "q1_wins": round(float(q1_wins[i]), 1), "q12_wins": round(float(q12_wins[i]), 1),
+            "projected_sos": int(sos[i]) if opponents[i] else None,
+            "trank": teams[i].get("trank"), "trank_date": teams[i].get("trank_date"),
+            "ap_rank": teams[i].get("ap_rank"), "kenpom_rank": teams[i].get("kenpom_rank"),
+            "projected_tournament_wins": int(tournament_wins[i]) if conference[i] not in champions else None,
             "seed_score": round(float(seed_score[i]), 3),
             "net_now": int(current_net[i]), "net_now_estimated": not bool(has_real[i]), "projected_net": int(selection_sunday_net[i])}
     return {"teams": profiles, "conferences": conferences}

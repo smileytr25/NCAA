@@ -1,8 +1,9 @@
+import { DetailBack, DetailLink } from "../components/DetailNavigation";
 import FormChart from "../components/FormChart";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
 import { formatDate, formatNumber } from "../lib/api";
-import { BackLink, DataState, Metric, PageShell, PlayerPortrait, SectionHeading, SkeletonRows, StatGrid } from "../components/ui";
+import { DataState, Metric, PageShell, PlayerPortrait, SectionHeading, SkeletonRows, StatGrid } from "../components/ui";
 import EntityHeader from "../components/ui/EntityHeader";
 
 function PlayerDetail() {
@@ -16,7 +17,7 @@ function PlayerDetail() {
     };
     const pct = (value) => value == null ? "—" : `${formatNumber(Number(value) * 100)}%`;
     return <PageShell>
-        <BackLink to="/players">Players</BackLink>
+        <DetailBack to="/players">Players</DetailBack>
         <DataState loading={loading} error={error} skeleton={<div className="mt-6"><SkeletonRows rows={6} /></div>}>
             {profile && <>
                 <EntityHeader
@@ -42,16 +43,17 @@ function PlayerDetail() {
                 <section className="mt-14">
                     <SectionHeading title="Game log" />
                     <div className="table-wrap"><table className="data-table min-w-[720px]">
-                        <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th className="num">MIN</th><th className="num">PTS</th><th className="num">REB</th><th className="num">AST</th><th className="num">3PM</th></tr></thead>
+                        <thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th className="num">MIN</th><th className="num">PTS</th><th className="num">REB</th><th className="num">AST</th><th className="num">FG</th><th className="num">3PT</th></tr></thead>
                         <tbody>{data.games.map((game) => <tr key={game.gameid}>
-                            <td><Link to={`/games/${encodeURIComponent(game.gameid)}`} className="link whitespace-nowrap">{formatDate(game.date)}</Link></td>
-                            <td className="font-medium text-slate-100">{game.opponent}</td>
-                            <td className="muted">{game.result}</td>
+                            <td><DetailLink to={`/games/${encodeURIComponent(game.gameid)}`} className="link whitespace-nowrap">{formatDate(game.date)}</DetailLink></td>
+                            <td><Link to={`/teams/${encodeURIComponent(game.opponent)}`} className="font-medium text-slate-100 transition-colors hover:text-accent">{game.opponent}</Link></td>
+                            <td className={`font-semibold ${game.result === "W" ? "text-positive" : game.result === "L" ? "text-negative" : "muted"}`}>{game.result}</td>
                             <td className="num muted">{formatNumber(game.mp, 0)}</td>
                             <td className="num strong">{game.pts ?? "—"}</td>
                             <td className="num">{game.trb ?? "—"}</td>
                             <td className="num">{game.ast ?? "—"}</td>
-                            <td className="num">{game.fg3m ?? "—"}</td>
+                            <td className="num">{game.fga != null ? `${game.fgm}–${game.fga}` : "—"}</td>
+                            <td className="num">{game.fg3a != null ? `${game.fg3m}–${game.fg3a}` : "—"}</td>
                         </tr>)}</tbody>
                     </table></div>
                 </section>

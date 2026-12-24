@@ -7,7 +7,7 @@ export default function BracketMatchup({ game, projected = false, compact = fals
     const linked = !projected && game.played && game.gameid;
     const shown = chances(game.teams);
     const contents = <>
-        <div className={`flex justify-between gap-3 px-3 text-[11px] font-medium text-slate-500 ${compact ? "pb-0.5 pt-1.5" : "pb-1 pt-2"}`}><span className={projected && game.upset ? "text-accent" : ""}>{projected ? (game.upset ? "Upset pick" : "Projection") : game.played ? "Final" : "Upcoming"}</span><span className="tabular-nums">{projected ? "Chance to win" : game.date ? formatDate(game.date) : "Neutral site"}</span></div>
+        <div className={`flex justify-between gap-3 px-3 text-[11px] font-medium text-slate-500 ${compact ? "pb-0.5 pt-1.5" : "pb-1 pt-2"}`}><span className={projected && game.upset ? "text-accent" : ""}>{projected ? (game.upset ? "Upset pick" : "Projection") : game.played ? "Final" : "Upcoming"}</span><span className="tabular-nums" title={game.site?.venue}>{projected && game.site ? game.site.city+" · "+game.site.date.slice(5) : projected ? "Chance to win" : game.date ? formatDate(game.date) : "Neutral site"}</span></div>
         <div className="pb-1">{game.teams.map((team, i) => {
             const won = game.winner?.team === team.team;
             const decided = Boolean(game.winner);

@@ -61,7 +61,9 @@ function DistributionRow({ name, prediction, pregame, actual, liveScore, delta, 
 
 export default function GamePredictionDistribution({ data, compact = false }) {
     const prediction = data?.live_prediction || data?.prediction || {};
-    const names = Object.keys(prediction).filter((key) => prediction[key]?.median_pts !== undefined);
+    // Away first, as on the scoreboard above.
+    const names = Object.keys(prediction).filter((key) => prediction[key]?.median_pts !== undefined)
+        .sort((a, b) => (b === data?.game?.away_team) - (a === data?.game?.away_team));
     const [firstName, secondName] = names;
     const first = prediction[firstName];
     const second = prediction[secondName];
@@ -109,7 +111,7 @@ export default function GamePredictionDistribution({ data, compact = false }) {
         <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-slate-500">{awayScore != null && <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full border-2 border-surface bg-slate-100 shadow-[0_0_0_1px_rgba(255,255,255,0.2)]" />{projected ? "forecast" : "final score"}</span>}{projected && <span className="inline-flex items-center gap-1.5"><i className="h-2.5 border-l border-dashed border-white/40" />pregame median</span>}<span className="inline-flex items-center gap-1.5"><i className="h-2 w-3 rounded-sm bg-white/35" />50%</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-3 rounded-sm bg-white/15" />80% range</span></div>
         <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4 text-[13px]"><span className="min-w-0 truncate font-medium text-slate-200" title={actual.winner || actual.favorite}>{actual.winner ? `${projected ? "Projected winner" : "Winner"}: ${actual.winner}` : `Favorite: ${actual.favorite || "—"}`}</span><span className="shrink-0 text-[12px] text-slate-500">{projected ? "Live odds" : "Pregame odds"}</span></div>
         <dl className="stat-grid mt-3 grid-cols-2">
-            {[["Upset chance", upsetChance], ["Blowout chance", blowoutChance]].map(([label, value]) => <div key={label} className={`stat ${compact ? "py-3" : ""}`}><dt className="stat-label">{label}</dt><dd className="stat-value text-[22px]">{value == null ? "—" : `${Math.round(value * 100)}%`}</dd></div>)}
+            {[[data.metrics?.underdog ? `${data.metrics.underdog} upset chance` : "Upset chance", upsetChance], [`Blowout chance${Number.isFinite(data.metrics?.blowout_probability?.margin) ? ` (${data.metrics.blowout_probability.margin}+)` : ""}`, blowoutChance]].map(([label, value]) => <div key={label} className={`stat ${compact ? "py-3" : ""}`}><dt className="stat-label">{label}</dt><dd className="stat-value text-[22px]">{value == null ? "—" : `${Math.round(value * 100)}%`}</dd></div>)}
         </dl>
         <p className="mt-3 text-[12px] leading-5 text-slate-500">{projected ? "Shift = forecast median − pregame median." : completed ? "Final score against the original pregame forecast." : "Pregame scoring ranges and win probabilities."}</p>
     </div>;

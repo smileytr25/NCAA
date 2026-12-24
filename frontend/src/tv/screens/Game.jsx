@@ -10,7 +10,7 @@ import { useApi } from "../../hooks/useApi";
 import { MatchupColors } from "../../context/TeamColorsContext";
 import { formatDate, formatGameTime, formatNumber } from "../../lib/formatters";
 import { lineScoreColumns, periodLabel, rotation, statusLine, teamStatRows } from "../../lib/gameCenter";
-import { gamePhase, latestAwayChance, networks, statusText } from "../tvGames";
+import { gamePhase, latestAwayChance, networks, statusText, tipoffAwayChance } from "../tvGames";
 import { useWatch } from "../useWatch";
 import { ChanceBar, LiveDot, Logo, MacPrompt, Message, Skeleton, Tabs, TvButton } from "../ui";
 import WinChart from "../WinChart";
@@ -62,7 +62,8 @@ function biggestSwing(series, game) {
 }
 
 function Overview({ game, phase, series, prediction }) {
-    const chance = latestAwayChance(series);
+    // A finished game's line ends at 0 or 100%; show where it started instead.
+    const chance = phase === "final" ? tipoffAwayChance(series) : latestAwayChance(series);
     const forecast = prediction?.prediction;
     const metrics = prediction?.metrics;
     const awayForecast = forecast?.[game.away_team], homeForecast = forecast?.[game.home_team];
@@ -76,8 +77,8 @@ function Overview({ game, phase, series, prediction }) {
         <div className="tv-panel tv-focusable tv-flat" tabIndex={0} data-focus-key="panel:overview">
             {phase !== "upcoming" && series?.points?.length > 1 ? <>
                 <div className="mb-3 flex items-baseline justify-between">
-                    <h2 className="tv-heading">Win probability</h2>
-                    {chance != null && <span className="text-[15px] font-semibold">{chance >= 0.5 ? game.away_team : game.home_team} {percent(Math.max(chance, 1 - chance))}{phase === "live" ? " now" : ""}</span>}
+                    <h2 className="tv-heading court-slash">Win probability</h2>
+                    {chance != null && <span className="text-[15px] font-semibold">{chance >= 0.5 ? game.away_team : game.home_team} {percent(Math.max(chance, 1 - chance))}{phase === "live" ? " now" : phase === "final" ? " at tipoff" : ""}</span>}
                 </div>
                 <div className="relative">
                     <WinChart series={series} />
@@ -86,17 +87,17 @@ function Overview({ game, phase, series, prediction }) {
                 </div>
                 {swing && <p className="mt-3 truncate text-[13.5px] text-[var(--tv-muted)]"><span className="font-semibold text-[var(--tv-text)]">Biggest swing:</span> {swing}</p>}
             </> : awayForecast && homeForecast ? <>
-                <h2 className="tv-heading">Forecast</h2>
+                <h2 className="tv-heading court-slash">Forecast</h2>
                 <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-4 text-center">
                     <div><Logo name={game.away_team} src={game.away_logo} size={44} /><p className="mt-2 text-[14px] text-[var(--tv-muted)]">{game.away_team}</p></div>
-                    <p className="text-[52px] font-bold tracking-[-0.04em] tv-num">{Math.round(awayForecast.median_pts)}<span className="mx-3 opacity-40">–</span>{Math.round(homeForecast.median_pts)}</p>
+                    <p className="court-display text-[72px]">{Math.round(awayForecast.median_pts)}<span className="mx-3 opacity-40">–</span>{Math.round(homeForecast.median_pts)}</p>
                     <div><Logo name={game.home_team} src={game.home_logo} size={44} /><p className="mt-2 text-[14px] text-[var(--tv-muted)]">{game.home_team}</p></div>
                 </div>
                 {pregame != null && <div className="mt-6"><ChanceBar away={pregame} /><div className="mt-2 flex justify-between text-[14px] font-semibold tv-num"><span>{percent(pregame)}</span><span className="font-normal text-[var(--tv-dim)]">chance to win</span><span>{percent(1 - pregame)}</span></div></div>}
             </> : <Message title="No forecast yet">The model forecasts a game once both teams have played enough.</Message>}
         </div>
         <div className="tv-panel">
-            <h2 className="tv-heading mb-2">Game info</h2>
+            <h2 className="tv-heading court-slash mb-2">Game info</h2>
             <Fact label="Tip-off">{game.espn_scheduled_at ? `${formatDate(game.date)} · ${formatGameTime(game.espn_scheduled_at)}` : formatDate(game.date)}</Fact>
             <Fact label="Where">{game.venue_name ? `${game.venue_name}${game.neutral_site ? " (neutral)" : ""}` : null}</Fact>
             <Fact label="On">{networks(game)}</Fact>
@@ -189,7 +190,7 @@ function TeamStats({ center }) {
 export default function Game() {
     const { gameid } = useParams();
     const id = encodeURIComponent(gameid);
-    const { data, loading, error } = useApi(`/games/${id}`);
+    const { data, loading, error, refresh } = useApi(`/games/${id}`);
     const game = data?.game;
     const phase = gamePhase(game);
     const { data: prediction, loading: predictionLoading } = useApi(game ? `/games/${id}/prediction` : null);
@@ -201,7 +202,7 @@ export default function Game() {
     const center = espn?.center;
 
     if (loading && !game) return <><Skeleton height={250} /><Skeleton height={220} className="mt-5" /></>;
-    if (error || !game) return <Message title="Couldn’t load this game">{error || "It may have moved."}</Message>;
+    if (!game) return <Message title="Couldn’t load this game" onRetry={refresh}>{error || "It may have moved."}</Message>;
 
     const away = center?.teams?.away, home = center?.teams?.home;
     const awayPoints = away?.score ?? game.away_points, homePoints = home?.score ?? game.home_points;
@@ -215,15 +216,15 @@ export default function Game() {
 
     return <MatchupColors a={game.away_team} b={game.home_team} className="block"
         fallback={{ [game.away_team]: away && { primary: away.color, secondary: away.alternate_color }, [game.home_team]: home && { primary: home.color, secondary: home.alternate_color } }}>
-        <section className="tv-hero px-10 pb-6 pt-6">
+        <section className="tv-hero court-matchup px-10 pb-6 pt-6">
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
                 <Side name={game.away_team} logo={game.away_logo} rank={game.away_rank} record={away?.record} dim={homeWon} />
                 <div className="flex min-w-[240px] flex-col items-center text-center">
                     {/* Before tip-off: the day on top and the time big; without a listed time, the day takes the big line. */}
                     {(shownPhase !== "upcoming" || game.espn_scheduled_at) && <p className={`flex items-center gap-2 text-[14px] font-semibold ${shownPhase === "live" ? "text-[var(--tv-live)]" : "text-[var(--tv-muted)]"}`}>{shownPhase === "live" && <LiveDot />}{shownPhase === "upcoming" ? tipDay(game) : status}</p>}
                     {shownPhase === "upcoming"
-                        ? <p className="mt-2 text-[40px] font-bold tracking-[-0.03em]">{game.espn_scheduled_at ? formatGameTime(game.espn_scheduled_at).replace(/ [A-Z]{3}$/, "") : tipDay(game)}</p>
-                        : <p className="tv-hero-score mt-2" aria-live={nowLive ? "polite" : undefined}>
+                        ? <p className="court-display mt-2 text-[60px]">{game.espn_scheduled_at ? formatGameTime(game.espn_scheduled_at).replace(/ [A-Z]{3}$/, "") : tipDay(game)}</p>
+                        : <p className="tv-hero-score court-display mt-2" aria-live={nowLive ? "polite" : undefined}>
                             <span className={homeWon ? "opacity-50" : ""}>{awayPoints}</span><span className="mx-3 opacity-40">–</span><span className={awayWon ? "opacity-50" : ""}>{homePoints}</span>
                         </p>}
                     <LineScore teams={center?.teams} />

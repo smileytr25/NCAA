@@ -5,12 +5,12 @@ import { useApi } from "../../hooks/useApi";
 import { sortGames } from "../../lib/gameSort";
 import { formatDate } from "../../lib/formatters";
 import { dayLabel, dayStrip, stillToCome } from "../tvGames";
-import { GameTile, LiveDot, Message, ScreenTitle, Skeleton } from "../ui";
+import { GameTile, LiveDot, Message, ScoreStatus, ScreenTitle, Skeleton } from "../ui";
 
 function Section({ title, games }) {
     if (!games.length) return null;
     return <section className="mt-8">
-        <h2 className="tv-heading mb-3">{title}</h2>
+        <h2 className="tv-heading court-slash mb-3">{title}</h2>
         <div className="tv-grid grid-cols-3">{games.map((game) => <GameTile key={game.gameid} game={game} />)}</div>
     </section>;
 }
@@ -28,7 +28,7 @@ export default function Games({ today }) {
         clearTimeout(timer.current);
         timer.current = setTimeout(() => setParams(day === today ? {} : { date: day }, { replace: true }), 350);
     };
-    const { data, loading, error } = useApi("/games/day", { date }, { refreshInterval: date === today ? 60000 : 0 });
+    const { data, loading, error, refresh } = useApi("/games/day", { date }, { refreshInterval: date === today ? 60000 : 0 });
     const live = sortGames(data?.in_progress || [], "marquee");
     const upcoming = sortGames(stillToCome(data?.scheduled, { date, today }), "time");
     const finals = sortGames(data?.games || [], "marquee");
@@ -42,12 +42,13 @@ export default function Games({ today }) {
                 return <button key={day} type="button" role="tab" aria-selected={day === focused} className="tv-chip tv-focusable"
                     data-focus-key={`day:${day}`} data-autofocus={day === date ? "" : undefined}
                     onFocus={() => day !== focused && choose(day)} onClick={() => choose(day)}>
-                    <span>{top}</span><small>{bottom}</small>
+                    <span className="court-label text-[11.5px]">{top}</span><small>{bottom}</small>
                 </button>;
             })}
         </div>
+        {date === today && <ScoreStatus className="mt-5" />}
         {loading && !data ? <div className="tv-grid mt-8 grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} height={128} />)}</div>
-            : error ? <Message title="Couldn’t load this day">{error}</Message>
+            : error && !data ? <Message title="Couldn’t load this day" onRetry={refresh}>{error}</Message>
             : !counts.length ? <Message title="No games this day">Move along the days above to find some.</Message>
             : <>
                 <Section title={<span className="inline-flex items-center gap-2.5"><LiveDot />Live</span>} games={live} />

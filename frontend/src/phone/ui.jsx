@@ -3,15 +3,30 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronLeft, Tv } from "lucide-react";
 import { TeamMark } from "../components/ui";
+import BannerArt from "../components/ui/BannerArt";
+import { useTeamColors } from "../context/TeamColorsContext";
+import { vizVars } from "../lib/matchupColors";
 import { getData, sendData } from "../services/apiClient";
+import { useScoreHealth } from "../tv/live";
 import { gamePhase, leader, networks, statusText } from "../tv/tvGames";
 
 export function Title({ title, sub, children }) {
-    return <header className="mb-4">
-        <h1 className="ph-title">{title}</h1>
+    return <header className="ph-banner court-banner">
+        <BannerArt />
+        <h1 className="ph-title court-display">{title}</h1>
         {sub && <p className="ph-sub">{sub}</p>}
         {children}
     </header>;
+}
+
+/** When the scores were last checked, or a warning when they've fallen behind. */
+export function ScoreStatus({ className = "" }) {
+    const { problem, checked } = useScoreHealth();
+    if (!problem && !checked) return null;
+    return <p role="status" className={`flex items-center gap-2 text-[13px] ${problem ? "text-[var(--color-caution)]" : "text-[var(--ph-dim)]"} ${className}`}>
+        <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none rounded-full ${problem ? "bg-[var(--color-caution)]" : "bg-[var(--color-positive)]"}`} />
+        {problem ? `${problem}${checked ? ` · last checked ${checked}` : ""}` : `Scores checked ${checked}`}
+    </p>;
 }
 
 /** A sticky bar with Back, for screens you drill into. */
@@ -29,7 +44,7 @@ export function TopBar({ label = "Back", children }) {
 export function Section({ title, caption, action, children, className = "" }) {
     return <section className={`ph-section ${className}`}>
         {(title || action) && <div className="ph-section-head">
-            <h2 className="ph-heading">{title}</h2>
+            <h2 className="ph-heading court-slash">{title}</h2>
             {action || (caption && <span className="ph-caption">{caption}</span>)}
         </div>}
         {children}
@@ -44,10 +59,10 @@ export function Logo({ name, src, size = 26, plate = false }) {
 }
 
 function TeamLine({ name, logo, rank, score, trailing }) {
-    return <div className={`ph-team ${trailing ? "ph-trailing" : ""}`}>
+    return <div className={`ph-team court-stripe ${trailing ? "ph-trailing" : ""}`}>
         <Logo name={name} src={logo} size={24} />
         <span className="ph-name">{rank ? <span className="ph-rank">{rank}</span> : null}{name}</span>
-        {score != null && <span className="ph-score">{score}</span>}
+        {score != null && <span className="ph-score court-display">{score}</span>}
     </div>;
 }
 
@@ -55,14 +70,16 @@ function TeamLine({ name, logo, rank, score, trailing }) {
 export function GameRow({ game }) {
     const phase = gamePhase(game);
     const ahead = leader(game);
-    const [top, bottom] = statusText(game).split(" · ");  // "2nd half" over "3:11 left"
-    const network = networks(game);
-    return <Link to={`/games/${encodeURIComponent(game.gameid)}`} className="ph-game ph-press">
+    const [status, bottom] = statusText(game).split(" · ");  // "2nd half" over "3:11 left"
+    const [, top, zone] = /^(.+ [AP]M) ([A-Z]{2,4})$/.exec(status) || [null, status, null];  // "7:30 PM" over "MST · ESPN"
+    const below = [zone, networks(game)].filter(Boolean).join(" · ");
+    const themes = useTeamColors();
+    return <Link to={`/games/${encodeURIComponent(game.gameid)}`} className="ph-game ph-press" style={vizVars(game.away_team, game.home_team, themes)}>
         <div className={`ph-game-status ${phase === "live" ? "ph-live" : ""}`}>
             {phase === "live" && <span aria-hidden="true" className="ph-live-dot" />}
             {top}
             {bottom && <small className={phase === "live" ? "!text-[var(--ph-live)]" : ""}>{bottom}</small>}
-            {network && <small>{network}</small>}
+            {below && <small>{below}</small>}
         </div>
         <div className="min-w-0">
             <TeamLine name={game.away_team} logo={game.away_logo} rank={game.away_rank} score={phase === "upcoming" ? null : game.away_points} trailing={phase === "final" && ahead === "home"} />
@@ -94,10 +111,12 @@ export function Skeleton({ height = 120, className = "" }) {
     return <div aria-hidden="true" className={`ph-skeleton ${className}`} style={{ height }} />;
 }
 
-export function Empty({ title, children }) {
+/** A centered message for an empty or failed screen; ``onRetry`` adds "Try again". */
+export function Empty({ title, children, onRetry }) {
     return <div className="py-16 text-center">
-        <p className="text-[18px] font-semibold">{title}</p>
+        <p className="court-display text-[30px] uppercase">{title}</p>
         {children && <p className="mx-auto mt-2 max-w-[300px] text-[14.5px] leading-6 text-[var(--ph-muted)]">{children}</p>}
+        {onRetry && <button type="button" className="ph-button ph-primary mt-5" onClick={onRetry}>Try again</button>}
     </div>;
 }
 

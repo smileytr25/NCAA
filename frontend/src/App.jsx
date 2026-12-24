@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect } from "react";
+import { RoutePosition } from "./components/DetailNavigation";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Link, useLocation } from "react-router-dom";
 import { DataState, PageShell, SkeletonCards } from "./components/ui";
 import Home from "./pages/Home";
@@ -7,6 +8,7 @@ import Teams from "./pages/Teams";
 import Players from "./pages/Players";
 import Stats from "./pages/Stats";
 import Rankings from "./pages/Rankings";
+import SeasonTimeline from "./pages/SeasonTimeline";
 import Watchlists from "./pages/Watchlists";
 import TeamDetail from "./pages/TeamDetail";
 import PlayerDetail from "./pages/PlayerDetail";
@@ -30,17 +32,9 @@ const MarchLab = lazy(() => import("./pages/MarchLab"));
 const Booklet = lazy(() => import("./pages/Booklet"));
 
 function RouteContent({ children }) {
-  return <Suspense fallback={<PageShell><DataState loading skeleton={<SkeletonCards count={6} />} /></PageShell>}>
+  return <Suspense fallback={<PageShell><DataState loading loadingMessage="Opening Courtside page…" skeleton={<SkeletonCards count={6} />} /></PageShell>}>
     {children}
   </Suspense>;
-}
-
-function RoutePosition() {
-  const { pathname } = useLocation();
-  useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [pathname]);
-  return null;
 }
 
 /** The site-wide extras, left off the Watch with Pivot panel. */
@@ -67,6 +61,7 @@ function App() {
               <Route path="/matchup" element={<Matchup />} />
               <Route path="/stats" element={<Stats />} />
               <Route path="/rankings" element={<Rankings />} />
+              <Route path="/timeline" element={<SeasonTimeline />} />
               <Route path="/bracketology" element={<Bracketology />} />
               <Route path="/march-lab" element={<MarchLab />} />
               <Route path="/scouting" element={<Scouting />} />

@@ -39,10 +39,10 @@ export default function WatchOptions({ game, compact = false, completed: complet
         : null;
     return <div className={`min-w-0 ${compact ? "" : "mt-6"} ${className}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-500"><Tv aria-hidden="true" size={13} strokeWidth={2} />{completed ? "Listed broadcast" : "Where to watch"}{showTime && game.espn_scheduled_at ? ` · ${formatGameTime(game.espn_scheduled_at)}` : ""}</span>
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-500"><Tv aria-hidden="true" size={13} strokeWidth={2} />{completed ? (listings.length ? "Aired on" : "Broadcast") : "Where to watch"}{showTime && game.espn_scheduled_at ? ` · ${formatGameTime(game.espn_scheduled_at)}` : ""}</span>
             {listings.length
                 ? listings.map((item) => <span key={`${item.name}-${item.type}`} title={`${item.type} · ${item.market} · US listing`} className="tag">{item.name}</span>)
-                : <span className="text-[12px] text-slate-500">TV / stream not listed</span>}
+                : <span className="text-[12px] text-slate-500">{completed ? "Not listed" : "TV / stream not listed"}</span>}
             {services.map((service, index) => <span key={service.id} className="inline-flex items-center">
                 <a href={service.url} target="_blank" rel="noopener noreferrer" onClick={() => announceWatching(game)} title={`Opens ${service.name} searching for this game`} className="btn btn-accent-ghost btn-sm gap-1 px-2 text-[12px]"><Play aria-hidden="true" size={12} strokeWidth={2.4} />{completed ? `Recording on ${service.name}` : `Watch on ${service.name}`}</a>
                 {tv && index === 0 && <TvButton tv={tv} service={service} query={gameSearchQuery(game)} replay={completed} />}

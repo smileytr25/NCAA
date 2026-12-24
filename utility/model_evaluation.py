@@ -151,7 +151,7 @@ def evaluate(games, forecasts, mappings, cohort='all', lines=()):
         actual_upset = ((actual_a > actual_b) == (rank_a > rank_b)) if ranked else None
         predicted_upset = (predicted_a == (rank_a > rank_b)) if ranked else None
         row = dict(date=key[0], gameid=game['gameid'], away_team=game['away_team'], home_team=game['home_team'],
-                   away_points=actual_a, home_points=actual_b, away_median=med_a, home_median=med_b,
+                   score_source=game.get("score_source"), away_points=actual_a, home_points=actual_b, away_median=med_a, home_median=med_b,
                    errors=[med_a - actual_a, med_b - actual_b], winner_correct=winner_correct,
                    predicted_upset=predicted_upset, actual_upset=actual_upset,
                    verified_pregame=forecast.get('verified_pregame') in (True, 1),

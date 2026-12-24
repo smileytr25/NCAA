@@ -63,6 +63,5 @@ export default function GameContext({ context, logos }) {
             <Travel context={context} logos={logos} />
             <Officials context={context} />
         </div>
-        <p className="text-[11.5px] leading-4 text-slate-500 lg:col-span-2">Market: the median of every sportsbook on file (ESPN, CollegeBasketballData and The Odds API), with the bookmakers’ margin removed from the chance to win. Kalshi is a public prediction market. T-Rank is Bart Torvik’s rating, as of the day before the game. Officials’ numbers are fouls per 40 minutes above an average crew, from a ridge fit on this season and last.</p>
     </section>;
 }

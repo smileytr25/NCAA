@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import fcntl
 import json
 import os
@@ -49,6 +50,22 @@ class BookletWorkerTests(unittest.TestCase):
         with open(booklet_worker.LOCK_PATH, 'w') as held:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.assertIsNone(booklet_worker.run_once('2026-27', build=lambda season, log=print: self.fail('built while locked')))
+
+    def test_status_distinguishes_running_stale_and_historical_seasons(self):
+        season = '2026-27'
+        now = datetime(2026, 12, 24, 2, tzinfo=timezone.utc)
+        with mock.patch.object(booklet_worker, 'enabled', return_value=True), \
+                mock.patch.object(booklet_worker, 'interval_seconds', return_value=1800):
+            self.assertEqual(booklet_worker.updater_status(season, season, now)['state'], 'waiting')
+            self.assertEqual(booklet_worker.updater_status('2025-26', season, now)['state'], 'archived')
+            with mock.patch.object(booklet_worker, 'read_status', return_value={
+                'ok': True, 'finished_at': (now - timedelta(hours=2)).isoformat(),
+            }):
+                self.assertEqual(booklet_worker.updater_status(season, season, now)['state'], 'stale')
+                booklet_worker.LOCK_PATH.parent.mkdir(parents=True)
+                with booklet_worker.LOCK_PATH.open('w') as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    self.assertEqual(booklet_worker.updater_status(season, season, now)['state'], 'running')
 
     def test_on_by_default_and_can_be_turned_off(self):
         with mock.patch.dict(os.environ, {}, clear=False):

@@ -109,7 +109,8 @@ export function seriesFromSummary(payload, game, prediction) {
     const sides = espnSides(competitors, game);
     const espnAway = competitors.find((c) => c.homeAway === "away");
     const changes = scoreChanges(plays, !espnAway || sides[espnAway.id] !== "home");
-    const series = winProbabilitySeries(prediction, game.away_team, game.home_team, changes, { final: !live && kind.completed === true });
+    const final = kind.completed === true;
+    const series = winProbabilitySeries(prediction, game.away_team, game.home_team, changes, { final });
     if (!series) return null;
     if (live) {
         const latest = [...plays].reverse().find((play) => play.seconds != null && play.period >= 1);
@@ -123,5 +124,5 @@ export function seriesFromSummary(payload, game, prediction) {
             }
         }
     }
-    return { ...series, live };
+    return { ...series, final, live };
 }

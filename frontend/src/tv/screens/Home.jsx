@@ -12,7 +12,7 @@ import { formatDate } from "../../lib/formatters";
 import { featuredGame, gamePhase, networks, statusText, steadyFeatured, stillToCome } from "../tvGames";
 import { useChance } from "../useChance";
 import { useWatch } from "../useWatch";
-import { ChanceBar, GameTile, LiveDot, Logo, MacPrompt, Message, Row, Skeleton, SkeletonRow, TvButton, TvLink } from "../ui";
+import { ChanceBar, GameTile, LiveDot, Logo, MacPrompt, Message, Row, ScoreStatus, Skeleton, SkeletonRow, TvButton, TvLink } from "../ui";
 
 const percent = (value) => `${Math.round(value * 100)}%`;
 
@@ -33,14 +33,14 @@ function Hero({ game }) {
     const network = networks(game);
     const favored = chance == null ? null : chance >= 0.5 ? [game.away_team, chance] : [game.home_team, 1 - chance];
     return <MatchupColors a={game.away_team} b={game.home_team} className="block">
-        <section className="tv-hero px-10 pb-5 pt-5" aria-label={`${label}: ${game.away_team} at ${game.home_team}`}>
+        <section className="tv-hero court-matchup px-10 pb-5 pt-5" aria-label={`${label}: ${game.away_team} at ${game.home_team}`}>
             <p className={`tv-eyebrow flex items-center gap-2 ${phase === "live" ? "!text-[var(--tv-live)]" : ""}`}>{phase === "live" && <LiveDot />}{label}</p>
             <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-6">
                 <HeroSide name={game.away_team} logo={game.away_logo} rank={game.away_rank} />
                 <div className="flex min-w-[220px] flex-col items-center gap-2 text-center">
                     {phase === "upcoming"
-                        ? <span className="text-[38px] font-bold tracking-[-0.03em]">{statusText(game).replace(/ [A-Z]{3}$/, "") || formatDate(game.date)}</span>
-                        : <span className="tv-hero-score">{game.away_points}<span className="mx-3 opacity-40">–</span>{game.home_points}</span>}
+                        ? <span className="court-display text-[58px]">{statusText(game).replace(/ [A-Z]{3}$/, "") || formatDate(game.date)}</span>
+                        : <span className="tv-hero-score court-display">{game.away_points}<span className="mx-3 opacity-40">–</span>{game.home_points}</span>}
                     <span className={`text-[14px] font-semibold ${phase === "live" ? "text-[var(--tv-live)]" : "text-[var(--tv-muted)]"}`}>
                         {[phase !== "upcoming" ? statusText(game) : game.espn_scheduled_at ? formatDate(game.date) : null, network].filter(Boolean).join(" · ")}
                     </span>
@@ -50,7 +50,7 @@ function Hero({ game }) {
             {favored && <div className="mx-auto mt-3 max-w-[520px]">
                 <ChanceBar away={chance} />
                 <p className="mt-2 text-center text-[13px] text-[var(--tv-muted)]">
-                    {phase === "final" ? "Win probability at the end" : phase === "live" ? "Win probability now" : "Forecast"}: <span className="font-semibold text-[var(--tv-text)]">{favored[0]} {percent(favored[1])}</span>
+                    {phase === "final" ? "Odds at tipoff" : phase === "live" ? "Win probability now" : "Forecast"}: <span className="font-semibold text-[var(--tv-text)]">{favored[0]} {percent(favored[1])}</span>
                 </p>
             </div>}
             <div className="mt-4 flex justify-center gap-3">
@@ -65,7 +65,7 @@ function Hero({ game }) {
 
 function TeamTile({ team }) {
     return <TvLink to={`/teams/${encodeURIComponent(team.team)}`} focusKey={`top:${team.team}`} className="tv-card flex w-[200px] flex-none items-center gap-3 px-4 py-3.5">
-        <span className="w-6 text-right text-[15px] font-bold tv-num text-[var(--tv-dim)]">{team.rank}</span>
+        <span className={`court-display w-7 text-right text-[24px] ${team.rank <= 3 ? "text-[var(--color-accent)]" : "text-[var(--tv-dim)]"}`}>{team.rank}</span>
         <Logo name={team.team} src={team.logo_url} size={34} />
         <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] font-semibold">{team.team}</span>
@@ -75,7 +75,7 @@ function TeamTile({ team }) {
 }
 
 export default function Home({ today }) {
-    const { data: day, loading, error } = useApi("/games/day", { date: today }, { refreshInterval: 60000 });
+    const { data: day, loading, error, refresh } = useApi("/games/day", { date: today }, { refreshInterval: 60000 });
     const { data: overview } = useApi("/overview", {}, { refreshInterval: 120000 });
     const live = sortGames(day?.in_progress || [], "marquee");
     const upcoming = sortGames(stillToCome(day?.scheduled, { date: today, today }), "time");
@@ -90,9 +90,10 @@ export default function Home({ today }) {
     const featuredId = featured?.gameid ?? null;
     if (featuredId && featuredId !== pinned) setPinned(featuredId);
 
-    if (error && !day) return <Message title="Couldn’t load today’s games">{error}</Message>;
+    if (error && !day) return <Message title="Couldn’t load today’s games" onRetry={refresh}>{error}</Message>;
     return <>
         {featured ? <Hero game={featured} /> : !day ? <Skeleton height={300} /> : null}
+        <ScoreStatus className="mt-4" />
         {loading && !day && <div className="tv-row"><SkeletonRow /></div>}
         {live.length > 0 && <Row title={<span className="inline-flex items-center gap-2.5"><LiveDot />Live now</span>} caption={`${live.length} ${live.length === 1 ? "game" : "games"}`}>{live.map((game) => <GameTile key={game.gameid} game={game} />)}</Row>}
         {upcoming.length > 0 && <Row title="Up next" caption="Today">{upcoming.map((game) => <GameTile key={game.gameid} game={game} />)}</Row>}

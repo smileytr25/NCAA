@@ -44,10 +44,10 @@ export function readDiscardedFilms(key, kind = "game") {
 }
 
 // Filter before applying the visible limit so saved or discarded games reveal the next find.
-export function availableFilm(games, entries, discardedIds = []) {
+export function availableFilm(games, entries, discardedIds = [], { curated = true } = {}) {
     const discarded = new Set(discardedIds);
     return games.filter((game) => {
-        if (![game.away_kenpom_rank, game.home_kenpom_rank].every((rank) => rank != null && Number(rank) >= 1 && Number(rank) <= 150)) return false;
+        if (curated && ![game.away_kenpom_rank, game.home_kenpom_rank].every((rank) => rank != null && Number(rank) >= 1 && Number(rank) <= 150)) return false;
         const id = gameId(game);
         return !entries[id] && !discarded.has(id);
     });

@@ -1,6 +1,6 @@
 import { useParams } from "react-router-dom";
 import { useApi } from "../hooks/useApi";
-import { formatDate, formatNumber } from "../lib/api";
+import { formatNumber } from "../lib/api";
 import { BackLink, DataState, PageShell, PlayerPortrait, SectionHeading, SkeletonRows, TeamMark } from "../components/ui";
 import EntityHeader from "../components/ui/EntityHeader";
 import { TransitionMetrics } from "../components/transition/TransitionSummary";
@@ -60,7 +60,6 @@ export default function TeamTransition() {
             <PlayerChanges title="Returning core" rows={data.returning} caption={`${data.previous_season} per-game production for ${team}`} />
             <PlayerChanges title="Departures" rows={data.departures} caption="No longer on the current roster; departure does not imply a transfer." />
             {data.freshmen.length > 0 && <section className="mt-14"><SectionHeading title="Freshmen" caption="First-year players with no previous college roster or box-score match" /><div className="stat-grid sm:grid-cols-2 lg:grid-cols-3">{data.freshmen.map((row) => <div key={row.player_id} className="flex items-center gap-3 px-4 py-3.5"><PlayerPortrait name={row.player} src={row.photo_url} size="h-10 w-10" /><div className="min-w-0"><p className="truncate text-[14px] font-semibold text-slate-100">{row.player}</p><p className="mt-0.5 truncate text-[12px] text-slate-500">{[row.class_year, row.height, row.weight != null ? `${row.weight} lb` : null].filter(Boolean).join(" · ")}</p>{row.recruiting && <p className="mt-1 truncate text-[12px] tabular-nums text-slate-300">{recruitingLine(row.recruiting)}</p>}</div></div>)}</div></section>}
-            <p className="prose-note mt-14 border-t border-line pt-6">Statistics use stored box scores{data.previous_stats_through ? ` through ${formatDate(data.previous_stats_through)}` : ""}. Returning percentages divide returning-player totals by all stored player totals for the previous team. Rosters are season snapshots; transfer matches prefer player IDs, then unambiguous name-and-team evidence. eFG% adds half the value of made threes to field goals; shooting percentages use total makes and attempts.</p>
         </>}</DataState>
     </PageShell>;
 }

@@ -107,7 +107,7 @@ class Publisher:
         started = time.monotonic()
         as_of = self.today.isoformat()
         for name, path in (("overview", "/overview"), ("teams", "/teams"), ("team-colors", "/team-colors"),
-                           ("bracket", "/bracket/tournament")):
+                           ("timeline", "/timeline"), ("bracket", "/bracket/tournament")):
             data = self.get(path, as_of=as_of) if name != "team-colors" else self.get(path)
             if data is not None:
                 self.write(f"{name}.json", data)

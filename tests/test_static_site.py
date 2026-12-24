@@ -31,7 +31,7 @@ class FakeApi:
         self.asked.append(url)
         path = url.split("?")[0]
         answers = {
-            "/api/overview": {"top_25": []}, "/api/teams": [{"team": "St. John's (NY)"}, {"team": "Iona"}],
+            "/api/timeline": {"games": []}, "/api/overview": {"top_25": []}, "/api/teams": [{"team": "St. John's (NY)"}, {"team": "Iona"}],
             "/api/team-colors": {"teams": {"St. John's (NY)": {"espn_id": 2599}, "Iona": {"espn_id": 314}}},
             "/api/bracket/tournament": {"projection": None}, "/api/rankings": {"rows": []},
             "/api/games/calendar": {"min_date": "2026-11-28", "max_date": "2026-11-28"},
@@ -84,7 +84,7 @@ class StaticSiteTests(unittest.TestCase):
             game = json.loads((data / "games/2026-11-28-st-john-s-ny-vs-iona-m.json").read_text())
             manifest = json.loads((data / "manifest.json").read_text())
         self.assertEqual(errors, [])
-        for expected in ("overview.json", "teams.json", "team-colors.json", "bracket.json", "rankings/ap.json",
+        for expected in ("timeline.json", "overview.json", "teams.json", "team-colors.json", "bracket.json", "rankings/ap.json",
                          "rankings/net.json", "rankings/kenpom.json", "teams/st-john-s-ny.json", "teams/iona.json",
                          "predictions/2026-11-28-st-john-s-ny-vs-iona-m.json"):
             self.assertIn(expected, names)

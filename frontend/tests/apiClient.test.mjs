@@ -49,6 +49,9 @@ test('new finals invalidate March Lab and game caches together', async () => {
     let requests = 0;
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ revision: ++requests }) });
     assert.equal(isLiveDataPath('/march-lab'), true);
+    assert.equal(isLiveDataPath('/teams/Arizona'), true);
+    assert.equal(isLiveDataPath('/conferences/Big%2012/standings'), true);
+    assert.equal(isLiveDataPath('/teams/Arizona/analytics'), false);
     await getData('/march-lab', { as_of: '2026-11-07' });
     assert.equal(getCachedData('/march-lab', { as_of: '2026-11-07' }).hit, true);
     invalidateLiveData();
@@ -56,4 +59,16 @@ test('new finals invalidate March Lab and game caches together', async () => {
     assert.equal(storage.size, 0);
     const refreshed = await getData('/march-lab', { as_of: '2026-11-07' });
     assert.equal(refreshed.revision, 2);
+});
+
+test("slates and game detail share in-flight work and read fresh data on re-entry", async () => {
+    globalThis.window = { location: { origin: "http://localhost" } };
+    let requests = 0;
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ revision: ++requests }) });
+    for (const [path, params] of [["/games/day", { date: "2026-12-23" }], ["/games/njit-wagner", {}]]) {
+        const [first, shared] = await Promise.all([getData(path, params), getData(path, params)]);
+        assert.deepEqual(shared, first);
+        assert.equal(getCachedData(path, params).hit, false);
+        assert.equal((await getData(path, params)).revision, first.revision + 1);
+    }
 });

@@ -11,10 +11,11 @@ import { formatDate } from "../lib/api";
 
 export default function TeamAnalytics() {
     const { team } = useParams();
-    const { data, loading, error } = useApi(`/teams/${encodeURIComponent(team)}/analytics`);
+    const { data, loading, error, refresh } = useApi(`/teams/${encodeURIComponent(team)}/analytics`);
     return <PageShell>
         <BackLink to={`/teams/${encodeURIComponent(team)}`}>{team}</BackLink>
-        <DataState loading={loading} error={error} skeleton={<div className="mt-6"><SkeletonRows rows={6} /></div>}>{data && <>
+        {!data && <h1 className="my-5 text-2xl font-semibold">{team} advanced analytics</h1>}
+        <DataState loading={loading} loadingMessage="Loading team analytics…" error={error && `Could not load advanced analytics for ${team}. ${error}`} onRetry={refresh} skeleton={<div className="mt-6"><SkeletonRows rows={6} /></div>}>{data && <>
             <EntityHeader media={<TeamMark name={team} src={data.profile.logo_url} size="h-16 w-16 sm:h-20 sm:w-20" />} eyebrow={`${data.season} · ${data.games} games`} title={team} meta={<span>Advanced analytics through {formatDate(data.as_of)}</span>} />
             <TeamSections team={team} />
             {!data.games ? <EmptyState title="A new season, a new sample" action={<Link to={`/teams/${encodeURIComponent(team)}/transition`} className="btn btn-secondary">Explore the season transition<ChevronRight aria-hidden="true" size={16} strokeWidth={2} /></Link>}>Game analytics fill in after the first completed game. Meanwhile, see returning production, departed leaders, and the roles incoming transfers held last season.</EmptyState> : <>

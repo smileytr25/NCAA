@@ -111,7 +111,7 @@ function KeyCards({ keys }) {
     return <div className={`grid gap-1.5 ${keys.length >= 4 ? "grid-cols-4" : keys.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
         {keys.map((key, i) => <div key={key.key} className="rounded-md px-2 py-1 ring-1 ring-line" style={{ boxShadow: `inset 3px 0 0 ${key.points >= 0 ? POS : NEG}` }}>
             <div className="flex items-baseline justify-between gap-1">
-                <p className="text-[10px] font-semibold leading-[13px] text-slate-100">{i + 1}. {key.title}</p>
+                <p className="text-[13px] font-semibold leading-5 text-slate-100 print:text-[10px] print:leading-[13px]">{i + 1}. {key.title}</p>
                 <span className="shrink-0 text-[11px] font-semibold tabular-nums" style={{ color: key.points >= 0 ? POS : NEG }}>{signed(key.points)}</span>
             </div>
             <p className="mt-0.5 text-[8.5px] leading-[11px] text-slate-400">{key.detail}</p>
@@ -238,7 +238,7 @@ export default function GameSheet({ store, report, us, title, result, watch, win
             </div>
         </Module>,
         runs: <Module key="runs" title="How it broke open" note={halves.halftime ? `half ${halves.halftime[us]}-${halves.halftime[them]}` : null}>
-            <div className="text-[10px] leading-[14px] text-slate-300">
+            <div className="text-[13px] leading-5 text-slate-200 print:text-[10px] print:leading-[14px]">
                 {metric(store, "shape.decisive")?.text && <p className="mb-0.5 text-slate-200">{metric(store, "shape.decisive").text}.</p>}
                 {runs.length > 0 && <p><span className="font-semibold text-slate-200">Runs: </span>{runs.slice(0, 5).map((r) => r.label).join(" · ")}</p>}
                 {droughts.length > 0 && <p><span className="font-semibold text-slate-200">Droughts: </span>{droughts.slice(0, 3).map((d) => d.label).join(" · ")}</p>}
@@ -276,7 +276,7 @@ export default function GameSheet({ store, report, us, title, result, watch, win
             <Rotation store={store} team={us} color={US} marked={players} />
             <Rotation store={store} team={them} color={THEM} marked={players} />
         </div>
-        {(report?.summary?.text || march.length > 0 || fallback.length > 0) && <div className="border-t border-line pt-1 text-[10px] leading-[14px] text-slate-300">
+        {(report?.summary?.text || march.length > 0 || fallback.length > 0) && <div className="border-t border-line pt-1 text-[13px] leading-5 text-slate-200 print:text-[10px] print:leading-[14px]">
             {report?.summary?.text && <p className="mb-0.5">{report.summary.text}</p>}
             {(march.length ? march.map((p) => p.text) : fallback).slice(0, 2).map((text, i) => <p key={i} className="mb-0.5">{march.length ? "▸ " : ""}{text}</p>)}
         </div>}

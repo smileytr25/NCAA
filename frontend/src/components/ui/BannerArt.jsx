@@ -53,6 +53,8 @@ function Play() {
 const artwork = {
     "/bracketology":Bracket, "/watchlists":Play, "/matchup":Play, "/scouting":Play,
     "/stats":Steps, "/rankings":Steps, "/model-evaluation":Steps, "/players":Shot, "/today":Shot,
+    // The TV and phone apps' own addresses for the same pages.
+    "/forecast":Bracket, "/march-lab":Play, "/teams":Play, "/games":Shot, "/timeline":Shot,
 };
 
 export default function BannerArt() {

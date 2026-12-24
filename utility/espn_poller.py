@@ -34,6 +34,9 @@ def _ensure_schema(connection):
             )""")
             cursor.execute('ALTER TABLE espn_poll_state ADD COLUMN IF NOT EXISTS last_completed_at timestamptz')
             cursor.execute('ALTER TABLE espn_poll_state ADD COLUMN IF NOT EXISTS succeeded boolean')
+            cursor.execute('ALTER TABLE espn_poll_state ADD COLUMN IF NOT EXISTS last_success_at timestamptz')
+            cursor.execute('''UPDATE espn_poll_state SET last_success_at=last_completed_at
+                WHERE succeeded IS TRUE AND last_success_at IS NULL''')
     _schema_ready = True
 
 
@@ -86,7 +89,9 @@ def refresh_if_due():
                 else:
                     succeeded = True
                     LOGGER.warning("ESPN score refresh completed")
-                cursor.execute('UPDATE espn_poll_state SET last_completed_at=clock_timestamp(), succeeded=%s WHERE id=1', (succeeded,))
+                cursor.execute('''UPDATE espn_poll_state SET last_completed_at=clock_timestamp(), succeeded=%s,
+                    last_success_at=CASE WHEN %s THEN clock_timestamp() ELSE last_success_at END WHERE id=1''',
+                               (succeeded, succeeded))
         return max(0, INTERVAL - (time.monotonic() - started))
     finally:
         connection.close()
@@ -117,16 +122,24 @@ def polling_status():
                 cursor.execute("SELECT to_regclass('espn_poll_state')")
                 row = None
                 if cursor.fetchone()[0]:
-                    cursor.execute("""SELECT last_attempt_at,
+                    success_column = "(to_jsonb(s)->>'last_success_at')::timestamptz"
+                    if connection.__class__.__module__ == 'utility.sqlite_compat':
+                        cursor.execute("PRAGMA table_info(espn_poll_state)")
+                        columns = {column[1] for column in cursor.fetchall()}
+                        success_column = "last_success_at" if 'last_success_at' in columns else "NULL"
+                    cursor.execute(f"""SELECT last_attempt_at,
                         (to_jsonb(s)->>'last_completed_at')::timestamptz,
-                        (to_jsonb(s)->>'succeeded')::boolean FROM espn_poll_state s WHERE id=1""")
+                        (to_jsonb(s)->>'succeeded')::boolean, {success_column}
+                        FROM espn_poll_state s WHERE id=1""")
                     row = cursor.fetchone()
+                last_success = (row[3] or (row[1] if row[2] else None)) if row else None
                 now = datetime.now(timezone.utc)
                 return dict(enabled=True, updating=updating,
                             interval_seconds=INTERVAL, server_time=now.isoformat(),
                             last_attempt_at=row[0].isoformat() if row else None,
                             last_completed_at=row[1].isoformat() if row and row[1] else None,
                             succeeded=row[2] if row else None,
+                            last_success_at=last_success.isoformat() if last_success else None,
                             next_update_at=(row[0] + timedelta(seconds=INTERVAL)).isoformat() if row else None)
     finally:
         connection.close()

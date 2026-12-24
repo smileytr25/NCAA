@@ -32,16 +32,31 @@ function Swing({ before, point, index, us }) {
     </li>;
 }
 
-function Headline({ side, them, last, logos, live }) {
-    const leader = last.p >= 0.5 ? side : them;
+/**
+ * The winner of a finished game and their lowest chance along the way (a settled game is 100%, which says nothing),
+ * or null while the game is on or when the final score is tied (no winner on the chart).
+ */
+function result(points, side, them, live) {
+    const last = points.at(-1);
+    if (live || last.us === last.them) return null;
+    const won = last.us > last.them;
+    const low = Math.min(...points.map((point) => (won ? point.p : 1 - point.p)));
+    return { winner: won ? side : them, low };
+}
+
+function Headline({ side, them, last, logos, live, final }) {
+    const leader = final ? final.winner : last.p >= 0.5 ? side : them;
     const share = last.p >= 0.5 ? last.p : 1 - last.p;
     const logo = logos?.[leader];
     return <div className="flex items-center gap-3">
         {logo && <img src={logo} alt="" className="h-10 w-10 shrink-0 object-contain" />}
-        <div>
-            <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-slate-500">{live ? "Chance to win now" : "Final chance to win"}</p>
+        {final ? <div>
+            <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-slate-500">Final</p>
+            <p className="text-[26px] font-semibold leading-8 tracking-[-0.02em] text-slate-100">{leader} won <span className="text-[15px] font-medium tracking-normal text-slate-400">· lowest chance <span className="tabular-nums">{percent(final.low)}</span></span></p>
+        </div> : <div>
+            <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-slate-500">{live ? "Chance to win now" : "Chance to win"}</p>
             <p className="text-[26px] font-semibold leading-8 tracking-[-0.02em] text-slate-100"><span className="tabular-nums">{percent(share)}</span> <span className="text-[17px] font-medium text-slate-300">{leader}</span></p>
-        </div>
+        </div>}
     </div>;
 }
 
@@ -55,6 +70,7 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
     const points = fromSide(series, side);
     const market = compact ? [] : marketFromSide(series, side);
     const last = points.at(-1);
+    const final = result(points, side, them, series.live);
     const total = series.game_seconds || 2400;
 
     const W = 720, H = compact ? 92 : hero ? 290 : 220, padL = hero ? 30 : 34, padR = compact ? 10 : hero ? 54 : 44, padT = 10, padB = 18;
@@ -80,7 +96,7 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
     };
     const shown = hover ? points[hover.index] : null;
     const shownMarket = hover && marketLine ? marketAt(market, hover.t) : null;
-    const summary = `${side} win probability: ${percent(points[0].p)} at tipoff, ${series.live ? "now" : "final"} ${percent(last.p)}`;
+    const summary = `${side} win probability: ${percent(points[0].p)} at tipoff, ${final ? `${final.winner} won (lowest chance ${percent(final.low)})` : `${series.live ? "now" : "latest"} ${percent(last.p)}`}`;
     const logoSize = hero ? 18 : 0;
     const label = (team, atY) => <g>
         {hero && logos?.[team] && <image href={logos[team]} x={padL + 4} y={atY - 13} width={logoSize} height={logoSize} />}
@@ -89,12 +105,12 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
 
     return <figure className="min-w-0">
         {hero && <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-            <Headline side={side} them={them} last={last} logos={logos} live={series.live} />
+            <Headline side={side} them={them} last={last} logos={logos} live={series.live} final={final} />
             <p className="text-[13px] tabular-nums text-slate-400">At tipoff: {points[0].p >= 0.5 ? side : them} {percent(Math.max(points[0].p, 1 - points[0].p))}{marketLine && market[0].t === 0 ? ` · ${series.market_source || "Market"} ${favored(market[0].p, side, them)[0]} ${percent(favored(market[0].p, side, them)[1])}` : ""}</p>
         </div>}
         {!compact && !hero && <figcaption className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
             <span className="font-medium text-slate-200">Win probability{series.live ? <span className="ml-2 font-semibold text-[#ff8a82]">Live</span> : null}</span>
-            <span className="tabular-nums text-slate-400">Tipoff: {side} {percent(points[0].p)} · {series.live ? "Now" : "Final"}: {side} {percent(last.p)}</span>
+            <span className="tabular-nums text-slate-400">Tipoff: {side} {percent(points[0].p)} · {final ? `${final.winner} won (low ${percent(final.low)})` : `${series.live ? "Now" : "Latest"}: ${side} ${percent(last.p)}`}</span>
         </figcaption>}
         <div className="relative">
             <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full touch-none" role="img" aria-label={summary}
@@ -130,13 +146,13 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
                 </g>}
                 {["100%", "50%", "100%"].map((text, i) => <text key={i} x={padL - 4} y={y(1 - i * 0.5) + 3} fontSize="9" textAnchor="end" fill={MUTED}>{text}</text>)}
                 {label(side, padT + (hero ? 14 : 10))}
-                {compact && <text x={W - padR} y={padT + 10} fontSize="9" textAnchor="end" fill={MUTED}>{`Win probability · tipoff ${side} ${percent(points[0].p)} · final ${percent(last.p)}`}</text>}
+                {compact && <text x={W - padR} y={padT + 10} fontSize="9" textAnchor="end" fill={MUTED}>{`Win probability · tipoff ${side} ${percent(points[0].p)} · ${final ? `${final.winner} won, low ${percent(final.low)}` : `latest ${percent(last.p)}`}`}</text>}
                 {label(them, H - padB - (hero ? 6 : 4))}
                 <text x={x(0)} y={H - 4} fontSize="9" fill={MUTED}>Tip</text>
                 <text x={x(1200)} y={H - 4} fontSize="9" textAnchor="middle" fill={MUTED}>Half</text>
                 {(series.periods || 2) > 2 && <text x={x(2400)} y={H - 4} fontSize="9" textAnchor="middle" fill={MUTED}>OT</text>}
                 <text x={x(total)} y={H - 4} fontSize="9" textAnchor="end" fill={MUTED}>{series.live ? "" : "Final"}</text>
-                {!compact && <text x={x(endT) + 10} y={Math.min(Math.max(y(last.p) + 4, padT + 12), H - padB - 2)} fontSize={hero ? 12 : 11} fontWeight="600" fill={INK}>{percent(favored(last.p, side, them)[1])}</text>}
+                {!compact && !final && <text x={x(endT) + 10} y={Math.min(Math.max(y(last.p) + 4, padT + 12), H - padB - 2)} fontSize={hero ? 12 : 11} fontWeight="600" fill={INK}>{percent(favored(last.p, side, them)[1])}</text>}
                 {shown && <>
                     <line x1={x(shown.t)} x2={x(shown.t)} y1={padT} y2={H - padB} stroke={MUTED} strokeWidth="1" />
                     <circle cx={x(shown.t)} cy={y(shown.p)} r="5" fill={INK} stroke={SURFACE} strokeWidth="2" />
@@ -160,6 +176,6 @@ export default function WinProbabilityChart({ series, us, compact = false, hero 
                 {swings.map((i, n) => <Swing key={i} before={points[i - 1]} point={points[i]} index={n} us={side} />)}
             </ol>
         </>}
-        {!compact && <p className="mt-1.5 text-[11.5px] leading-4 text-slate-500">{series.prior === "market" ? "Starts from the betting market’s pregame line (more accurate than our own forecast as a starting point), then updates" : "Courtside’s pregame forecast, updated"} after every score with the time left. It counts points, not possessions, so it doesn’t know who has the ball.{marketLine ? ` The dashed line is ${series.market_source || "the market"}’s price for the same result, minute by minute (spread removed).` : ""}</p>}
+        {!compact && marketLine && <p className="mt-1.5 text-[11.5px] leading-4 text-slate-500">Dashed line: {series.market_source || "the market"}’s price.</p>}
     </figure>;
 }

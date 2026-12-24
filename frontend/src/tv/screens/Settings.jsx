@@ -12,7 +12,7 @@ export default function Settings() {
     return <>
         <ScreenTitle title="Settings" caption="Courtside on the TV" />
         <section className="tv-panel">
-            <h2 className="tv-heading">Watch with Pivot (Mac on)</h2>
+            <h2 className="tv-heading court-slash">Watch with Pivot (Mac on)</h2>
             <p className="mt-2 max-w-[640px] text-[15px] leading-6 text-[var(--tv-muted)]">
                 On a live or finished game that YouTube TV carries, <span className="font-semibold text-[var(--tv-text)]">Watch with Pivot</span> has
                 your Mac open YouTube TV here, find the game, and start it (live games join live; finished ones play from the start),
@@ -21,7 +21,7 @@ export default function Settings() {
             <TvLink to="/" autoFocus focusKey="settings:home" className="tv-button mt-5">Back to Home</TvLink>
         </section>
         <section className="tv-panel mt-5">
-            <h2 className="tv-heading">Using the remote</h2>
+            <h2 className="tv-heading court-slash">Using the remote</h2>
             <dl className="mt-3 grid grid-cols-[120px_1fr] gap-x-6 gap-y-2.5 text-[15px]">
                 {REMOTE.map(([key, text]) => <div key={key} className="contents"><dt className="font-semibold">{key}</dt><dd className="text-[var(--tv-muted)]">{text}</dd></div>)}
             </dl>

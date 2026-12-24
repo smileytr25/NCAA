@@ -12,7 +12,7 @@ const EXPLORE = [
 ];
 
 function Home() {
-    const { data, loading, error } = useApi("/overview", {}, { refreshInterval: 120000 });
+    const { data, loading, error, refresh } = useApi("/overview", {}, { refreshInterval: 120000 });
     const games = data?.recent_games?.length ? data.recent_games : data?.upcoming_games || [];
     const preseason = !data?.recent_games?.length && data?.upcoming_games?.length;
 
@@ -31,7 +31,7 @@ function Home() {
                 </div>
             </section>
 
-            <DataState loading={loading} error={error} skeleton={<SkeletonCards count={4} className="grid gap-3 md:grid-cols-2" />}>
+            <DataState loading={loading} loadingMessage="Loading the latest results and rankings…" error={error} onRetry={refresh} skeleton={<SkeletonCards count={4} className="grid gap-3 md:grid-cols-2" />}>
                 <div className="home-feed">
                     <section className="min-w-0">
                         <SectionHeading title={preseason ? "Preseason schedule" : "Around the country"} caption={preseason ? `Upcoming ${data.season} games` : "Latest final scores"} link="/today" linkText="All games" />
@@ -46,10 +46,10 @@ function Home() {
                         {loading ? <SkeletonRows rows={8} /> : <div className="home-ranks card list overflow-hidden">
                             {!data?.top_25?.length && <p className="p-5 text-sm leading-6 text-slate-400">Rankings appear when a snapshot is available for this season and date.</p>}
                             {data?.top_25?.map((team) => <Link to={`/teams/${encodeURIComponent(team.team)}`} key={team.team} className="list-row min-h-12 py-2">
-                                <span className="w-6 text-right text-[13px] font-semibold tabular-nums text-slate-500">{team.rank}</span>
+                                <span className="w-6 text-right text-sm font-semibold tabular-nums text-slate-300">{team.rank}</span>
                                 <TeamMark name={team.team} src={team.logo_url} size="h-6 w-6" />
                                 <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-slate-100">{team.team}</span>
-                                <span className="text-[13px] tabular-nums text-slate-500">{team.wins}–{team.losses}</span>
+                                <span className="text-sm tabular-nums text-slate-300">{team.wins}–{team.losses}</span>
                             </Link>)}
                         </div>}
                     </section>

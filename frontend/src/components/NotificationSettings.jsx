@@ -59,9 +59,9 @@ export default function NotificationSettings() {
                 <p className="mt-1.5 text-[14px] leading-6 text-slate-400">Upset alerts, close finishes and final scores, delivered to this Mac even when Courtside is closed. Scores are checked every minute.</p>
             </div>
             <label className={`flex items-center gap-3 text-[14px] text-slate-300 ${native ? "cursor-pointer" : "cursor-not-allowed"}`}>
-                <input type="checkbox" role="switch" className="switch disabled:cursor-not-allowed disabled:opacity-40"
+                <input type="checkbox" role="switch" className="switch disabled:cursor-not-allowed disabled:opacity-40" hidden={!settings}
                     checked={on} disabled={!native || !settings || busy} onChange={(event) => toggle(event.target.checked)} />
-                {on ? "On" : "Off"}
+                {settings ? (on ? "On" : "Off") : error ? "Unavailable" : "Loading..."}
             </label>
         </div>
 

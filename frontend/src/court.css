@@ -1,0 +1,70 @@
+/*
+ * The desktop's look (desktop.css), shared by the TV and phone apps: its palette, its two typefaces, and the pieces
+ * both apps draw. Each app keeps its own sizes and layout (tv/tv.css, phone/phone.css). Change a color here when it
+ * changes in desktop.css. A favorite team's colors (--team-*) still win, as on the desktop.
+ */
+@import "@fontsource/barlow-condensed/latin-800-italic.css";
+@import "@fontsource-variable/space-grotesk";
+
+.tv-app, .phone-app {
+    --color-canvas: var(--team-canvas, #080c13);
+    --color-surface: var(--team-surface, #111923);
+    --color-raised: var(--team-raised, #1a2431);
+    --color-surface-hover: var(--team-hover, #263346);
+    --color-accent: var(--team-accent, #ff8444);
+    --color-accent-hover: var(--team-accent-hover, #ffa26b);
+    --color-line: #b6d5ff20;
+    --color-line-strong: #b6d5ff40;
+    --color-slate-400: var(--team-text-400, #b3bfd1);
+    --color-slate-500: var(--team-text-500, #96a7bf);
+    --color-slate-600: var(--team-text-600, #899bb2);
+    --flare: color-mix(in srgb, var(--color-accent) 16%, transparent);
+    --edge: color-mix(in srgb, var(--color-accent) 52%, transparent);
+    --panel: linear-gradient(120deg, #c0ddff08, transparent 54%), var(--color-surface);
+    --live: #ff6b63;
+    color-scheme: dark;
+    background: var(--color-canvas);
+}
+.tv-app body, .phone-app body {
+    font-family: "Space Grotesk Variable", var(--font-sans);
+    color: var(--color-slate-100);
+    background: radial-gradient(ellipse 70% 480px at 76% 0%, #25456540, transparent),
+        linear-gradient(125deg, #accfff04 1px, transparent 1px) 0 0 / 32px 32px, var(--color-canvas);
+}
+
+/* Headlines, scores, and big numbers. Sizes come from where it's used. */
+.court-display { font-family: "Barlow Condensed", Impact, sans-serif; font-style: italic; font-weight: 800; line-height: .96; letter-spacing: 0; }
+.court-label { font-family: var(--font-mono); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+
+/* The two slashes in front of a section's title. */
+.court-slash { position: relative; padding-left: 26px; }
+.court-slash::before {
+    content: ""; position: absolute; left: 3px; top: 50%; width: 14px; height: .8em; transform: translateY(-50%) skew(-22deg);
+    background: repeating-linear-gradient(90deg, var(--color-accent) 0 5px, transparent 5px 9px);
+}
+
+/* A page's drawing (ui/BannerArt), behind the right end of its heading. */
+.court-banner { position: relative; isolation: isolate; border-bottom: 1px solid var(--color-line); }
+.court-banner::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 84px; height: 2px; background: var(--color-accent); box-shadow: 0 0 16px var(--edge); }
+.court-banner .banner-art {
+    position: absolute; z-index: -1; inset: 0 0 0 auto; height: 100%; pointer-events: none; color: #8ab0d9;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 55%); mask-image: linear-gradient(90deg, transparent, #000 55%);
+}
+.banner-art .trace-highlight { stroke: var(--color-accent); stroke-width: 2.5; stroke-dasharray: 1; animation: court-trace 1.2s var(--ease-arrive) backwards; }
+.banner-art .art-point { fill: var(--color-accent); }
+@keyframes court-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* A matchup's own field: each team's color from its side, over the half-court drawing. */
+.court-matchup {
+    position: relative; isolation: isolate; overflow: hidden; box-shadow: inset 0 0 0 1px var(--color-line-strong);
+    background: radial-gradient(ellipse 75% 130% at 0% 0%, color-mix(in srgb, var(--viz-away, #3987e5) 42%, transparent), transparent 72%),
+        radial-gradient(ellipse 75% 130% at 100% 0%, color-mix(in srgb, var(--viz-home, #d95926) 42%, transparent), transparent 72%), var(--color-surface);
+}
+.court-matchup::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("./court.svg") center / auto 170% no-repeat; opacity: .32; }
+
+/* A team's color beside its name in a score line: away's on top, home's below. */
+.court-stripe { position: relative; padding-left: 10px; }
+.court-stripe::before { content: ""; position: absolute; inset: 15% auto 15% 0; width: 3px; border-radius: 4px; background: var(--viz-away); }
+.court-stripe + .court-stripe::before { background: var(--viz-home); }
+
+@media (prefers-reduced-motion: reduce) { .banner-art .trace-highlight { animation: none; } }

@@ -241,7 +241,7 @@ export default function TeamProfile({ chapter, data, season, className = "book-s
         {profile.tags?.length > 0 && <div className="-mt-0.5 flex flex-wrap gap-1">{profile.tags.map((tag, i) => <span key={tag}
             className={`rounded-full px-2 py-[1px] text-[9px] font-semibold ${i === 0 ? "text-[var(--color-on-accent)]" : "text-slate-200 ring-1 ring-line"}`}
             style={i === 0 ? { background: "var(--viz-away)", color: "#fff" } : undefined}>{tag}</span>)}</div>}
-        {profile.thesis && <p className="border-l-2 pl-2 text-[12px] leading-[17px] text-slate-100" style={{ borderColor: "var(--viz-away)" }}>{profile.thesis}</p>}
+        {profile.thesis && <p className="border-l-2 pl-2 text-[14px] leading-6 text-slate-100 print:text-[12px] print:leading-[17px]" style={{ borderColor: "var(--viz-away)" }}>{profile.thesis}</p>}
         {!profile.ranked && <p className="text-[10px] text-slate-500">Percentiles and the March checklist start after {profile.min_games} saved games.</p>}
         <div className="grid grid-cols-6 gap-1.5">
             {kp ? <>

@@ -50,6 +50,32 @@ def read_status(season):
         return None
 
 
+def updater_status(season, active_season, now=None):
+    last_run = read_status(season)
+    interval = interval_seconds()
+    state = 'waiting'
+    if not enabled():
+        state = 'disabled'
+    elif season != active_season:
+        state = 'archived'
+    else:
+        try:
+            with LOCK_PATH.open('r') as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            state = 'running'
+        except OSError:
+            pass
+        if state != 'running' and last_run:
+            try:
+                finished = datetime.fromisoformat(last_run['finished_at'])
+                age = ((now or datetime.now(timezone.utc)) - finished).total_seconds()
+                state = 'stale' if age > interval * 2 else 'current'
+            except (TypeError, ValueError, KeyError):
+                state = 'waiting'
+    return dict(enabled=enabled(), every_minutes=interval // 60, last_run=last_run, state=state)
+
+
 def run_once(season=None, build=None):
     """Build any missing pages for the season. Returns the result, or None when another process holds the lock."""
     from utility.util import arizona_today, get_season

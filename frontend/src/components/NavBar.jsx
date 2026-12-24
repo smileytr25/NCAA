@@ -15,7 +15,7 @@ import { usePopover } from "./ui/usePopover";
 
 const ICONS = {
     "/": House, "/today": CalendarDays, "/teams": Shield, "/players": Users, "/stats": BarChart3,
-    "/rankings": ListOrdered, "/bracketology": Trophy, "/march-lab": NotebookPen, "/conferences": LayoutGrid,
+    "/timeline": CalendarDays, "/rankings": ListOrdered, "/bracketology": Trophy, "/march-lab": NotebookPen, "/conferences": LayoutGrid,
     "/matchup": ArrowLeftRight, "/scouting": Binoculars, "/watchlists": Bookmark, "/booklet": BookOpen, "/model-evaluation": Target, "/settings": Settings,
 };
 
@@ -27,7 +27,7 @@ function shortDate(value) {
 
 const groups = [
     ["Courtside", ["/", "/today", "/teams", "/players"]],
-    ["Season", ["/stats", "/rankings", "/conferences", "/bracketology", "/march-lab"]],
+    ["Season", ["/timeline", "/stats", "/rankings", "/conferences", "/bracketology", "/march-lab"]],
     ["Research", ["/matchup", "/scouting", "/watchlists", "/booklet", "/model-evaluation"]],
 ];
 const labels = new Map(NAV_LINKS.map(([label,to])=>[to,label]));
@@ -142,7 +142,7 @@ export default function NavBar() {
                 <NavLink to="/" aria-label="Courtside home" className="court-brand mr-3 flex h-9 items-center rounded-lg px-1.5 text-[17px] font-semibold tracking-[-0.02em] text-slate-100 lg:-ml-1.5">{favoriteTeam?.logo ? <img src={favoriteTeam.logo} alt="" className="mr-2 h-7 w-7 object-contain" /> : <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" className="mr-2 text-accent" fill="currentColor"><circle cx="16" cy="16" r="15"/><path stroke="var(--color-on-accent)" strokeWidth="2" fill="none" transform="rotate(-38 16 16)" d="M16 1v30M1 16h30M6 5q12 11 0 22M26 5q-12 11 0 22"/></svg>}Courtside</NavLink>
                 <QuickFind icons={ICONS} />
                 <div className="ml-auto flex items-center gap-1.5">
-                    <EspnUpdateTimer className="mr-2 hidden lg:flex" />
+                    <EspnUpdateTimer className="mr-2 hidden md:flex" />
                     <ViewingContext />
                     <PivotLauncher />
                     <IconButton as={NavLink} to="/settings" icon={Settings} label="Settings" />

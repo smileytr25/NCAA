@@ -133,3 +133,13 @@ test('notebook search ignores case, punctuation and accents and checks both team
     assert.ok(notebookEntryMatches(game, '   '));
     assert.ok(matchesNotebookSearch('san jose', 'San José State'));
 });
+
+test("Film room search includes unranked matchups and excludes saved, watched and discarded games", async () => {
+    const { availableFilm, gameId } = await import("../src/lib/marchNotebook.js");
+    const games = ["Auburn", "Cal Poly", "Tennessee Tech", "Northern Illinois"].map(home_team => ({
+        date: "2026-12-12", away_team: "Arizona", home_team, away_kenpom_rank: 7, home_kenpom_rank: 250,
+    }));
+    const entries = { [gameId(games[0])]: { watched: false }, [gameId(games[1])]: { watched: true } };
+    assert.deepEqual(availableFilm(games, entries, [gameId(games[2])], { curated: false }), [games[3]]);
+    assert.deepEqual(availableFilm(games, entries, [gameId(games[2])]), []);
+});

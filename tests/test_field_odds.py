@@ -131,3 +131,24 @@ class ProjectedSeasonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CommitteeTests(unittest.TestCase):
+    def test_net_torvik_ap_and_schedule_each_influence_quality(self):
+        import numpy as np
+        from utility.field_odds import committee_quality
+        eff = np.array([20.0])
+        baseline = committee_quality([{}], eff, None)[0]
+        for row, net, sos in [({}, 4, None), ({"trank": 4}, None, None),
+                              ({"ap_rank": 4}, None, None), ({}, None, 4)]:
+            self.assertLess(committee_quality([row], eff, net, sos)[0], baseline)
+        for ignored in ({"ap_rank": 32}, {"trank": 3, "trank_age": 30}):
+            self.assertEqual(committee_quality([ignored], eff, None)[0], baseline)
+
+    def test_completed_league_is_not_played_twice(self):
+        teams, played, remaining = league()
+        p = project_season(teams, played, remaining, champions={"Conf 0":"C0-T0"})
+        for k in range(8):
+            team = p["teams"][f"C0-T{k}"]
+            self.assertEqual(team["record"], team["regular_season_record"])
+            self.assertIsNone(team["projected_tournament_wins"])

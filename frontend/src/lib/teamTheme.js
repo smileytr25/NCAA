@@ -82,5 +82,5 @@ export function applyTeamTheme(team) {
     document.documentElement.dataset.favoriteTeam = team?.id || "default";
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) { meta = document.createElement("meta"); meta.name = "theme-color"; document.head.append(meta); }
-    meta.content = palette?.canvas || "#0b0b0d";
+    meta.content = palette?.canvas || "#080c13";
 }

@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Route, Routes, useLocation, useNavigationType, NavLink } from "react-router-dom";
-import { CalendarDays, House, ListOrdered, NotebookPen, Settings as SettingsIcon, Shield, Trophy } from "lucide-react";
+import { CalendarDays, Film, House, ListOrdered, NotebookPen, Settings as SettingsIcon, Shield, Trophy } from "lucide-react";
 import "./tv.css";
 import { TimepointContext } from "../context/timepoint";
 import { TeamColorsProvider } from "../context/TeamColorsContext";
@@ -20,17 +20,20 @@ import Game from "./screens/Game";
 import Rankings from "./screens/Rankings";
 import Forecast from "./screens/Forecast";
 import MarchLab from "./screens/MarchLab";
+import Timeline from "./screens/Timeline";
 import { useApi } from "../hooks/useApi";
 import { nativeNotebook } from "./native";
 import Teams from "./screens/Teams";
 import Team from "./screens/Team";
 import Settings from "./screens/Settings";
+import BallMark from "./BallMark";
 import { Message, TvLink } from "./ui";
 
 const NAV = [
     ["/", House, "Home"],
     ["/games", CalendarDays, "Games"],
     ["/rankings", ListOrdered, "Rankings"],
+    ["/timeline", Film, "Season Timeline"],
     ["/forecast", Trophy, "Season Forecast"],
     ["/teams", Shield, "Teams"],
 ];
@@ -66,15 +69,12 @@ function Rail() {
     // March Lab's saved games: from the Mac's server, or the copy the TV app keeps for when the Mac is off.
     const { data: notebook } = useApi("/march/notebook");
     const [onTv] = useState(() => Object.keys(nativeNotebook()?.entries || {}).length > 0);
-    const nav = notebook || onTv ? [...NAV.slice(0, 4), ["/march-lab", NotebookPen, "March Lab"], ...NAV.slice(4)] : NAV;
+    const nav = notebook || onTv ? [...NAV.slice(0, 5), ["/march-lab", NotebookPen, "March Lab"], ...NAV.slice(5)] : NAV;
     const current = (path) => (path === "/" ? pathname === "/" : pathname.startsWith(path));
     return <nav className="tv-rail" aria-label="Courtside" data-focus-group data-focus-entry='[aria-current="page"]'>
         <div className="tv-rail-brand">
-            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" className="flex-none">
-                <circle cx="13" cy="13" r="12" fill="#ff8a3d" />
-                <path d="M13 1v24M1 13h24M5 4.5c4 4.5 4 12.5 0 17M21 4.5c-4 4.5-4 12.5 0 17" stroke="#141417" strokeWidth="1.6" fill="none" />
-            </svg>
-            <span>Courtside</span>
+            <BallMark size={26} />
+            <span className="court-display">Courtside</span>
         </div>
         {nav.map(([path, Icon, label]) => <NavLink key={path} to={path} end={path === "/"} className="tv-rail-link tv-focusable" data-focus-key={`rail:${path}`}
             aria-current={current(path) ? "page" : undefined}>
@@ -142,7 +142,7 @@ function FocusKeeper() {
 
 function NotFound() {
     return <Message title="This screen isn’t on the TV" action={<TvLink to="/" className="tv-button tv-primary" autoFocus>Go home</TvLink>}>
-        Courtside on the TV has the games, rankings, and teams. The rest is on the Mac.
+        Courtside on the TV has the games, rankings, season timeline, forecast, and teams. The rest is on the Mac.
     </Message>;
 }
 
@@ -163,6 +163,7 @@ export default function TvApp() {
                         <Route path="/games" element={<Games today={today} />} />
                         <Route path="/games/:gameid" element={<Game />} />
                         <Route path="/rankings" element={<Rankings />} />
+                        <Route path="/timeline" element={<Timeline />} />
                         <Route path="/forecast" element={<Forecast />} />
                         <Route path="/march-lab" element={<MarchLab />} />
                         <Route path="/teams" element={<Teams />} />

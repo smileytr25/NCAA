@@ -1,0 +1,167 @@
+{
+  "season": "2026-27",
+  "credit": "ESPN",
+  "usage": "Remote editorial portraits from ESPN game box scores. Rights remain with the respective owners. No redistribution or reuse license implied. No game-action attribution.",
+  "photos": [
+    {
+      "player": "DeWayne Brown II",
+      "team": "Tennessee",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5142710.png",
+      "alt": "DeWayne Brown II, Tennessee player portrait",
+      "sha256": "61337f4d9886f2b0ae2dff4da7770be03ffdff8639f63898d04b19e925840171"
+    },
+    {
+      "player": "John Blackwell",
+      "team": "Duke",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5103630.png",
+      "alt": "John Blackwell, Duke player portrait",
+      "sha256": "4adad8682b2d85ad68ee882c87cd93a5122c0e362de26dda77b74ec4ada5e847"
+    },
+    {
+      "player": "Cayden Boozer",
+      "team": "Duke",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5041937.png",
+      "alt": "Cayden Boozer, Duke player portrait",
+      "sha256": "fcef62b9cf13e41939ca2bb2115b416411c5ebbbd39ed7fc6a8486a95a2eb3fe"
+    },
+    {
+      "player": "Dedan Thomas Jr.",
+      "team": "Houston",
+      "available": "2026-11-23",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4873093.png",
+      "alt": "Dedan Thomas Jr., Houston player portrait",
+      "sha256": "bbe943b0487b597dd763d4e0688e82e949bfc44015ae2de4dfd1254597a90f93"
+    },
+    {
+      "player": "Mercy Miller",
+      "team": "Houston",
+      "available": "2026-11-23",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4873086.png",
+      "alt": "Mercy Miller, Houston player portrait",
+      "sha256": "27bca0570e4468e320c1e4312fcdae134114ac2b44735d46e58c92e105be8363"
+    },
+    {
+      "player": "Andrej Stojakovic",
+      "team": "Illinois",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5175007.png",
+      "alt": "Andrej Stojakovic, Illinois player portrait",
+      "sha256": "41ae8ab0820e81d816baeb5b14c5507ca97d36acf9b2f2d6c491d3b171fa95de"
+    },
+    {
+      "player": "Karter Knox",
+      "team": "Louisville",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4869777.png",
+      "alt": "Karter Knox, Louisville player portrait",
+      "sha256": "b50c79b4beac3ed04b46be9d9375a83f2506a53ab9d987e9613debb0f09c9fc4"
+    },
+    {
+      "player": "Seth Trimble",
+      "team": "Louisville",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4712836.png",
+      "alt": "Seth Trimble, Louisville player portrait",
+      "sha256": "e10cf690d337d2f1f9258d26b3c1f2582b237ad9d9bfa84dc4ab53a2f630f697"
+    },
+    {
+      "player": "Jeremy Dent-Smith",
+      "team": "Saint Mary's",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5189814.png",
+      "alt": "Jeremy Dent-Smith, Saint Mary's player portrait",
+      "sha256": "e982c3973bfa6efee21767a7d25b2956601a6a6a300a0ad99c9aaf3cb3d13eff"
+    },
+    {
+      "player": "Jeremy Fears Jr.",
+      "team": "Michigan State",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4711255.png",
+      "alt": "Jeremy Fears Jr., Michigan State player portrait",
+      "sha256": "15096455ba2e129e0d2e0c157c3263ad4f078fcf02b9ac06b205c27d85c10e7e"
+    },
+    {
+      "player": "Ivan Kharchenkov",
+      "team": "Arizona",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5311896.png",
+      "alt": "Ivan Kharchenkov, Arizona player portrait",
+      "sha256": "471779a2eeee41779384f1bff456b8e9fdca93acd6cb63b047d59d2a29c1c9d7"
+    },
+    {
+      "player": "Milan Momcilovic",
+      "team": "Kentucky",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4848637.png",
+      "alt": "Milan Momcilovic, Kentucky player portrait",
+      "sha256": "5ba8461c20c24ecf7dd43745645ca81ee72912477078ee3a7ff23c1b1aed86fe"
+    },
+    {
+      "player": "Jayden Reid",
+      "team": "Memphis",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4895746.png",
+      "alt": "Jayden Reid, Memphis player portrait",
+      "sha256": "193c304e3a7463eb8315e83ade6d37b59be46c30d545f1ed1eccad43066130a4"
+    },
+    {
+      "player": "Thomas Haugh",
+      "team": "Florida",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5080489.png",
+      "alt": "Thomas Haugh, Florida player portrait",
+      "sha256": "81bf42a2e9a6b0e4cbd5a4c15b517ea5b662a0221f2c46eee4a3d951ef73587f"
+    },
+    {
+      "player": "Braylon Mullins",
+      "team": "UConn",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5196916.png",
+      "alt": "Braylon Mullins, UConn player portrait",
+      "sha256": "a05f844ceca6eb224de885c50b6dabd6220c8893e558d61a4fc34a4708205819"
+    },
+    {
+      "player": "Moustapha Thiam",
+      "team": "Michigan",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5149078.png",
+      "alt": "Moustapha Thiam, Michigan player portrait",
+      "sha256": "f8427810fcae6ad9749642bfab9c1307ef24b0f09b204141bcb7c6aefb767531"
+    },
+    {
+      "player": "Isaiah Johnson",
+      "team": "Texas",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5254159.png",
+      "alt": "Isaiah Johnson, Texas player portrait",
+      "sha256": "73122bc46a85339555f4db31a85dcad79fd7024362b8bb15ee43dcedd0df564c"
+    },
+    {
+      "player": "Trent Perry",
+      "team": "UCLA",
+      "available": "2026-11-09",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5060706.png",
+      "alt": "Trent Perry, UCLA player portrait",
+      "sha256": "a99ddc4a53d0410c346c3aba1a45dbb9e1e7c342f83f67daa10dd60a0405b992"
+    },
+    {
+      "player": "Keyshawn Hall",
+      "team": "St. John's (NY)",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5075625.png",
+      "alt": "Keyshawn Hall, St. John's (NY) player portrait",
+      "sha256": "22809b870ac0c5536992a52c26d2e974f8e9798bc5e2b2a3b6b44e7673e12e67"
+    },
+    {
+      "player": "Cruz Davis",
+      "team": "Texas Tech",
+      "available": "2026-11-02",
+      "src": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5107198.png",
+      "alt": "Cruz Davis, Texas Tech player portrait",
+      "sha256": "e9f06688dc20fbc407eb4793dd635843e9d5e18996817d0abc5730dfdca3e4c3"
+    }
+  ]
+}

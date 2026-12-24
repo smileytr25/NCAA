@@ -132,7 +132,7 @@
     .stat { padding: 16px 18px 18px; min-width: 0; }
     .stat-label { font-size: 13px; line-height: 1.35; color: var(--color-slate-400); }
     .stat-value { margin-top: 6px; font-size: 26px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; color: var(--color-slate-100); font-variant-numeric: tabular-nums; }
-    .stat-detail { margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--color-slate-500); }
+    .stat-detail { margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--color-slate-500); }
 
     /* Lists ----------------------------------------------------------- */
     .list { display: flex; flex-direction: column; }
@@ -314,7 +314,7 @@
     .data-table td { height: 52px; padding: 6px 14px; color: var(--color-slate-300); }
     .data-table tbody tr { transition: background-color 120ms var(--ease-out); }
     .data-table tbody tr + tr td { box-shadow: inset 0 1px 0 var(--color-line); }
-    .data-table tbody tr:hover { background: rgb(255 255 255 / 0.03); }
+    .data-table tbody tr:hover { background: var(--row-hover, rgb(255 255 255 / 0.03)); }
     .data-table .num { text-align: right; }
     .data-table .strong { color: var(--color-slate-100); font-weight: 600; }
     .data-table .muted { color: var(--color-slate-500); }
@@ -545,7 +545,7 @@ html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(inp
     .pivot-button::before { --pivot-angle: 140deg; }
 }
 
-/* Analytics booklet: print a chapter as dark text on white, one game per page. */
+/* Analytics booklet: print each chapter in dark text on white, flowing across sheets. */
 .print-only { display: none; }
 @media print {
     :root, html {
@@ -559,7 +559,7 @@ html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(inp
     header, nav, footer, .no-print, .no-print-toggle, .pivot-button, .companion-panel { display: none !important; }
     .print-only { display: block; }
     .booklet-grid { display: block !important; }
-    .booklet-page { break-before: page; box-shadow: none !important; }
+    .booklet-page { box-shadow: none !important; }
     .booklet-chapter-head { break-after: avoid; }
     figure, table, dl { break-inside: avoid; }
 }

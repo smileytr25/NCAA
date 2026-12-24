@@ -254,6 +254,60 @@ final class PivotPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+/// The window's title-bar band. The web view fills the window (``.fullSizeContentView``) and takes every click, so
+/// nothing was left to drag the window by; this transparent strip sits over the empty band the page reserves at its
+/// top (``.desktop-app .app-header`` and ``.pivot-titlebar`` padding) and moves the window, or zooms it on a double
+/// click as the system setting says. The traffic-light buttons stay above it.
+final class WindowDragStrip: NSView {
+    static let height: CGFloat = 28
+
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        if event.clickCount == 2 {
+            titleBarDoubleClick(window)
+        } else {
+            window.performDrag(with: event)
+        }
+    }
+
+    /// ``content`` filling a new view, with the strip across its top edge.
+    static func wrap(_ content: NSView) -> NSView {
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        content.frame = container.bounds
+        content.autoresizingMask = [.width, .height]
+        container.addSubview(content)
+        let strip = WindowDragStrip(frame: NSRect(x: 0, y: container.bounds.height - height,
+                                                  width: container.bounds.width, height: height))
+        strip.autoresizingMask = [.width, .minYMargin]
+        container.addSubview(strip)
+        return container
+    }
+}
+
+/// A web view that remembers its latest mouse-down, so the page can ask to drag the window by its header
+/// (``handle(action: "drag")``): a click on empty header space sends that message while the button is still down,
+/// and ``NSWindow.performDrag`` takes over from that event.
+final class CourtsideWebView: WKWebView {
+    static var lastMouseDown: NSEvent?
+
+    override func mouseDown(with event: NSEvent) {
+        Self.lastMouseDown = event
+        super.mouseDown(with: event)
+    }
+}
+
+/// The double-click action the user chose for title bars (System Settings > Desktop & Dock).
+func titleBarDoubleClick(_ window: NSWindow) {
+    switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+    case "Minimize": window.miniaturize(nil)
+    case "None": break
+    default: window.zoom(nil)
+    }
+}
+
 // MARK: - App
 
 @MainActor
@@ -292,7 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             window.print = () => window.webkit.messageHandlers.courtside.postMessage({ action: "print" });
             """, injectionTime: .atDocumentStart, forMainFrameOnly: false))
 
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView = CourtsideWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -307,7 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.titlebarAppearsTransparent = true
         window.backgroundColor = NSColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1)
         window.minSize = NSSize(width: 720, height: 480)
-        window.contentView = webView
+        window.contentView = WindowDragStrip.wrap(webView)
         window.center()
         window.setFrameAutosaveName("CourtsideMain")
         window.makeKeyAndOrderFront(nil)
@@ -424,29 +478,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         html, body { margin: 0; height: 100%; background: var(--bg); color: #f5f5f7; overflow: hidden;
                      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; -webkit-user-select: none; cursor: default; }
         body { display: grid; place-items: center; }
-        .court { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; animation: fade 1.6s .2s var(--ease) forwards;
-                 -webkit-mask-image: radial-gradient(ellipse 34% 42% at 50% 50%, transparent 35%, #000 100%); }
-        .court path, .court circle, .court line { fill: none; stroke: rgb(255 255 255 / .055); stroke-width: 1.5; vector-effect: non-scaling-stroke;
-                     stroke-dasharray: 3000; stroke-dashoffset: 3000; animation: draw 2.4s .25s var(--ease) forwards; }
-        .glow { position: fixed; left: 50%; top: 46%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%;
-                background: radial-gradient(circle, rgb(255 138 61 / .20), rgb(255 138 61 / .05) 42%, transparent 68%);
-                opacity: 0; transform: scale(.7); animation: glow-in 1.4s var(--ease) forwards, breathe 4.2s 1.4s ease-in-out infinite; }
+        body { background: radial-gradient(ellipse 48% 54% at 50% 37%, #241b18, transparent 80%), #090a0e; }
+        .floor { position: fixed; inset: 0; perspective: 85vh; pointer-events: none;
+                 -webkit-mask-image: radial-gradient(ellipse 75% 40% at 50% 66%, transparent 14%, #000 56%, transparent); }
+        .court { position: absolute; width: 114vw; height: 60vw; left: -7vw; top: calc(65% - 30vw);
+                 transform: rotateX(62deg); animation: settle 1.65s var(--ease); fill: none; stroke: #ffab6828; stroke-width: 1.6; }
+        @keyframes settle { from { transform: rotateX(76deg) translateZ(-70px); opacity: 0; } }
         main { position: relative; display: flex; flex-direction: column; align-items: center; transition: opacity .42s ease, transform .42s var(--ease), filter .42s ease; }
         main.out { opacity: 0; transform: scale(1.04); filter: blur(6px); }
-        .mark { position: relative; width: 108px; height: 108px; margin-bottom: 30px; }
-        .float { animation: float 3.2s 1.5s ease-in-out infinite; }
-        .ball { width: 108px; height: 108px; display: block; opacity: 0; transform: scale(.55); filter: blur(8px);
-                animation: pop .9s .05s var(--ease) forwards; }
-        .spin { transform-origin: 60px 60px; animation: spin 14s 1.4s linear infinite; }
-        .seam { fill: none; stroke: #141417; stroke-width: 4.2; stroke-linecap: round; stroke-dasharray: 200; stroke-dashoffset: 200;
-                animation: draw 1s var(--ease) forwards; }
-        .seam:nth-of-type(1) { animation-delay: .45s } .seam:nth-of-type(2) { animation-delay: .55s }
-        .seam:nth-of-type(3) { animation-delay: .65s } .seam:nth-of-type(4) { animation-delay: .75s }
-        .shadow { position: absolute; left: 50%; bottom: -22px; width: 70px; height: 10px; margin-left: -35px; border-radius: 50%;
-                  background: radial-gradient(rgb(0 0 0 / .55), transparent 70%); opacity: 0; animation: fade .8s .5s forwards, shadow 3.2s 1.5s ease-in-out infinite; }
-        h1 { margin: 0; font-size: 40px; font-weight: 650; letter-spacing: -0.035em; line-height: 1; display: flex; overflow: hidden; padding-bottom: 4px; }
+        .logo { width: min(112px, 21vh); margin-bottom: 25px; overflow: visible; }
+        .logo path { transform-box: fill-box; transform-origin: center; animation: fold .95s var(--ease) backwards; }
+        .logo .top { --offset: -90px; --angle: -62deg; animation-delay: .1s; }
+        .logo .bottom { --offset: 90px; --angle: 62deg; animation-delay: .16s; }
+        @keyframes fold {
+          from { opacity: 0; transform: perspective(800px) translateY(var(--offset, 0px)) rotateX(var(--angle, 0deg)) scale(.76); }
+          to { opacity: 1; transform: perspective(800px) translateY(0) rotateX(0deg) scale(1); }
+        }
+        h1 { margin: 0; font-size: 46px; font-weight: 650; letter-spacing: -0.035em; line-height: 1; display: flex; overflow: hidden; padding-bottom: 4px; }
         h1 span { display: inline-block; opacity: 0; transform: translateY(105%); animation: rise .8s calc(.75s + var(--i) * 45ms) var(--ease) forwards; }
-        .tag { margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: rgb(255 255 255 / .38);
+        .tag { margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: rgb(255 255 255 / .68);
                opacity: 0; animation: fade .9s 1.3s var(--ease) forwards; }
         .progress { position: relative; width: 168px; height: 2px; margin-top: 44px; border-radius: 2px; background: rgb(255 255 255 / .07); overflow: hidden;
                     opacity: 0; animation: fade .8s 1.45s var(--ease) forwards; }
@@ -460,38 +510,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         .hint { position: fixed; bottom: 36px; left: 0; right: 0; text-align: center; font-size: 12px; color: rgb(255 255 255 / .32);
                 opacity: 0; transition: opacity 1s ease; }
         .hint.show { opacity: 1; }
-        @keyframes draw { to { stroke-dashoffset: 0; } }
         @keyframes fade { to { opacity: 1; } }
-        @keyframes pop { to { opacity: 1; transform: scale(1); filter: blur(0); } }
         @keyframes rise { to { opacity: 1; transform: translateY(0); } }
-        @keyframes spin { to { transform: rotate(360deg); } }
-        @keyframes float { 50% { transform: translateY(-7px); } }
-        @keyframes shadow { 50% { transform: scale(.78); opacity: .55; } }
-        @keyframes glow-in { to { opacity: 1; transform: scale(1); } }
-        @keyframes breathe { 50% { transform: scale(1.08); opacity: .8; } }
         @keyframes sweep { from { transform: translateX(-110%); } to { transform: translateX(250%); } }
         @media (prefers-reduced-motion: reduce) {
-          *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
-          .progress::after { left: 29%; }
+          *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+          .progress::after { left: 29%; animation: none !important; }
         }
         </style></head><body>
-        <svg class="court" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <line x1="0" y1="450" x2="1440" y2="450"/><circle cx="720" cy="450" r="120"/><circle cx="720" cy="450" r="36"/>
-          <path d="M0 210 H190 V690 H0"/><path d="M190 330 A120 120 0 0 1 190 570"/><path d="M0 70 H90 A380 380 0 0 1 90 830 H0"/>
-          <path d="M1440 210 H1250 V690 H1440"/><path d="M1250 330 A120 120 0 0 0 1250 570"/><path d="M1440 70 H1350 A380 380 0 0 0 1350 830 H1440"/>
-        </svg>
-        <div class="glow"></div>
+        <div class="floor" aria-hidden="true">
+          <svg class="court" viewBox="0 0 940 500">
+            <defs>
+              <pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse">
+                <path d="M0 25V0H25" stroke="#ffbd821c"/>
+              </pattern>
+              <g id="key">
+                <path d="M0 190H190V310H0 M0 35H98A221 221 0 0 1 98 465H0 M40 220V280"/>
+                <circle cx="190" cy="250" r="60"/><circle cx="52" cy="250" r="8"/>
+              </g>
+            </defs>
+            <rect width="940" height="500" fill="url(#grid)"/>
+            <use href="#key"/><use href="#key" transform="translate(940 0) scale(-1 1)"/>
+            <path d="M470 0V500"/><circle cx="470" cy="250" r="60"/>
+          </svg>
+        </div>
         <main id="main">
-          <div class="mark"><div class="float">
-            <svg class="ball" viewBox="0 0 120 120" aria-hidden="true">
-              <defs><clipPath id="clip"><circle cx="60" cy="60" r="50"/></clipPath>
-                <radialGradient id="shade" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffb07a"/><stop offset=".55" stop-color="#ff8a3d"/><stop offset="1" stop-color="#e0661f"/></radialGradient></defs>
-              <g class="spin"><circle cx="60" cy="60" r="50" fill="url(#shade)"/>
-                <g clip-path="url(#clip)">
-                  <path class="seam" d="M60 10 V110"/><path class="seam" d="M10 60 H110"/>
-                  <path class="seam" d="M-22.7 2.3 A57.7 57.7 0 0 1 -22.7 117.7"/><path class="seam" d="M142.7 2.3 A57.7 57.7 0 0 0 142.7 117.7"/>
-                </g></g>
-            </svg></div><div class="shadow"></div></div>
+          <svg class="logo" viewBox="-300 -300 600 600" aria-hidden="true">
+            <path fill="#b93e18" d="M-236 -146 L-90 -64 V64 L-236 146Z"/>
+            <path class="bottom" fill="#ff692c" d="M-236 146 L14 288 264 146 118 63 14 122 -90 63Z"/>
+            <path class="top" fill="#ff9952" d="M-236 -146 L14 -288 264 -146 118 -63 14 -122 -90 -63Z"/>
+          </svg>
           <h1 aria-label="Courtside">\(letters)</h1>
           <p class="tag">College basketball, studied</p>
           <div class="progress" role="progressbar" aria-label="Starting Courtside"></div>
@@ -546,6 +594,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func handle(action: String, body: [String: Any] = [:]) {
         switch action {
+        case "drag":
+            // Only while the press that sent it is still held: a late message must not start a drag on its own.
+            if let event = CourtsideWebView.lastMouseDown, let window = event.window, NSEvent.pressedMouseButtons & 1 == 1 {
+                window.performDrag(with: event)
+            }
+        case "titlebar-double-click":
+            if let window = CourtsideWebView.lastMouseDown?.window { titleBarDoubleClick(window) }
         case "notifications":
             let enabled = body["enabled"] as? Bool ?? false
             if !enabled {
@@ -789,12 +844,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
         configuration.userContentController.add(ScriptBridge(self), name: "courtside")
-        let web = WKWebView(frame: .zero, configuration: configuration)
+        let web = CourtsideWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.setValue(false, forKey: "drawsBackground")
         if #available(macOS 13.3, *) { web.isInspectable = true }
-        panel.contentView = web
+        panel.contentView = WindowDragStrip.wrap(web)
         pivotWebView = web
         return panel
     }

@@ -1,4 +1,5 @@
 """Shared exact/alias matching for imported US game broadcast listings."""
+from collections import defaultdict
 import re
 import unicodedata
 from urllib.parse import urlparse
@@ -38,10 +39,12 @@ def safe_espn_url(value):
 
 def attach_broadcasts(games, listings, mappings, score_cutoff=None):
     aliases = alias_index(mappings)
+    by_date = defaultdict(list)
+    for row in listings:
+        by_date[str(row["game_date"])[:10]].append(row)
     for game in games:
-        matches = [row for row in listings
-                   if str(row['game_date'])[:10] == str(game['date'])[:10]
-                   and pair_matches(game['away_team'], game['home_team'], row['away_team'], row['home_team'], aliases)]
+        matches = [row for row in by_date[str(game["date"])[:10]]
+                   if pair_matches(game['away_team'], game['home_team'], row['away_team'], row['home_team'], aliases)]
         # Multiple source events for the same pair/date are ambiguous (e.g. a
         # doubleheader). Do not attach a potentially incorrect watch listing.
         listing = matches[0] if len(matches) == 1 else None

@@ -46,7 +46,7 @@ test('film and saved games show the listed broadcast and the shared source link'
             assert.match(html, /Pushes the tempo/);
             assert.match(html, /Neutral floor/);
 
-            assert.match(html, /Listed broadcast/);
+            assert.match(html, /Aired on/);
             assert.match(html, /ESPN\+/);
             assert.match(html, /href="https:\/\/www.espn.com\/game\/123"/);
             assert.doesNotMatch(html, /Original listing|Worth a watch|Film 0|A test of contrasting styles|Three-game sample/);

@@ -6,6 +6,7 @@ export const PRIMARY_NAV = [
 ];
 
 export const SECONDARY_NAV = [
+    ["Season Timeline", "/timeline"],
     ["Conferences", "/conferences"], ["Matchup lab", "/matchup"],
     ["Scouting", "/scouting"], ["Watchlists", "/watchlists"], ["Analytics booklet", "/booklet"], ["Model evaluation", "/model-evaluation"],
 ];

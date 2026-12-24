@@ -35,7 +35,7 @@ function Teams() {
                         <TeamMark name={row.team} src={row.logo_url} size="h-9 w-9" />
                         <span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-semibold text-slate-100">{row.team}</span><span className="block truncate text-[13px] text-slate-500">{row.conference}</span></span>
                         </Link>
-                        <button className="icon-btn" type="button" title={"Compare "+row.team} aria-label={"Compare "+row.team}
+                        <button className="icon-btn min-h-10 min-w-10" type="button" title={`${picked.includes(row.team) ? "Remove from" : "Add to"} Compare: ${row.team}`} aria-label={`${picked.includes(row.team) ? "Remove from" : "Add to"} Compare: ${row.team}`}
                             aria-pressed={picked.includes(row.team)} disabled={picked.length===2 && !picked.includes(row.team)} onClick={()=>toggle(row.team)}>
                             {picked.includes(row.team) ? <Check size={17}/> : <Plus size={17}/>}
                         </button>

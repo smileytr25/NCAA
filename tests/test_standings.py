@@ -65,7 +65,7 @@ class RankingsRouteTests(unittest.TestCase):
                   _query=query, jsonify=lambda x: x, _logo_sql=lambda _: 'NULL',
                   _conference_source_sql=lambda _: 'conferences c',
                   _attach_standings_records=records,
-                  _canonicalize_rankings=lambda rows, source: [dict(r, team='Iowa State', logo_url='logo') for r in rows])
+                  _canonicalize_rankings=lambda rows, source, **_: [dict(r, team='Iowa State', logo_url='logo') for r in rows])
         exec(compile(ast.Module(body=[route], type_ignores=[]), 'api.py', 'exec'), ns)
         return ns['rankings']
 

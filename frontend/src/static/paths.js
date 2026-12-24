@@ -11,7 +11,7 @@ const segment = (value) => {
 
 /** The data file for an API ``path`` and ``params``, relative to the site's ``data/``; null when none is published. */
 export function staticFile(path, params = {}) {
-    const fixed = { "/overview": "overview.json", "/teams": "teams.json", "/team-colors": "team-colors.json", "/bracket/tournament": "bracket.json" };
+    const fixed = { "/timeline": "timeline.json", "/overview": "overview.json", "/teams": "teams.json", "/team-colors": "team-colors.json", "/bracket/tournament": "bracket.json" };
     if (fixed[path]) return fixed[path];
     if (path === "/rankings") return `rankings/${["ap", "net", "kenpom"].includes(params.source) ? params.source : "net"}.json`;
     if (path === "/games/day") return /^\d{4}-\d{2}-\d{2}$/.test(params.date || "") ? `days/${params.date}.json` : null;

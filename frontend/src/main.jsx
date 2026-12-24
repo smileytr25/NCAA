@@ -16,6 +16,17 @@ if (window.webkit?.messageHandlers?.courtside) {
   const syncFullScreen = () => root.classList.toggle("desktop-fullscreen", window.outerHeight >= window.screen.height - 1);
   syncFullScreen();
   window.addEventListener("resize", syncFullScreen);
+  // The header (and Pivot's title bar) moves the window, like a title bar: press on any empty part of it and drag.
+  // Links, buttons, fields and open menus keep their clicks. The app does the drag (CourtsideWebView in Courtside.swift).
+  const DRAG_AREAS = ".app-header, .pivot-titlebar";
+  const INTERACTIVE = "a, button, input, select, textarea, label, summary, [role='button'], [role='combobox'], [role='menu'], [role='menuitem'], [role='listbox'], [role='option'], [role='tab'], [contenteditable], .popover";
+  const dragTarget = (event) => event.button === 0 && event.target instanceof Element
+    && event.target.closest(DRAG_AREAS) && !event.target.closest(INTERACTIVE);
+  document.addEventListener("mousedown", (event) => {
+    if (!dragTarget(event)) return;
+    event.preventDefault();
+    window.webkit.messageHandlers.courtside.postMessage({ action: event.detail === 2 ? "titlebar-double-click" : "drag" });
+  });
 }
 
 // The Google TV app (tv/) gets its own interface, built for a remote (src/tv), loaded only there.

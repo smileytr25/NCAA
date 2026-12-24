@@ -13,6 +13,7 @@ function Conferences() {
         <DataState loading={namesLoading} error={namesError} skeleton={<SkeletonRows rows={10} />}>
             <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={10} />} empty={data?.rows?.length === 0 ? "No conference games are available yet." : null}>
                 <h2 className="mb-4 text-xl font-semibold tracking-[-0.015em] text-slate-100">{conference}</h2>
+                <p className="mb-4 text-sm text-slate-300">Sorted by conference win percentage, fewer conference losses, overall win percentage, more overall wins, then team name. Official tournament tiebreakers may differ.</p>
                 <div className="table-wrap"><table className="data-table min-w-[560px]">
                     <thead><tr><th className="w-12 num">#</th><th>Team</th><th className="num">Conference</th><th className="num">Overall</th><th className="num">AP</th></tr></thead>
                     <tbody>{data?.rows?.map((row, index) => <tr key={row.team}>

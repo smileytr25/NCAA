@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { formatDate } from "../../lib/api";
 import Segmented from "../ui/Segmented";
-import Disclosure from "../ui/Disclosure";
 
 const COLORS = ["var(--color-accent)", "var(--color-chart-1)", "var(--color-chart-3)", "var(--color-slate-400)"];
 const GROUPS = {
@@ -67,8 +66,5 @@ export default function EvaluationTrend({ cumulative = [], daily = [] }) {
                 {rows.length === 0 && <text x={width / 2} y="120" textAnchor="middle" fontSize="13" fill="var(--color-slate-400)">Trends appear as scored forecasts accumulate</text>}
             </svg>
         </div>
-        <Disclosure summary="View chart data" className="mt-4" contentClassName="mt-3 max-h-72 overflow-auto">
-            <table className="data-table data-table-compact text-[13px]"><thead><tr><th>Date</th>{config.series.map(([key, label]) => <th key={key} className="num">{label}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row.date}><td className="whitespace-nowrap muted">{formatDate(row.date)}</td>{config.series.map(([key]) => <td key={key} className="num">{display(row[key])}</td>)}</tr>)}</tbody></table>
-        </Disclosure>
     </section>;
 }

@@ -26,7 +26,7 @@ from utility.tv_adb import AdbError, Tv
 PACKAGE = 'app.courtside.pivot'
 SERVICE = f'{PACKAGE}/.OverlayService'
 APK = Path(__file__).resolve().parents[1] / 'tv' / 'pivot-overlay.apk'
-APK_VERSION = 15  # android:versionCode in tv/AndroidManifest.xml
+APK_VERSION = 16  # android:versionCode in tv/AndroidManifest.xml
 SIDES = ('right', 'left')
 GAME_ID = re.compile(r'^[^/\\\x00-\x1f]{1,120}$')  # e.g. "2026-11-28-Elon-vs-NC State-m"
 

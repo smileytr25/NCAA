@@ -93,9 +93,9 @@ export function UpdatesCard() {
                 <button type="button" onClick={checkNow} disabled={checking || busy} className="btn btn-ghost btn-sm">
                     <RefreshCw aria-hidden="true" size={14} strokeWidth={2} className={checking ? "animate-spin" : ""} />{checking ? "Checking…" : "Check now"}
                 </button>
-                <button type="button" onClick={install} disabled={!behind || busy || Boolean(status?.blocked)} className="btn btn-primary btn-sm">
+                {(behind || busy) && <button type="button" onClick={install} disabled={busy || Boolean(status?.blocked)} className="btn btn-primary btn-sm">
                     <Download aria-hidden="true" size={14} strokeWidth={2} />{busy ? "Updating…" : "Update now"}
-                </button>
+                </button>}
             </div>
         </div>
 

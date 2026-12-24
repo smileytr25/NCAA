@@ -37,7 +37,10 @@ export default function SearchPicker({ label, value, options = [], onSelect, pla
                 className="h-full min-w-0 w-full bg-transparent text-[15px] font-medium text-slate-100 outline-none placeholder:font-normal placeholder:text-slate-500" />
             <ChevronDown aria-hidden="true" size={16} strokeWidth={2} className={`shrink-0 text-slate-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
         </div>
-        {open && <div id={`${listId}-results`} role="listbox" className="popover inset-x-0 top-[calc(100%+6px)] max-h-80 overflow-y-auto" style={{ "--origin": "top center" }}>
+        {open && <div id={`${listId}-results`} role="listbox"
+            // Keep focus in the input while choosing: Safari and the Mac app don't focus a clicked button, so the
+            // input's blur would close the list before the click landed (only Enter worked).
+            onMouseDown={(event) => event.preventDefault()} className="popover inset-x-0 top-[calc(100%+6px)] max-h-80 overflow-y-auto" style={{ "--origin": "top center" }}>
             {filtered.length ? filtered.map((option, index) => <button id={`${listId}-option-${index}`} role="option" aria-selected={option.value === value} key={option.value} type="button" onMouseEnter={() => setActive(index)} onClick={() => choose(option)} data-highlighted={index === active} className="menu-item min-h-11 py-1.5">
                 {showLogo && <TeamMark name={option.label} src={option.logo} size="h-7 w-7" />}
                 <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{option.label}</span>{option.subtitle && <span className="block truncate text-[12px] text-slate-500">{option.subtitle}</span>}</span>

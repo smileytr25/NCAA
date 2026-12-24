@@ -27,7 +27,7 @@ function GamesContainer({ games, pageSize = 12, slate = games }) {
             })}
         </div>
         {remaining > 0 && <div className="mt-5 flex justify-center">
-            <button type="button" onClick={() => setLimit((value) => value + pageSize * 2)} className="btn btn-secondary">Show {Math.min(remaining, pageSize * 2)} more <span className="font-normal text-slate-400">of {remaining}</span></button>
+            <button type="button" onClick={() => setLimit((value) => value + pageSize * 2)} className="btn btn-secondary">Show {Math.min(remaining, pageSize * 2)} more <span className="font-normal text-slate-400">· {remaining} left</span></button>
         </div>}
     </div>;
 }

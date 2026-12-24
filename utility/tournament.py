@@ -81,7 +81,7 @@ def _preseason_weight():
         return None
 
 
-MODEL_VERSION = 'round-by-round-v61-' + hashlib.sha256(repr((sorted(ROUND_POINTS.items()), sorted(TOURNAMENT_SETTINGS.items()), _preseason_weight(), _field_settings(),
+MODEL_VERSION = 'round-by-round-v64-' + hashlib.sha256(repr((sorted(ROUND_POINTS.items()), sorted(TOURNAMENT_SETTINGS.items()), _preseason_weight(), _field_settings(),
                                                          DEFAULT_STRATEGY, sorted((k, sorted(v.items())) for k, v in BRACKET_STRATEGIES.items()))).encode()).hexdigest()[:12]
 
 

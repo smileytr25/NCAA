@@ -1,3 +1,4 @@
+import { formatUpdateTime } from "../lib/freshness";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BookOpen, ChevronRight, Download, FolderOpen, LoaderCircle, Printer } from "lucide-react";
@@ -24,7 +25,7 @@ function opponentOf(store, team) {
     return team === away ? home : away;
 }
 
-function GamePage({ game, team, page, open, onToggle }) {
+function GamePage({ game, team, page, error, open, onToggle, onRetry }) {
     const title = `${formatDate(game.date)} · ${VENUE[game.venue]} ${game.opponent}${game.venue === "neutral" ? " (neutral)" : ""}`;
     return <article className="booklet-page rounded-xl bg-surface ring-1 ring-line" data-gameid={game.gameid}>
         <button type="button" onClick={onToggle} aria-expanded={open} className="no-print-toggle flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-raised/50">
@@ -34,7 +35,8 @@ function GamePage({ game, team, page, open, onToggle }) {
         </button>
         <h2 className="print-only px-4 pt-2 text-[18px] font-semibold">{team} {title} {game.result ? `· ${game.result} ${game.score}` : ""}</h2>
         {open && <div className="px-4 pb-5">
-            {!page ? <p className="py-6 text-[13px] text-slate-500">Loading this page…</p> : <>
+            <DataState loading={!page && !error} error={error} onRetry={onRetry} loadingMessage="Loading this report…" skeleton={<SkeletonCards count={1} />}>
+            {page && <>
                 {watchLine(page.watch) && <p className="mb-3 text-[13px] text-slate-400">{watchLine(page.watch)}</p>}
                 {/* Chapter-team panels draw "us" in --viz-away; the analytics view draws away/home. Same colors per team either way. */}
                 <MatchupColors a={team} b={opponentOf(page.store, team)}>
@@ -43,45 +45,56 @@ function GamePage({ game, team, page, open, onToggle }) {
                 </MatchupColors>
                 <MatchupColors a={page.store?.teams?.away} b={page.store?.teams?.home}><AnalyticsView store={page.store} /></MatchupColors>
             </>}
+            </DataState>
         </div>}
     </article>;
 }
 
-function Summary({ season, chapter }) {
-    const { data } = useApi("/booklet/team", { season, team: chapter.team });
-    if (!data) return <SkeletonCards count={1} />;
-    return <div className="overflow-x-auto rounded-xl bg-surface p-5 ring-1 ring-line">
+function Summary({ season, chapter, data, loading, error, refresh }) {
+    return <DataState loading={loading} loadingMessage="Loading team report summary…" error={error} onRetry={refresh} skeleton={<SkeletonCards count={1} />}>{data && <div className="overflow-x-auto rounded-xl bg-surface p-5 ring-1 ring-line">
         <div className="min-w-[720px]"><TeamColor team={chapter.team}><TeamProfile chapter={chapter} data={data} season={season} className="booklet-page" /></TeamColor></div>
-    </div>;
+    </div>}</DataState>;
 }
 
 function Chapter({ season, chapter, onJump }) {
+const { data: summaryData, loading: summaryLoading, error: summaryError, refresh: refreshSummary } = useApi("/booklet/team", { season, team: chapter.team });
     const owned = chapter.games.filter((game) => game.here);
     const [open, setOpen] = useState(() => new Set());
     const [pages, setPages] = useState({});
+    const [pageErrors, setPageErrors] = useState({});
     const [printing, setPrinting] = useState(false);
-    const load = (gameid) => pages[gameid] ? Promise.resolve(pages[gameid])
-        : getData(`/booklet/page/${encodeURIComponent(gameid)}`).then((page) => { setPages((all) => ({ ...all, [gameid]: page })); return page; });
+    const load = async (gameid) => {
+        if (pages[gameid]) return pages[gameid];
+        setPageErrors((all) => ({ ...all, [gameid]: null }));
+        try {
+            const page = await getData(`/booklet/page/${encodeURIComponent(gameid)}`);
+            setPages((all) => ({ ...all, [gameid]: page }));
+            return page;
+        } catch (failure) {
+            setPageErrors((all) => ({ ...all, [gameid]: failure.message }));
+            return null;
+        }
+    };
     const toggle = (gameid) => {
         setOpen((keys) => { const next = new Set(keys); if (next.has(gameid)) next.delete(gameid); else next.add(gameid); return next; });
-        load(gameid).catch(() => {});
+        if (!open.has(gameid)) load(gameid);
     };
     const printChapter = async () => {
         setPrinting(true);
-        for (const game of owned) await load(game.gameid).catch(() => null);  // Sequential: gentle on the API.
+        for (const game of owned) await load(game.gameid);  // Sequential: gentle on the API.
         setOpen(new Set(owned.map((game) => game.gameid)));
         setTimeout(() => { window.print(); setPrinting(false); }, 400);
     };
     return <section aria-label={`${chapter.team} chapter`} className="space-y-4">
         <div className="booklet-chapter-head flex flex-wrap items-end justify-between gap-3">
             <div><h2 className="text-2xl font-semibold tracking-[-0.02em] text-slate-100">{chapter.team}</h2>
-                <p className="mt-1 text-[13.5px] text-slate-400">{chapter.wins}-{chapter.losses} in saved games · {owned.length} {owned.length === 1 ? "page" : "pages"} in this chapter · {season}</p></div>
-            <button type="button" onClick={printChapter} disabled={printing || !owned.length} className="no-print btn btn-secondary btn-sm"><Printer aria-hidden="true" size={15} />{printing ? "Preparing pages…" : "Print chapter / Save PDF"}</button>
+                <p className="mt-1 text-[13.5px] text-slate-400">{chapter.wins}-{chapter.losses} in saved games · {owned.length} {owned.length === 1 ? "report" : "reports"} in this chapter · {season}</p></div>
+            <button type="button" onClick={printChapter} disabled={printing || !owned.length || summaryLoading || !!summaryError || !summaryData} className="no-print btn btn-secondary btn-sm"><Printer aria-hidden="true" size={15} />{printing ? "Preparing pages…" : summaryError ? "Summary unavailable" : summaryLoading || !summaryData ? "Loading summary…" : "Print chapter / Save PDF"}</button>
         </div>
-        <Summary season={season} chapter={chapter} />
+        <Summary season={season} chapter={chapter} data={summaryData} loading={summaryLoading} error={summaryError} refresh={refreshSummary} />
         <div className="space-y-2">
             {chapter.games.map((game) => game.here
-                ? <GamePage key={game.gameid} game={game} team={chapter.team} page={pages[game.gameid]} open={open.has(game.gameid)} onToggle={() => toggle(game.gameid)} />
+                ? <GamePage key={game.gameid} game={game} team={chapter.team} page={pages[game.gameid]} error={pageErrors[game.gameid]} onRetry={() => load(game.gameid)} open={open.has(game.gameid)} onToggle={() => toggle(game.gameid)} />
                 : <p key={game.gameid} className="no-print rounded-xl px-4 py-2.5 text-[13.5px] text-slate-400 ring-1 ring-line">
                     {formatDate(game.date)} · {VENUE[game.venue]} {game.opponent}{game.result ? ` · ${game.result} ${game.score}` : ""} · <button type="button" onClick={() => onJump(game.owner)} className="link">in {game.owner}’s chapter</button>
                 </p>)}
@@ -149,7 +162,10 @@ function ExportBook({ season, chapters }) {
 
 export default function Booklet() {
     const { season } = useTimepoint();
-    const { data, loading, error } = useApi(season ? "/booklet" : null, { season });
+    const { data, loading, error, refresh } = useApi(season ? "/booklet" : null, { season }, { refreshInterval: 65000 });
+    const updater = data?.auto_build;
+    const lastRun = updater?.last_run;
+    const lastChecked = formatUpdateTime(lastRun?.finished_at);
     const [query, setQuery] = useState("");
     const [params] = useSearchParams();
     const [team, setTeam] = useState(() => params.get("team") || "");
@@ -159,20 +175,28 @@ export default function Booklet() {
     useEffect(() => { window.scrollTo({ top: 0 }); }, [team]);
     return <PageShell>
         <div className="page-banner no-print mb-6"><h1 className="text-3xl font-semibold tracking-[-0.03em] text-slate-100">Analytics booklet</h1>
-            <p className="mt-2 max-w-2xl text-[15px] leading-6 text-slate-400">Every finished game’s Analytics report for {season}, built automatically within about half an hour of the final, one chapter per team in date order. Each game lives in its home team’s chapter; the other team’s chapter links to it. The exported book repeats every game in both teams’ chapters.</p>
-            {data?.auto_build && <p className="mt-2 text-[13px] text-slate-500">{data.auto_build.enabled
-                ? `Reports update automatically every ${data.auto_build.every_minutes} minutes while the Courtside API runs${data.auto_build.last_run?.finished_at ? ` · last checked ${new Date(data.auto_build.last_run.finished_at).toLocaleString()}${data.auto_build.last_run.ok ? ` (${data.auto_build.last_run.built} new)` : " (that run failed; it will retry)"}` : ""}.`
-                : "Automatic report updates are off (BOOKLET_AUTO_BUILD=0)."}</p>}
-            <div className="mt-4"><ExportBook season={season} chapters={chapters} /></div></div>
-        <DataState loading={loading} error={error} skeleton={<SkeletonCards count={4} />}
-            empty={!chapters.length ? `No game reports for ${season} yet. They are built automatically while the Courtside API runs, within about half an hour of each final, or all at once with: python -m utility.analytics.archive build --season ${season}` : null}>
+            <p className="mt-2 max-w-2xl text-[15px] leading-6 text-slate-400">Every finished game’s Analytics report for {season}, built automatically as completed results arrive, one chapter per team in date order. Each game lives in its home team’s chapter; the other team’s chapter links to it. The exported book repeats every game in both teams’ chapters.</p>
+            {updater && <p role="status" className={`mt-2 text-sm ${updater.state === "stale" || lastRun?.ok === false ? "text-caution" : "text-slate-300"}`}>
+                {({
+                    disabled: "Automatic report updates are off.",
+                    archived: "Automatic builds currently cover the active season.",
+                    waiting: "Waiting for the first automatic report check.",
+                    running: "Report build in progress.",
+                    stale: "Report updater is overdue.",
+                    current: `Automatic checks run every ${updater.every_minutes} minutes while the API is running.`,
+                })[updater.state]}
+                {lastChecked && ` Last check ${lastChecked} · ${lastRun.ok ? `${lastRun.built} new${lastRun.failed ? `, ${lastRun.failed} failed` : ""}` : "check failed"}.`}
+            </p>}
+            {data && <div className="mt-4"><ExportBook season={season} chapters={chapters} /></div>}</div>
+        <DataState loading={loading} loadingMessage="Loading report chapters…" error={error} onRetry={refresh} skeleton={<SkeletonCards count={4} />}
+            empty={!chapters.length ? `No game reports for ${season} yet. They are built automatically while the Courtside API runs, on the scheduled updater cadence, or all at once with: python -m utility.analytics.archive build --season ${season}` : null}>
             <div className="booklet-grid grid gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
                 <nav aria-label="Chapters" className="no-print space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
                     <SearchField aria-label="Search teams" value={query} onChange={setQuery} placeholder="Search teams" size="sm" />
-                    <p className="text-[12px] text-slate-500">{data?.pages || 0} pages · {chapters.length} teams</p>
+                    <p className="text-[12px] text-slate-500">{data?.pages || 0} {data?.pages === 1 ? "report" : "reports"} · {chapters.length} teams</p>
                     <ul className="space-y-0.5">{shown.map((chapter) => {
                         return <li key={chapter.team}><button type="button" onClick={() => setTeam(chapter.team)} aria-current={team === chapter.team ? "true" : undefined}
-                            className={`flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-[13.5px] ${team === chapter.team ? "bg-raised text-slate-100" : "text-slate-300 hover:bg-raised/60"}`}>
+                            className={`flex min-h-9 w-full items-center rounded-lg px-2.5 py-1.5 text-left text-sm ${team === chapter.team ? "bg-raised text-slate-100" : "text-slate-300 hover:bg-raised/60"}`}>
                             <span className="truncate">{chapter.team}</span></button></li>;
                     })}</ul>
                 </nav>

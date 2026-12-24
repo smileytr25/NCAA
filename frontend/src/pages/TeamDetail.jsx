@@ -15,6 +15,7 @@ function TeamDetail() {
     const { data, loading, error } = useApi(`/teams/${encodeURIComponent(team)}`);
     const profile = data?.team;
     const stats = data?.stats;
+    const record = data?.record;
     const preseason = stats?.games === 0;
     const rankDetail = (key) => {
         const rank = data?.stat_ranks?.[key];
@@ -29,7 +30,7 @@ function TeamDetail() {
                     media={<TeamMark name={profile.team} src={profile.logo_url} size="h-16 w-16 sm:h-20 sm:w-20" />}
                     eyebrow={profile.conference}
                     title={profile.team}
-                    meta={<><span className="font-semibold tabular-nums text-slate-200">{stats?.wins ?? 0}–{stats?.losses ?? 0}</span><span className="tabular-nums">NET {profile.net_rank ? `#${profile.net_rank}` : "unranked"}</span>{profile.ap_rank && <span className="badge badge-accent">AP #{profile.ap_rank}</span>}</>}
+                    meta={<><span className="font-semibold tabular-nums text-slate-200">{record?.wins ?? stats?.wins ?? 0}–{record?.losses ?? stats?.losses ?? 0}</span>{record && <span>Sports Reference and ESPN finals through {formatDate(record.as_of)}</span>}{profile.net_rank && <span className="tabular-nums">NET #{profile.net_rank}</span>}{profile.ap_rank && <span className="badge badge-accent">AP #{profile.ap_rank}</span>}</>}
                     action={<Link to={`/matchup?team=${encodeURIComponent(profile.team)}`} className="btn btn-secondary"><ArrowLeftRight aria-hidden="true" size={16} strokeWidth={2} />Compare</Link>}
                 />
                 <TeamSections team={team} />
@@ -43,13 +44,13 @@ function TeamDetail() {
                         <Metric label="Offensive rating" value={formatNumber(stats?.offensive_rating)} detail={rankDetail("offensive_rating")} />
                         <Metric label="Defensive rating" value={formatNumber(stats?.defensive_rating)} detail={rankDetail("defensive_rating")} />
                         <Metric label="Net rating" value={formatNumber(stats?.net_rating)} detail={rankDetail("net_rating")} />
-                        <Metric label="Games" value={stats?.games ?? 0} />
+                        <Metric label="Box-score games" value={stats?.games ?? 0} />
                     </StatGrid>
                     <FormChart games={data.recent_games} team={profile.team}/>
                 </section>}
                 <div className="mt-14 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10">
                     <section className="min-w-0">
-                        <SectionHeading title="Recent results" />
+                        <SectionHeading title="Recent results" caption="Stored box scores" />
                         {data.recent_games.length ? <div className="stagger grid gap-3 md:grid-cols-2">{data.recent_games.map((game) => <GameSummary key={game.gameid} game={game} />)}</div> : <p className="text-sm text-slate-500">No completed games yet.</p>}
                     </section>
                     <section className="min-w-0">

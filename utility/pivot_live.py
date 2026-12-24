@@ -330,7 +330,10 @@ class Narrator:
             self.started = True
             if self.p0 is not None:
                 favorite = 'away' if self.p0 >= 0.5 else 'home'
-                self.say(event, 'tipoff', f"Tipoff. Courtside's pregame forecast had {self.name(favorite)} at "
+                # The priors start from the betting line when one is stored (``market_anchor``); say whose number it is.
+                source = ("The pregame betting line" if any((prior or {}).get('market_anchored') for prior in self.priors)
+                          else "Courtside's pregame forecast")
+                self.say(event, 'tipoff', f"Tipoff. {source} had {self.name(favorite)} at "
                                           f"{_pct(self._side_p(favorite, self.p0))} to win.", side=favorite)
             else:
                 self.say(event, 'tipoff', f"Tipoff: {self.name('away')} at {self.name('home')}.")

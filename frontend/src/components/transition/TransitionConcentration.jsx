@@ -31,7 +31,6 @@ export default function TransitionConcentration({ data, compact = false }) {
                 <div className="mb-5 flex items-center gap-3"><PlayerPortrait name={player.player} src={player.photo_url} size="h-10 w-10" /><div className="min-w-0"><p className="truncate font-semibold text-slate-100">{player.player}</p><p className="mt-0.5 truncate text-[13px] text-slate-500">From {player.previous_teams.join(" · ")}</p></div></div>
                 {!player.production_roles?.length ? <p className="text-[13px] text-slate-500">Previous-team statistics unavailable.</p> : player.production_roles.map((role) => <div key={role.team}>{player.production_roles.length > 1 && <p className="mb-3 text-[13px] text-slate-400">{role.team}</p>}<div className="grid grid-cols-3 gap-3">{["pts", "ast", "mp"].map((stat) => { const share = role.shares.find((s) => s.stat === stat); return <div key={stat}><p className="stat-label">{share?.label}</p><p className="mt-1 text-xl font-semibold tabular-nums text-accent">{percent(share?.share)}</p><p className="mt-0.5 text-[12px] text-slate-500">{share?.rank ? `No. ${share.rank} on team` : "No production"}</p></div>; })}</div></div>)}
             </div>)}</div>}
-            <p className="mt-4 text-[12px] leading-5 text-slate-500">Departure percentages above count only last year’s top three players in each category. The returning-production section covers the whole roster. Incoming shares use different source teams and are not added together or projected onto this season.</p>
         </>}
     </section>;
 }

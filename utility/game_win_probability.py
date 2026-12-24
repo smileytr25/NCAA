@@ -129,7 +129,9 @@ def game_win_probability(connection, game, prediction, context=None, market=Fals
         return None, 'ESPN has no play-by-play for this game yet'
     live, listing = context['live'], context['listing']
     changes = score_changes(plays, context['mapped']['homeaway'][game['away_team']] == 'away')
-    final = not live and listing.get('is_final') is True
+    status = ((context['payload'].get('header') or {}).get('competitions') or [{}])[0].get('status') or {}
+    final = (status.get('type') or {}).get('completed') is True or listing.get('is_final') is True
+    live = live and not final
     series = win_probability_series(teams, game['away_team'], game['home_team'], changes, final=final)
     if not series:
         return None, 'not enough play-by-play to chart'
@@ -142,7 +144,7 @@ def game_win_probability(connection, game, prediction, context=None, market=Fals
                 p = away_win_probability(teams[game['away_team']], teams[game['home_team']], end['a'], end['h'], now, latest['period'])
                 series['points'].append(dict(t=now, p=round(p, 4), a=end['a'], h=end['h'], text='Now'))
                 series['now'] = now
-    series.update(live=live, espn_event_id=context['event_id'], prior='market' if line else 'forecast',
+    series.update(live=live, final=final, espn_event_id=context['event_id'], prior='market' if line else 'forecast',
                   market_line=dict(away_spread=spread_for(line, game['away_team']), total=line.get('total')) if line else None)
     if market:
         from utility.kalshi import game_market

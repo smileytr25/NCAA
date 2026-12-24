@@ -40,16 +40,16 @@ function Recruits({ classYear, onClass }) {
                 <span className="w-7 shrink-0 text-right text-[15px] font-semibold tabular-nums text-slate-300">{row.national_rank}</span>
                 <PlayerPortrait name={row.player} src={row.photo_url} size="h-11 w-11" />
                 <div className="min-w-0 flex-1">
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><a href={row.source_url} target="_blank" rel="noreferrer" className="truncate text-[15px] font-semibold text-slate-100 hover:text-accent">{row.player}</a><Stars count={row.stars} /></p>
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><a href={row.source_url} target="_blank" rel="noreferrer" className="link inline-flex min-h-8 items-center text-[15px] font-semibold">{row.player}</a><Stars count={row.stars} /></p>
                     <p className="mt-0.5 truncate text-[13px] text-slate-400">{[row.hometown, row.high_school].filter(Boolean).join(" · ")}</p>
-                    <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-500">{[row.position, row.height, row.weight ? `${row.weight} lb` : null, row.grade ? `Grade ${row.grade}` : null,
+                    <p className="mt-0.5 truncate text-sm tabular-nums text-slate-400">{[row.position, row.height, row.weight ? `${row.weight} lb` : null, row.grade ? `Grade ${row.grade}` : null,
                         row.position_rank ? `No. ${row.position_rank} ${row.position}` : null, row.state_rank && row.state ? `No. ${row.state_rank} in ${row.state}` : null].filter(Boolean).join(" · ")}</p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1 text-right">
                     {row.committed_team
-                        ? <TeamLink team={row.committed_team} logo={row.team_logo_url} />
+                        ? <TeamLink team={row.committed_team} logo={row.team_logo_url}><span className="sr-only text-[13px] font-medium text-slate-200 sm:not-sr-only">{row.committed_team}</span></TeamLink>
                         : <span className="text-[13px] text-slate-500">Uncommitted</span>}
-                    {row.committed_team && row.status && <span className={`text-[11px] font-medium ${row.status === "Signed" ? "text-positive" : "text-slate-500"}`}>{row.status}</span>}
+                    {row.committed_team && row.status && <span className={`text-[13px] font-medium ${row.status === "Signed" ? "text-positive" : "text-slate-500"}`}>{row.status}</span>}
                 </div>
             </li>)}</ol>
         </DataState>
@@ -70,6 +70,7 @@ function Classes({ classYear, onClass }) {
             </Select>}
         </div>
         <DataState loading={loading} error={error} skeleton={<SkeletonRows rows={12} />} empty={!loading && !teams.length ? "Recruiting rankings haven’t been imported yet." : null}>
+            <p className="mb-4 text-sm text-slate-300">Points combine recruit grades. Higher grades contribute more, and each additional commit contributes less weight. Conf. is rank within the team’s conference.</p>
             <div className="table-wrap"><table className="data-table min-w-[720px]">
                 <thead><tr><th className="w-16 num">{filtered ? "Conf." : "Rank"}</th><th>Team</th>{filtered ? <th className="num">National</th> : <><th>Conference</th><th className="num">Conf.</th></>}<th className="num">Points</th><th>Commits</th></tr></thead>
                 <tbody>{teams.map((team) => <tr key={team.team}>
@@ -95,15 +96,17 @@ function MockDraft() {
                 <h2 className="mb-3 text-[15px] font-semibold text-slate-100">Round {round}</h2>
                 <ol className="card divide-y divide-line overflow-hidden">{picks.filter((pick) => pick.round === round).map((pick) => <li key={pick.pick} className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
                     <span className="w-7 shrink-0 text-right text-[15px] font-semibold tabular-nums text-slate-300">{pick.pick}</span>
-                    <div className="flex w-10 shrink-0 flex-col items-center" title={pick.traded_from ? `${pick.nba_team}, from ${pick.traded_from}` : pick.nba_team}>
+                    <div className="flex w-28 shrink-0 flex-col items-center gap-1 text-center text-sm leading-tight text-slate-200" title={pick.traded_from ? `${pick.nba_team}, from ${pick.traded_from}` : pick.nba_team}>
                         <TeamMark name={pick.nba_team} src={pick.nba_logo_url} size="h-8 w-8" />
+                        <span>{pick.nba_team}</span>
+                        {pick.traded_from && <span className="text-slate-300">via {pick.traded_from}</span> }
                     </div>
                     <PlayerPortrait name={pick.player} src={pick.photo_url} size="h-11 w-11" />
                     <div className="min-w-0 flex-1">
                         {pick.college_team
                             ? <Link to={`/players/${encodeURIComponent(pick.player)}?team=${encodeURIComponent(pick.college_team)}`} className="truncate text-[15px] font-semibold text-slate-100 hover:text-accent">{pick.player}</Link>
                             : <p className="truncate text-[15px] font-semibold text-slate-100">{pick.player}</p>}
-                        <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-500">{[pick.position, pick.height, pick.weight ? `${pick.weight} lb` : null, pick.class_label, pick.age ? `${formatNumber(pick.age)} yrs` : null].filter(Boolean).join(" · ")}</p>
+                        <p className="mt-0.5 truncate text-sm tabular-nums text-slate-400">{[pick.position, pick.height, pick.weight ? `${pick.weight} lb` : null, pick.class_label, pick.age ? `${formatNumber(pick.age)} yrs` : null].filter(Boolean).join(" · ")}</p>
                         {pick.stats?.pts != null && <p className="mt-0.5 truncate text-[12px] tabular-nums text-slate-400">{formatNumber(pick.stats.pts)} pts · {formatNumber(pick.stats.reb)} reb · {formatNumber(pick.stats.ast)} ast</p>}
                     </div>
                     <div className="shrink-0 text-right text-[13px] text-slate-300">

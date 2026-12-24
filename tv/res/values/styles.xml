@@ -6,5 +6,5 @@
         <item name="android:windowBackground">@color/launch</item>
         <item name="android:colorBackground">@color/launch</item>
     </style>
-    <color name="launch">#0A0A0C</color>
+    <color name="launch">#090A0E</color>
 </resources>

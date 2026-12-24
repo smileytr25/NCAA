@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { MatchupColors } from "../context/TeamColorsContext";
 import { Link, useSearchParams } from "react-router-dom";
 import SearchPicker from "../components/SearchPicker";
 import { DataState, EmptyState, ErrorState, PageHeading, PageShell, Segmented, SkeletonRows, TeamMark } from "../components/ui";
 import { formatDate, formatNumber, getData } from "../lib/api";
+import { useTimepoint } from "../hooks/useTimepoint";
 import { useApi } from "../hooks/useApi";
 
 const statRows = [
@@ -14,10 +15,10 @@ const statRows = [
     ["net_rating", "Net rating", true],
 ];
 
-function TeamIdentity({ profile, stats, align = "left" }) {
+function TeamIdentity({ profile, record, align = "left" }) {
     return <Link to={`/teams/${encodeURIComponent(profile.team)}`} className={`group flex min-w-0 items-center gap-4 ${align === "right" ? "flex-row-reverse text-right" : ""}`}>
         <TeamMark name={profile.team} src={profile.logo_url} size="h-12 w-12 sm:h-16 sm:w-16" />
-        <div className="min-w-0"><p className="truncate text-[17px] font-semibold text-slate-100 transition-colors group-hover:text-accent sm:text-xl">{profile.team}</p><p className="mt-0.5 truncate text-[13px] text-slate-400">{profile.conference} · <span className="tabular-nums">{stats.wins}–{stats.losses}</span></p><p className="mt-0.5 text-[13px] tabular-nums text-slate-500">{profile.net_rank ? `NET #${profile.net_rank}` : "NET unranked"}</p></div>
+        <div className="min-w-0"><p className="truncate text-[17px] font-semibold text-slate-100 transition-colors group-hover:text-accent sm:text-xl">{profile.team}</p><p className="mt-0.5 truncate text-[13px] text-slate-400">{profile.conference} · <span className="tabular-nums">{record.wins}–{record.losses}</span></p>{profile.net_rank && <p className="mt-0.5 text-[13px] tabular-nums text-slate-500">NET #{profile.net_rank}</p>}</div>
     </Link>;
 }
 
@@ -34,11 +35,18 @@ export default function Matchup() {
     const [params] = useSearchParams();
     const [first, setFirst] = useState(params.get("team") || "");
     const [second, setSecond] = useState(params.get("opponent") === first ? "" : params.get("opponent") || "");
-    const [date, setDate] = useState("");
+    // The game date starts at the date being viewed, so a projection is one click away.
+    const { asOf } = useTimepoint();
+    const [pickedDate, setDate] = useState("");
+    const date = pickedDate || asOf || "";
     const [location, setLocation] = useState("neutral");
     const [projection, setProjection] = useState(null);
     const [projectionError, setProjectionError] = useState(null);
     const [projecting, setProjecting] = useState(false);
+    const results = useRef(null);
+    useEffect(() => {
+        if (projection) results.current?.focus();
+    }, [projection]);
     const { data: teams, loading: teamsLoading, error: teamsError } = useApi("/teams");
     const { data: left, loading: leftLoading, error: leftError } = useApi(first ? `/teams/${encodeURIComponent(first)}` : null);
     const { data: right, loading: rightLoading, error: rightError } = useApi(second ? `/teams/${encodeURIComponent(second)}` : null);
@@ -50,7 +58,7 @@ export default function Matchup() {
         setProjectionError(null);
         setProjection(null);
         try {
-            setProjection(await getData("/matchup/predict", { team: first, opponent: second, date, location }));
+            setProjection({ result: await getData("/matchup/predict", { team: first, opponent: second, date, location }), first, second, date, location });
         } catch (error) {
             setProjectionError(error.message);
         } finally {
@@ -58,8 +66,10 @@ export default function Matchup() {
         }
     }
 
-    const firstMedian = projection?.[first]?.median_pts;
-    const secondMedian = projection?.[second]?.median_pts;
+    const result = projection?.first === first && projection.second === second
+        && projection.date === date && projection.location === location ? projection.result : null;
+    const firstMedian = result?.[first]?.median_pts;
+    const secondMedian = result?.[second]?.median_pts;
 
     return <PageShell>
         <PageHeading title="Matchup lab" description="Put two teams side by side, then project a hypothetical score from the data available before a date you choose." />
@@ -77,7 +87,7 @@ export default function Matchup() {
                 {left?.team && right?.team && <>
                     <MatchupColors a={first} b={second}>
                     <section className="comparison card mt-6 overflow-hidden">
-                        <div className="scoreboard grid grid-cols-2 gap-4 p-5 sm:p-7" style={{ boxShadow: "inset 0 -1px 0 var(--color-line)" }}><TeamIdentity profile={left.team} stats={left.stats} /><TeamIdentity profile={right.team} stats={right.stats} align="right" /></div>
+                        <div className="scoreboard grid grid-cols-2 gap-4 p-5 sm:p-7" style={{ boxShadow: "inset 0 -1px 0 var(--color-line)" }}><TeamIdentity profile={left.team} record={left.record || left.stats} /><TeamIdentity profile={right.team} record={right.record || right.stats} align="right" /></div>
                         <div className="px-5 py-1 sm:px-7">{statRows.map(([key, label, higherBetter], index) => {
                             const a = Number(left.stats[key]);
                             const b = Number(right.stats[key]);
@@ -103,9 +113,9 @@ export default function Matchup() {
                             <button type="submit" disabled={projecting || !date} className="btn btn-primary lg:ml-auto">{projecting ? "Calculating…" : "Project score"}</button>
                         </form>
                         {projectionError && <div className="mt-4"><ErrorState>{projectionError}</ErrorState></div>}
-                        {projection && <div className="mt-4" style={{ animation: "fade-rise 420ms var(--ease-arrive) both" }}>
-                            <div className="stat-grid sm:grid-cols-2"><ScoreProjection team={first} result={projection[first]} leads={firstMedian >= secondMedian} /><ScoreProjection team={second} result={projection[second]} leads={secondMedian >= firstMedian} /></div>
-                            <p className="mt-3 text-[13px] leading-5 text-slate-500">{projection.method === "opponent_adjusted" ? `Opponent-adjusted estimate from ${projection.season} games through ${formatDate(projection.data_through)}. Accounts for schedule strength, offense, defense, and venue. Recent roster changes are not reflected.` : "Trained model estimate based on stored pregame data."} Ranges describe uncertainty, not a guaranteed result.</p>
+                        {result && <div className="mt-4 scroll-mt-16" tabIndex={-1} ref={results} role="region" aria-label="Score projection results">
+                            <div className="stat-grid sm:grid-cols-2"><ScoreProjection team={first} result={result[first]} leads={firstMedian >= secondMedian} /><ScoreProjection team={second} result={result[second]} leads={secondMedian >= firstMedian} /></div>
+                            <p className="mt-3 text-[13px] leading-5 text-slate-500">{result.method === "opponent_adjusted" ? `Opponent-adjusted estimate from ${result.season} games through ${formatDate(result.data_through)}. Accounts for schedule strength, offense, defense, and venue. Recent roster changes are not reflected.` : "Trained model estimate based on stored pregame data."} Ranges describe uncertainty, not a guaranteed result.</p>
                         </div>}
                     </section>
                 </>}

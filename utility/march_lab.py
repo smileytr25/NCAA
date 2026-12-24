@@ -61,7 +61,7 @@ def _profile(rows):
         steal_rate=ratio(totals['team_stl'], totals['team_poss']), block_rate=ratio(totals['team_blk'], opponent_two))
 
 
-def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappings, season, cutoff, film_search="", film_team="", film_exclude=()):
+def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappings, season, cutoff, film_search="", film_team="", film_exclude=(), search_only=False):
     """Rank study opportunities, not tournament berths or calibrated upset odds."""
     cutoff = str(cutoff)[:10]
     resolve = team_resolver(standings, mappings)
@@ -98,12 +98,12 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
         by_game[key] = row
         by_team[team].append(row)
     profiles = {team: _profile(rows) for team, rows in by_team.items()}
-    pools = {key: [r[key] for r in profiles.values() if r['games'] >= 3 and r[key] is not None]
+    pools = {} if search_only else {key: [r[key] for r in profiles.values() if r['games'] >= 3 and r[key] is not None]
              for key in ('efg', 'ball_security', 'rebounding', 'defense', 'three_rate')}
 
     styles = {name: playing_style(rating, profiles.get(name, {}), kp) for name, rating in kp.items()}
     teams = []
-    for name, record in members.items():
+    for name, record in (() if search_only else members.items()):
         rating = kp.get(name, {})
         rank = _rank(rating)
         profile = profiles.get(name, _profile([]))
@@ -175,7 +175,7 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
         curated_candidate = both_members and ar is not None and hr is not None and 1 <= ar <= 150 and 1 <= hr <= 150
         searchable_text = name_key(f'{away} vs {home} {str(game["date"])[:10]}')
         search_match = bool(search_terms or search_team) and all(word in searchable_text for word in search_terms) and (not search_team or search_team in (away, home))
-        if not both_members and not search_match:
+        if not search_match and (search_only or not both_members):
             continue
         margin = abs(game['away_points'] - game['home_points'])
         tempos = [_number(r.get('tempo')) for r in (a, h)]
@@ -225,6 +225,9 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
             reserve_film.append(card)
         if search_match:
             searched_film.append(card)
+    search_results = sorted(searched_film, key=lambda r: (r["date"], str(r["gameid"])), reverse=True)
+    if search_only:
+        return dict(season=season, as_of=cutoff, film_search_results=search_results)
     film.sort(key=lambda r: (-r['study_score'], r['date'], r['gameid']))
     reserve_film.sort(key=lambda r: (-r['study_score'], r['date'], r['gameid']))
     queue, appearances = [], Counter()
@@ -262,7 +265,7 @@ def build_march_lab(standings, games, finals, boxes, kenpom, ap, upcoming, mappi
                 # Shared profiles avoid repeating large KenPom/style objects for every reserve.
                 film_profiles={name: dict(rating, style=styles.get(name)) for name, rating in kp.items()},
                 film_candidates=[{key: value for key, value in row.items() if key != 'team_profiles'} for row in film + reserve_film],
-                film_search_results=sorted(searched_film, key=lambda r: (r["date"], str(r["gameid"])), reverse=True), explanation_version=VERSION,
+                film_search_results=search_results, explanation_version=VERSION,
                 trapezoid=dict(points=trapezoid_points, version='hammer-2025-reconstruction-v1'),
                 game_watch=[dict(date=str(g["date"])[:10], away_team=g["away_team"], home_team=g["home_team"],
                                  watch=g.get("watch"), espn_scheduled_at=g.get("espn_scheduled_at")) for g in completed],

@@ -42,6 +42,7 @@ function Inspector({ data, game, team, follow, close, openingName }) {
             <h3>{labels[game.round]}</h3>
             <button type="button" className="icon-btn" aria-label="Close matchup" onClick={close}><X size={16}/></button>
         </div>
+        {game.site&&<p className="my-2 text-sm text-slate-300">Projected · {game.site.date}<br/>{game.site.city} · {game.site.venue}</p>}
         <div className="inspector-caption">{game.upset ? "Upset pick" : "Projection"} · Chance to win</div>
         {game.teams.map((t,i)=><button type="button" key={t.team} className="track-team" aria-pressed={team===t.team} onClick={()=>follow(game,t.team)}>
             <TeamMark name={t.team} src={t.logo_url} size="h-6 w-6"/><span className="truncate">{t.team}</span>

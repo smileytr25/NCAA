@@ -17,6 +17,7 @@ import Rankings from "./screens/Rankings";
 import Forecast from "./screens/Forecast";
 import Teams from "./screens/Teams";
 import Team from "./screens/Team";
+import SeasonTimeline from "../pages/SeasonTimeline";
 import { Empty } from "./ui";
 
 const TABS = [
@@ -55,6 +56,7 @@ export default function PhoneApp() {
                 <ScrollTop />
                 <main className="ph-main">
                     <Routes>
+                        <Route path="/timeline" element={<SeasonTimeline phone />} />
                         <Route path="/" element={<Home today={today} />} />
                         <Route path="/games" element={<Games today={today} />} />
                         <Route path="/games/:gameid" element={<Game />} />

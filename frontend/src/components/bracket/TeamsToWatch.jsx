@@ -3,11 +3,9 @@ import { Link } from "react-router-dom";
 import { Info } from "lucide-react";
 import { useTimepoint } from "../../hooks/useTimepoint";
 import { useApi } from "../../hooks/useApi";
-import { DataState, Disclosure, EmptyState, Metric, SearchField, Segmented, SkeletonRows, StatGrid, TeamMark } from "../ui";
+import { DataState, EmptyState, Metric, SearchField, Segmented, SkeletonRows, StatGrid, TeamMark } from "../ui";
 import { formatDate } from "../../lib/api";
 
-const criteria = "https://www.ncaa.org/news/march-basketball/breaking-down-the-ncaa-division-i-mens-and-womens-basketball-committees-selection-criteria/";
-const expansion = "https://www.ncaa.org/news/media-center-ncaa-reveals-new-76-team-bracket-for-di-mens-and-womens-basketball-championships/";
 
 function statusTone(status = "") {
     if (/four in|automatic|at-large|field/i.test(status)) return "badge-accent";
@@ -40,12 +38,5 @@ export default function TeamsToWatch() {
             <dl className="mt-4 grid grid-cols-4 gap-2">{[["AP", team.ap_rank ?? "—"], ["KenPom", team.kenpom_rank ?? "—"], ["NET", team.net_rank ?? "—"], ["Record", team.wins != null ? `${team.wins}–${team.losses}` : "—"]].map(([label, value]) => <div key={label}><dt className="text-[12px] text-slate-500">{label}</dt><dd className="text-[15px] font-semibold tabular-nums text-slate-100">{value}</dd></div>)}</dl>
             <p className="mt-3 border-t border-line pt-3 text-[12px] tabular-nums text-slate-500">Q1 {team.quad1_wins != null ? `${team.quad1_wins}–${team.quad1_losses}` : "—"} · Q2 {team.quad2_wins != null ? `${team.quad2_wins}–${team.quad2_losses}` : "—"} · Road {team.road_wins != null ? `${team.road_wins}–${team.road_losses}` : "—"}</p>
         </Link>)}</div> : <EmptyState>No teams available for this date and filter.</EmptyState>}
-        <Disclosure summary="Selection rules and how this estimate works" className="mt-14 border-t border-line pt-6">
-            <p>From 2027 the field has 76 teams, with one automatic qualifier per conference and 44 at-large places for 32 conferences. The lowest 12 automatic qualifiers and lowest 12 at-large teams play 12 Opening Round games. Earlier seasons retain the 68-team format here.</p>
-            <p>The committee evaluates the full résumé, using NET, location-adjusted quadrants, schedule strength, results-based metrics and predictive metrics including KenPom. It deliberates and votes; there is no official weighted formula or guaranteed KenPom cutoff.</p>
-            <p>Our editorial ordering leads with KenPom (65%) and the AP poll (35%); an unranked team is treated as just outside the poll. Record and schedule strength only break ties, since early in a season they mostly reflect who has played soft opponents. Once NET is published it joins the blend, and quality wins, bad losses, and road results adjust the order. Recorded conference winners known by the lock receive automatic places; otherwise each conference’s best-ranked team is a provisional contender. At-large slots stay reserved even when conference coverage is incomplete.</p>
-            <p>This is an estimate, not a committee decision or a berth guarantee. WAB, KPI, SOR, complete schedule strength, head-to-head review, injuries and eligibility certification are not available in this model. Preseason KenPom alone does not project a field. Snapshot dates may lag the lock; no later or previous-season rankings are substituted.</p>
-            <p className="flex flex-wrap gap-4"><a className="link" href={expansion}>NCAA expansion rules</a><a className="link" href={criteria}>NCAA selection criteria</a></p>
-        </Disclosure>
     </>}</DataState>;
 }

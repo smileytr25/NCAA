@@ -36,6 +36,17 @@ ESPN_TEAM_ALIASES = {
 }
 
 
+def arizona_date(scheduled_at):
+    """The Arizona calendar date (UTC-7, no daylight saving) of an ESPN start time, or None when it is unreadable."""
+    try:
+        moment = datetime.fromisoformat(str(scheduled_at).replace('Z', '+00:00'))
+    except (TypeError, ValueError):
+        return None
+    if moment.tzinfo is None:
+        return None
+    return (moment.astimezone(timezone.utc) - timedelta(hours=7)).date()
+
+
 def parse_events(payload, target):
     if not isinstance(payload, dict) or not isinstance(payload.get('events'), list):
         raise ValueError('ESPN scoreboard response has no events array')
@@ -367,17 +378,21 @@ def main():
                     candidate_keys.update((target, tuple(sorted((name_key(g['away_team']), name_key(g['home_team']))))) for g in added)
             rows = []
             unmatched = []
+            settled = 0  # matched, but already final everywhere (--recent-scores leaves those alone)
             market_rows, site_rows = [], []
             for event in events:
                 if event.get('excluded_reason'):
                     continue
                 game = match_event(event, day_games, aliases)
                 if not game:
-                    unmatched.append(' / '.join(event['away_names'][:1]+event['home_names'][:1]))
+                    # The previous UTC day's feed is read for late games; its other games belong to that day's run.
+                    if arizona_date(event.get('scheduled_at')) in (None, target):
+                        unmatched.append(' / '.join(event['away_names'][:1]+event['home_names'][:1]))
                     continue
                 if candidate_keys is not None:
                     key = (target, tuple(sorted((name_key(game['away_team']), name_key(game['home_team'])))))
                     if key not in candidate_keys:
+                        settled += 1
                         continue
                 line, site = espn_side_rows(event, game, aliases, captured_at)
                 market_rows += [line] if line else []
@@ -412,8 +427,9 @@ def main():
             totals['matched'] += len(rows)
             totals['with_listings'] += listed
             totals['unmatched'] += len(unmatched)
-            print(f'{target}: {len(rows)}/{len(events)} source games matched; {listed} with TV/stream listings' +
-                  (f'; unmatched: {", ".join(unmatched[:8])}' if unmatched else ''), flush=True)
+            print(f'{target}: {len(rows)} games updated; {listed} with TV/stream listings' +
+                  (f'; {settled} already final' if settled else '') +
+                  (f'; {len(unmatched)} unmatched: {", ".join(unmatched[:8])}' if unmatched else ''), flush=True)
             time.sleep(0.2)
         print(json.dumps({'dry_run': args.dry_run, **totals}), flush=True)
 

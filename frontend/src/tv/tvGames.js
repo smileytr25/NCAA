@@ -74,6 +74,12 @@ export function dayLabel(date, today) {
     return { top: named || weekday, bottom: short };
 }
 
+/** The away team's chance at tipoff (the line's first point, or the series' pregame number). */
+export function tipoffAwayChance(series) {
+    const value = series?.pregame ?? series?.points?.[0]?.p;
+    return Number.isFinite(value) ? value : null;
+}
+
 /** The away side's chance to win at the latest point of a win-probability series, or the pregame number. */
 export function latestAwayChance(series) {
     const points = series?.points || [];

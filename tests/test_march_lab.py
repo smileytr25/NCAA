@@ -88,6 +88,16 @@ class MarchLabTests(unittest.TestCase):
         self.assertEqual(len(self.build(**args, film_search='2026-11-03')['film_search_results']), 1)
         self.assertEqual(self.build(**args, film_search='Elite')['film_search_results'], [])
 
+    def test_search_only_keeps_full_study_cards_without_rebuilding_the_queue(self):
+        args = dict(games=[game(), game('Sleeper', 'Unrated', gameid='unrated'),
+                           game('Sleeper', 'Unrated', gameid='next', date='2026-11-08')],
+                    film_team='Sleeper')
+        combined = self.build(**args)
+        search = self.build(**args, search_only=True)
+        self.assertEqual(set(search), {'season', 'as_of', 'film_search_results'})
+        self.assertEqual(search['film_search_results'], combined['film_search_results'])
+        self.assertEqual({card['gameid'] for card in search['film_search_results']}, {'one', 'unrated'})
+
     def test_search_preserves_final_deduplication_and_default_film_order(self):
         base = self.build()
         result = self.build(film_search='Sleeper', finals=[dict(game(gameid='espn'), is_final=True)])

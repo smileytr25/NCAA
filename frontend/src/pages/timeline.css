@@ -1,0 +1,261 @@
+.film { --hot:var(--color-accent); font-variant-numeric:tabular-nums }
+.film h1,.film h2 { font-family:"Barlow Condensed",var(--font-sans); line-height:.96; font-weight:750; font-style:italic; text-transform:uppercase; overflow-wrap:anywhere }
+.film h1 { font-size:56px }
+.film small { font:600 12px var(--font-mono); letter-spacing:.06em; text-transform:uppercase; color:var(--hot) }
+dialog.season-arena { position:fixed; inset:0; margin:0; padding:0; border:0; max-width:none; max-height:none; width:100vw; height:100dvh; overflow:hidden; isolation:isolate; background:#030711; color:white; color-scheme:dark; animation:arena-in 1.2s both }
+.season-arena::backdrop { background:#02050a }
+.season-arena canvas,.season-arena:after { position:absolute; inset:0; width:100%; height:100% }
+.season-arena canvas { cursor:grab; touch-action:none; color:var(--hot); outline-offset:-3px }
+.season-arena canvas:active { cursor:grabbing }
+.season-arena:after { content:""; pointer-events:none; background:linear-gradient(0deg,#01040afc,transparent 27%,transparent 73%,#01040afb),linear-gradient(95deg,#010714ed,transparent 59%,#01071544); z-index:1 }
+.season-arena header,.season-arena footer { position:absolute; z-index:4; left:4%; width:92%; font:600 12px var(--font-mono) }
+.season-arena header,.season-arena footer>div,.arena-close,.arena-player { display:flex; align-items:center; gap:9px }
+.season-arena header { top:max(4%,env(safe-area-inset-top),40px) }
+.season-arena header div { margin-right:auto; border-left:3px solid var(--hot); padding-left:14px }
+.season-arena header b { display:block; font:italic 700 26px/1 "Barlow Condensed",sans-serif; text-transform:uppercase; margin-top:3px }
+.season-arena header span { margin-right:12px; color:#d5e5ff }
+.season-arena footer { bottom:max(3%,env(safe-area-inset-bottom)); text-shadow:0 1px 5px #000 }
+.arena-progress { margin:14px 0; font-size:13px }
+.arena-progress input { flex:1; height:6px; accent-color:var(--hot); min-width:50px }
+.season-arena footer>div { flex-wrap:wrap }
+.arena-controls span,.arena-camera span { margin-left:auto; color:#d5e5ff; text-transform:uppercase; letter-spacing:.1em }
+.arena-camera { justify-content:flex-end }
+.arena-camera span { order:-1; margin-right:10px }
+.season-arena :is(button,select,input:not([type=range])) { display:inline-flex; align-items:center; justify-content:center; gap:6px; font:600 14px var(--font-sans); background:#091326bf; backdrop-filter:blur(12px); border:1px solid #ffffff38; border-radius:24px; color:white; min-height:40px; padding:9px 14px; cursor:pointer }
+.season-arena :is(button,select):hover,.season-arena button[aria-pressed=true] { border-color:var(--hot); color:var(--hot) }
+.arena-controls button:first-child,.season-arena article button { background:var(--hot); color:var(--color-on-accent); border-color:transparent }
+.arena-controls button:first-child:hover,.season-arena article button:hover { color:var(--color-on-accent); filter:brightness(1.14) }
+.arena-shot { position:absolute; z-index:2; inset:14% 6% 36%; display:flex; justify-content:space-between; align-items:center; animation:arena-arrive .65s cubic-bezier(.2,.65,.3,1) both; pointer-events:none }
+.season-arena article { width:52%; text-shadow:0 3px 26px #000 }
+.season-arena article button { pointer-events:auto; margin-top:12px }
+.season-arena article h2 { font-size:clamp(40px,min(6.5vw,9.5vh),120px); line-height:.93; letter-spacing:-.025em; margin:14px 0 }
+.season-arena article small { color:#ffdea5; font-size:clamp(12px,1vw,16px) }
+.season-arena article p { font-size:clamp(15px,1.36vw,23px); line-height:1.35; max-width:42ch; text-wrap:pretty }
+.season-arena article strong { display:block; font-family:var(--font-mono); font-size:clamp(14px,1.4vw,22px); margin-bottom:7px; color:#ffe1b9 }
+.season-arena button.arena-emblem { pointer-events:auto; background:radial-gradient(circle,#162b46eb,#0d1a32be 64%,transparent 65%); position:relative; width:min(35vw,46vh); aspect-ratio:1; border-radius:50%; border:1px solid #fff4; padding:0; backdrop-filter:none; box-shadow:0 0 120px #94baff29 }
+.arena-orbit,.arena-orbit:before,.arena-orbit:after { position:absolute; inset:4%; border-radius:50%; border:2px dashed #c1d8ff77 }
+.arena-orbit:before,.arena-orbit:after { content:""; inset:-8%; border:4px solid transparent; border-top-color:var(--hot); border-bottom-color:var(--hot); transform:rotate(-25deg) }
+.arena-orbit:after { inset:4%; background:repeating-linear-gradient(120deg,#bcd7ff15 0 1px,transparent 1px 8px); border:none; transform:none }
+.season-arena .arena-emblem>img:not(.arena-logo) { position:absolute; width:133%; max-width:none; bottom:4%; mask-image:linear-gradient(black 84%,transparent); filter:drop-shadow(0 12px 24px #0007) }
+.arena-caption { position:absolute; bottom:-2%; background:#071226ed; border-left:3px solid var(--hot); padding:8px 12px; color:white; font-size:13px; white-space:nowrap }
+.season-arena .arena-logo { width:58%; height:58%; z-index:1; filter:drop-shadow(0 10px 16px #0009) }
+.arena-logo:has(+.arena-logo),.arena-logo+.arena-logo { width:38%; height:38% }
+.arena-emblem strong,.arena-emblem span.arena-logo { font:italic 700 min(7vw,9vh) "Barlow Condensed",sans-serif }
+.arena-hover { position:absolute; pointer-events:none; z-index:3; top:64%; left:50%; transform:translateX(-50%); border:1px solid var(--hot); background:#071326ed; padding:8px 14px; border-radius:8px; font-size:13px }
+.season-arena aside { position:absolute; z-index:6; inset:0 0 0 auto; width:min(510px,100%); overflow:auto; overscroll-behavior:contain; padding:0 22px 45px; background:#07101ef5; backdrop-filter:blur(22px); border-left:1px solid #fff3; box-shadow:-20px 0 90px #0008 }
+.arena-close { position:sticky; top:0; background:#07101e; z-index:2; justify-content:space-between; padding:20px 0 }
+.season-arena aside h2 { font-size:38px; margin:12px 0 }
+.season-arena aside p { color:#c0cfe2; line-height:1.45; margin:12px 0 }
+.season-arena aside input[type=search] { display:block; width:100%; margin-bottom:10px }
+.season-arena aside :is(input,select) { max-width:100%; margin:4px }
+.arena-links { display:flex; flex-wrap:wrap; gap:14px; padding:15px 0 }
+.season-arena a,.arena-key b { color:var(--hot) }
+.season-arena a:hover { text-decoration:underline }
+.arena-key { margin-bottom:10px; font-size:12px }
+.arena-key span { color:#54ddff }
+.arena-key em { color:#c1a3ff }
+.season-arena button.arena-result,.arena-player { width:100%; padding:13px 0; align-items:start; background:none; border:none; border-top:1px solid #fff2; border-radius:0; text-align:left }
+.season-arena button.arena-result { flex-direction:column; backdrop-filter:none }
+.arena-player { justify-content:space-between; font-size:14px }
+.arena-player span { color:#bfcee1; text-align:right }
+.film-table table { width:100%; text-align:right; font-size:13px }
+.film-table :is(th,td){ padding:8px 4px; border-bottom:1px solid #fff2 }
+.film-table :is(th,td):first-child { text-align:left }
+.film-tree { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px }
+.film-tree>div { padding:10px; background:#132035; border-radius:8px }
+@keyframes arena-in { from { opacity:0 } to { opacity:1 } }
+@keyframes arena-arrive { from { opacity:0; transform:perspective(1100px) translateZ(-110px) } to { opacity:1; transform:none } }
+@media(max-aspect-ratio:1/1){
+    .arena-shot { flex-direction:column-reverse; text-align:center; justify-content:center; gap:3vh; inset:11% 4% 34% }
+    .season-arena button.arena-emblem { width:min(44vw,21vh) }
+    .arena-caption { font-size:11px; padding:4px 6px }
+    .season-arena article { width:100% }
+    .season-arena article p { font-size:clamp(12px,1.8vh,17px); margin-inline:auto }
+    .season-arena article h2 { font-size:min(10vw,5.1vh); margin:7px 0 }
+    .season-arena:after { background:linear-gradient(0deg,#01040afc,transparent 28%,#020819cc 44%,#02081988 64%,transparent 77%,#01040af5) }
+    .season-arena header span,.arena-controls span,.arena-camera span { display:none }
+    .season-arena header { top:max(2%,env(safe-area-inset-top)) }
+    .arena-camera { justify-content:center }
+}
+@media(max-width:740px),(max-height:640px){
+    .season-arena header b { font-size:19px }
+    .season-arena header small,.season-arena article small { font-size:10px }
+    .season-arena footer>div { gap:4px; justify-content:center }
+    .season-arena :is(button,select) { padding:7px 10px; min-height:34px; font-size:12px }
+    .arena-progress { margin:8px 0; font-size:11px }
+    .season-arena article button { margin-top:6px }
+    .season-arena footer { bottom:max(1.5%,env(safe-area-inset-bottom)) }
+}
+@media(max-height:590px) and (orientation:landscape){
+    .season-arena header { top:2% }
+    .season-arena article h2 { font-size:7vh; margin:6px 0 }
+    .season-arena article p { font-size:12px }
+    .season-arena article { width:64% }
+    .arena-controls span,.arena-camera span { display:none }
+    .season-arena button.arena-emblem { width:33vh }
+    .arena-shot { inset:13% 5% 32% }
+}
+@media(prefers-reduced-motion:reduce){
+    dialog.season-arena,.arena-shot { animation:none }
+}
+@media(max-width:740px) {
+    .season-arena header { gap:4px }
+    .season-arena header div { padding-left:7px }
+    .season-arena header button { padding:6px 8px; font-size:11px }
+    .season-arena header b { font-size:16px }
+}
+@media(max-height:750px) and (orientation:portrait) {
+    .season-arena button.arena-emblem { width:15vh }
+    .arena-shot { gap:2.5vh; inset:10% 5% 38% }
+    .season-arena article h2 { font-size:min(9vw,4.6vh) }
+    .arena-caption { bottom:-9% }
+}
+
+/* Roadside scoreboards open in the clear space between story shots. */
+.road-boards { position:absolute; inset:0; z-index:3; pointer-events:none; perspective:1200px }
+.season-arena button.road-board {
+    --rim:var(--hot);
+    position:absolute; top:68%; left:4%; width:clamp(205px,20vw,315px); max-height:52vh;
+    display:block; text-align:left; border-radius:6px; padding:12px 16px;
+    background:linear-gradient(135deg,#112039f7,#040e20f5);
+    box-shadow:0 16px 60px #0008,0 -5px 35px color-mix(in srgb,var(--rim) 12%,transparent);
+    border:1px solid #9abbef59; border-top:3px solid var(--rim);
+    transform:rotateY(10deg); transform-origin:left center; pointer-events:auto;
+    transition:top .45s ease,transform .45s ease,width .45s ease;
+}
+.season-arena button.road-board:hover { color:white; border-color:var(--rim) }
+.season-arena button.odds-board { --rim:#64dcff; left:auto; right:4%; transform:rotateY(-10deg); transform-origin:right center }
+.board-head,.board-row { display:flex; align-items:center; justify-content:space-between; gap:9px }
+.board-head strong { font:italic 700 22px/1 "Barlow Condensed",sans-serif; text-transform:uppercase; color:var(--rim) }
+.board-head time,.board-note,.board-clock small { font:600 11px var(--font-mono); text-transform:uppercase; color:#bccce1; letter-spacing:.035em }
+.board-summary { display:block; margin-top:5px; font-size:14px }
+.board-body,.board-clock,.boards-open .board-summary { display:none }
+.boards-open .board-body,.boards-open .board-clock { display:block; animation:arena-in .42s ease both }
+.season-arena .boards-open button.road-board { top:20%; width:clamp(260px,26vw,402px); max-height:59vh; padding:16px 20px; overflow:auto }
+.boards-open .board-head { padding-bottom:10px }
+.boards-open .board-head strong { font-size:clamp(24px,2.25vw,36px) }
+.board-row { position:relative; border-top:1px solid #a2c5ff24; font-size:clamp(14px,1.15vw,19px); height:clamp(24px,3.75vh,48px) }
+.board-rank,.board-delta { font:600 .84em var(--font-mono); color:#bdcfe5; text-align:right }
+.board-rank { width:1.5em }
+.board-delta { min-width:2.5em }
+.board-delta[data-trend="1"] { color:#69efbb }
+.board-delta[data-trend="-1"] { color:#ff958d }
+.board-team { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.odds-board .board-row { height:clamp(40px,6.4vh,74px); border:0 }
+.odds-board .board-delta { min-width:4.5em }
+.board-meter { position:absolute; bottom:0; left:0; height:3px; background:linear-gradient(90deg,#167cbe,var(--rim)); transition:width .35s }
+.board-note,.board-empty { display:block; margin-top:12px; line-height:1.5 }
+.board-empty { padding:16px 0; color:#c2d2e5 }
+.board-clock { position:absolute; left:50%; top:32%; transform:translateX(-50%); text-align:center; text-shadow:0 4px 25px #000 }
+.board-clock time { display:block; font:italic 700 clamp(44px,6vw,98px)/1 "Barlow Condensed",sans-serif; text-transform:uppercase }
+@media(max-width:940px),(max-height:700px) {
+    .season-arena button.road-board { padding:7px 10px; width:36%; top:67%; transform:none }
+    .board-summary { font-size:12px; margin-top:3px }
+    .board-head strong { font-size:17px }
+    .board-head time,.board-note { font-size:10px }
+    .season-arena .boards-open button.road-board { width:41%; padding:10px; top:22% }
+    .boards-open .board-head strong { font-size:22px }
+    .board-clock { top:13% }
+    .board-clock time { font-size:32px }
+    .board-row { font-size:13px }
+}
+@media(max-width:650px) {
+    .season-arena button.road-board,.season-arena .boards-open button.road-board { width:46%; left:3%; padding:8px; top:65% }
+    .season-arena button.odds-board,.season-arena .boards-open button.odds-board { left:auto; right:3% }
+    .season-arena .boards-open button.road-board { top:23%; max-height:51vh }
+    .board-head,.board-row { gap:4px }
+    .boards-open .board-head strong { font-size:17px }
+    .board-row { font-size:clamp(11px,3.15vw,14px); height:3.5vh }
+    .odds-board .board-row { display:grid; grid-template-columns:1fr auto; height:6.3vh; gap:0 4px; padding:4px 0 }
+    .odds-board .board-rank { display:none }
+    .odds-board .board-team { grid-column:span 2 }
+    .board-note { font-size:9px; margin-top:7px }
+    .board-summary { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+}
+@media(max-height:700px) and (orientation:landscape) {
+    .season-arena button.road-board { top:60%; width:28%; padding:4px 8px }
+    .season-arena .boards-open button.road-board { top:15%; max-height:55vh; width:34% }
+    .board-clock { top:29% }
+    .board-row { height:22px }
+    .board-summary { display:none }
+}
+@media(prefers-reduced-motion:reduce){
+    .season-arena button.road-board,.board-meter,.boards-open .board-body,.boards-open .board-clock { transition:none; animation:none }
+}
+.road-picks { width:100%; max-width:490px; margin:10px 0; font:600 15px var(--font-sans); text-align:left }
+.road-picks>div { display:flex; align-items:center; gap:10px; padding:6px 10px; background:#071322e6; border-bottom:1px solid #d4eaff38 }
+.road-picks b { color:#b6cae2; font:700 13px var(--font-mono) }
+.road-picks b[data-outcome=W] { color:#6ff8c4 }
+.road-picks b[data-outcome=L] { color:#ffb1a4 }
+.road-picks span:first-of-type { flex:1; min-width:0; overflow-wrap:anywhere }
+.road-picks .pick-record { font-size:12px; color:#bcd0e3; min-width:72px }
+.season-arena .road-picks strong { font:700 15px var(--font-mono); color:white; margin:0 }
+.season-arena .has-pick article h2 { font-size:clamp(30px,min(5vw,7vh),86px) }
+.season-arena .has-pick article p { font-size:clamp(13px,1.15vw,18px) }
+.board-clock .road-picks { width:29vw; font-size:13px }
+.board-clock .road-picks .pick-record { display:none }
+.season-arena .arena-controls { gap:5px }
+@media(max-width:1050px),(max-height:720px) {
+    .board-clock .road-picks { display:none }
+    .arena-controls span { display:none }
+    .season-arena .arena-controls button { padding:7px 10px; min-height:32px; font-size:12px }
+}
+@media(max-aspect-ratio:1/1) {
+    .season-arena .has-pick article h2 { font-size:min(7.4vw,4vh); margin:5px 0 }
+    .season-arena .has-pick .arena-emblem { width:min(30vw,15vh) }
+    .season-arena .has-pick { gap:1.5vh }
+    .road-picks { margin:6px auto; font-size:13px }
+    .road-picks>div { padding:4px 7px }
+    .season-arena .road-picks strong { font-size:13px }
+    .season-arena header .roads-menu { font-size:11px; padding:5px; white-space:nowrap }
+    .season-arena header { gap:4px }
+}
+@media(max-width:490px) {
+    .season-arena header div { padding-left:5px; min-width:0 }
+    .season-arena header small { display:none }
+    .season-arena header b { font-size:15px }
+    .season-arena header button { font-size:11px; padding:6px 8px }
+    .season-arena .arena-controls button { padding:6px 8px }
+    .season-arena .arena-controls { gap:3px }
+}
+@media(max-height:710px) {
+    .season-arena .has-pick article p { font-size:11px }
+    .season-arena .has-pick .arena-emblem { width:min(27vw,11vh) }
+    .road-picks>div { padding:2px 5px }
+}
+@media(max-width:490px) {
+    .season-arena header .minimize-brand { visibility:hidden }
+    .season-arena header .roads-menu { margin-left:auto }
+    .season-arena .has-pick article small { font-size:10px; line-height:1.3; display:block }
+}
+.pick-seed { font:700 .9em var(--font-mono); color:#ffcf8a; padding-right:5px }
+.pick-pts { color:#b7dbfa; font:600 .85em var(--font-mono) }
+.road-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-top:12px }
+.season-arena .road-grid button { display:block; text-align:left; border-radius:6px; padding:10px; overflow-wrap:anywhere }
+.road-grid small { display:block; color:#ffcf8a; font-size:12px; margin-bottom:3px }
+.season-arena .road-grid button[aria-pressed=true] { background:#233f61; border-color:#ffcf8a }
+.feed-warning { position:absolute; bottom:20%; left:5%; background:#541900; color:white; padding:8px }
+.road-seeds li { display:grid; grid-template-columns:42px 1fr auto; gap:4px; padding:8px; border-bottom:1px solid #fff2; font-size:14px }
+.road-seeds li a { color:white }
+.road-seeds b { font-family:var(--font-mono); color:#ffcf8a }
+.road-seeds span { color:#bcd0e3 }
+.forecast-stamp { white-space:nowrap }
+
+.road-fork { position:absolute; inset:14% 0 23%; text-align:center; z-index:3; pointer-events:none }
+.road-fork h2 { font-size:clamp(28px,6vh,72px); margin:1vh 0 2vh }
+.road-fork button { pointer-events:auto }
+.fork-pages,.fork-signs { display:flex; justify-content:center; gap:8px }
+.fork-signs { position:absolute; left:4.5%; width:91%; top:44%; justify-content:space-around; gap:0 }
+.season-arena .fork-signs button { --rail:#59dbff; flex-direction:column; width:30%; max-width:260px; padding:1.25vh 4px; background:#09192e; border-radius:8px; border:1px solid var(--rail); border-bottom-width:4px; font:700 clamp(16px,3vw,38px)/1 "Barlow Condensed",sans-serif; text-transform:uppercase }
+.fork-signs button small { color:var(--rail); font-size:clamp(9px,1vw,13px) }
+.season-arena .fork-signs button:nth-child(2) { --rail:#ffb260 }
+.season-arena .fork-signs button:nth-child(3) { --rail:#88f4c7 }
+.season-arena .fork-signs button:is(:hover,:focus-visible) { background:#234461; transform:translateY(-4px) }
+.road-fork .fork-skip { position:absolute; top:79%; left:50%; transform:translateX(-50%); white-space:nowrap }
+.season-arena .arena-controls { flex-wrap:wrap }
+@media(max-height:580px) {
+    .road-fork { top:13% }
+    .road-fork h2 { margin:0 }
+    .road-fork .fork-skip { top:72% }
+    .season-arena:has(.road-fork) .arena-camera { display:none }
+}

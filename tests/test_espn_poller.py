@@ -42,14 +42,27 @@ class EspnPollerTests(unittest.TestCase):
         connection = MagicMock()
         last = datetime(2026, 11, 2, 19, 0, tzinfo=timezone.utc)
         cursor = connection.cursor.return_value.__enter__.return_value
-        cursor.fetchone.side_effect = [(False,), ('espn_poll_state',), (last, last, True)]
+        cursor.fetchone.side_effect = [(False,), ('espn_poll_state',), (last, last, True, None)]
         with patch.object(espn_poller, 'get_db_connection', return_value=connection):
             status = espn_poller.polling_status()
         self.assertTrue(status['updating'])
         self.assertEqual(status['next_update_at'], '2026-11-02T19:02:00+00:00')
         self.assertEqual(status['interval_seconds'], 120)
         self.assertTrue(status['succeeded'])
+        self.assertEqual(status['last_success_at'], last.isoformat())
         connection.close.assert_called_once()
+
+    def test_failed_refresh_keeps_the_previous_success_timestamp(self):
+        connection = MagicMock()
+        last_success = datetime(2026, 11, 2, 19, 0, tzinfo=timezone.utc)
+        failed = datetime(2026, 11, 2, 19, 2, tzinfo=timezone.utc)
+        cursor = connection.cursor.return_value.__enter__.return_value
+        cursor.fetchone.side_effect = [(True,), ('espn_poll_state',), (failed, failed, False, last_success)]
+        with patch.object(espn_poller, 'get_db_connection', return_value=connection):
+            status = espn_poller.polling_status()
+        self.assertFalse(status['succeeded'])
+        self.assertEqual(status['last_success_at'], last_success.isoformat())
+        self.assertEqual(status['last_completed_at'], failed.isoformat())
 
     def test_status_before_first_run_is_active(self):
         connection = MagicMock()

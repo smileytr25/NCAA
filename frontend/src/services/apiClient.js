@@ -4,21 +4,37 @@ const STATIC_SITE = import.meta.env?.VITE_STATIC === "1";
 const staticApi = () => import("../static/staticApi");
 
 // Bump when response semantics change; discard cached games with missing logos.
-const CACHE_PREFIX = "courtside-api-cache:v41:";
+const CACHE_PREFIX = "courtside-api-cache:v42:";
 const memoryCache = new Map();
 const inFlight = new Map();
+let watchlistMutation = 0;
+let scoreRevision = null;
+
+export const getScoreRevision = () => scoreRevision;
+
+export function publishScoreRevision(revision) {
+    if (!revision || revision === scoreRevision) return;
+    scoreRevision = revision;
+    invalidateLiveData();
+    window.dispatchEvent(new CustomEvent("espn-scores-updated", { detail: revision }));
+}
 
 export function isLiveDataPath(path) {
-    return path?.startsWith("/games/") || path === "/overview" || path === "/march-lab" || path === "/model/evaluation" || path?.startsWith("/watchlists");
+    return Boolean(path && (
+        path.startsWith("/games/") || path.startsWith("/watchlists") ||
+        /^\/teams\/[^/]+$/.test(path) || /^\/conferences\/[^/]+\/standings$/.test(path) ||
+        ["/overview", "/march-lab", "/model/evaluation", "/rankings"].includes(path)
+    ));
 }
 
 export function invalidateLiveData() {
-    const matches = (key) => key.includes("/games/") || key.includes("/overview") || key.includes("/march-lab") || key.includes("/model/evaluation") || key.includes("/watchlists");
+    const basePath = new URL(base, window.location.origin).pathname.replace(/\/$/, "");
+    const matches = (key) => isLiveDataPath(new URL(key).pathname.slice(basePath.length));
     for (const key of memoryCache.keys()) if (matches(key)) memoryCache.delete(key);
     try {
         for (let i = sessionStorage.length - 1; i >= 0; i--) {
             const key = sessionStorage.key(i);
-            if (key?.startsWith(CACHE_PREFIX) && matches(key)) sessionStorage.removeItem(key);
+            if (key?.startsWith(CACHE_PREFIX) && matches(key.slice(CACHE_PREFIX.length))) sessionStorage.removeItem(key);
         }
     } catch { /* The in-memory cache is still refreshed when storage is unavailable. */ }
 }
@@ -28,7 +44,9 @@ function cacheTtl(path) {
     if (path.startsWith("/booklet/export")) return 0;  // Export progress is always live.
     if (path.startsWith("/booklet")) return 60 * 1000;  // Pages arrive while a backfill runs.
     if (path === "/model/evaluation") return 2 * 60 * 1000;
-    if (path === "/games/day" || path === "/overview" || path === "/march-lab") return 2 * 60 * 1000;
+    // Read the same scoreboard snapshot on every navigation or scheduled revalidation.
+    if (path !== "/games/calendar" && /^\/games\/[^/]+(?:\/(live|win-probability))?$/.test(path)) return 0;
+    if (path === "/overview" || path === "/march-lab") return 2 * 60 * 1000;
     if (path.endsWith("/prediction")) return 2 * 60 * 1000;
     if (path === "/games/calendar") return 10 * 60 * 1000;
     if (path === "/matchup/predict") return 5 * 60 * 1000;
@@ -63,6 +81,7 @@ function readCache(key) {
 }
 
 function writeCache(key, data, ttl) {
+    if (!ttl) return;
     const entry = { data, storedAt: Date.now(), ttl };
     memoryCache.set(key, entry);
     try {
@@ -95,8 +114,11 @@ export async function getData(path, params = {}, readResponse) {
     const answer = STATIC_SITE
         ? staticApi().then(({ staticGet }) => staticGet(path, params))
         : fetch(url, controller ? { signal: controller.signal } : undefined).then(async (response) => {
+            if (!response.ok) {
+                const failure = await response.json().catch(() => null);
+                throw new Error(failure?.error || `Data service returned HTTP ${response.status}.`);
+            }
             const data = readResponse ? await readResponse(response) : await response.json();
-            if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
             return data;
         });
     const request = answer.then((data) => {
@@ -126,7 +148,7 @@ export async function sendData(path, options = {}) {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
     memoryCache.clear();
-    if (path.startsWith("/watchlists")) window.dispatchEvent(new Event("watchlists-changed"));
+    if (path.startsWith("/watchlists")) window.dispatchEvent(new CustomEvent("watchlists-changed", { detail: ++watchlistMutation }));
     return data;
 }
 

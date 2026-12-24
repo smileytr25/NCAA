@@ -664,16 +664,18 @@ def _query(sql, params=(), one=False):
     return _normalize(dict(result) if one and result else None if one else [dict(row) for row in result])
 
 
-def _canonicalize_rankings(rows, source="net"):
+def _canonicalize_rankings(rows, source="net", site_conferences=False):
     if not rows:
         return rows
     directory = _query(f"""
-        SELECT c.team, {_logo_sql('c.team')} AS logo_url
+        SELECT c.team, c.conference, {_logo_sql('c.team')} AS logo_url
         FROM conferences c
         WHERE c.season = { _conference_season_sql() }
           AND c.conference <> 'Not D1'
     """)
     canonical = {row["team"]: row["logo_url"] for row in directory}
+    # The site's conference names, not each source's own ("B12" from KenPom), so filters and labels agree.
+    conference_of = {row["team"]: row["conference"] for row in directory}
     from utility.standings import team_resolver
     aliases = _query("""
         SELECT source_name, canonical_name FROM name_mappings
@@ -683,6 +685,8 @@ def _canonicalize_rankings(rows, source="net"):
     for row in rows:
         team = resolve(row["team"])
         row["team"] = team
+        if site_conferences:
+            row["conference"] = conference_of.get(team) or row.get("conference")
         if not row.get("logo_url"):
             row["logo_url"] = canonical.get(team)
     missing = [row for row in rows if not row.get('logo_url')]
@@ -845,11 +849,12 @@ def overview():
                {_logo_sql('g.home_team')} AS home_logo,
                {_logo_sql('g.away_team')} AS away_logo
         FROM (
-            -- Pick the six games first: the rank and logo lookups above cost a subquery per row.
+            -- Pick the seven games first (Home's lead card plus a full grid of six): the rank and logo
+            -- lookups above cost a subquery per row.
             SELECT * FROM display_games
             WHERE season = {_conference_season_sql()}
               AND date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games WHERE season = {_conference_season_sql()}))
-            ORDER BY date DESC, gameid DESC LIMIT 6
+            ORDER BY date DESC, gameid DESC LIMIT 7
         ) g
         ORDER BY g.date DESC, g.gameid DESC
     """, (as_of,))
@@ -864,9 +869,9 @@ def overview():
           AND s.location = 'away'
           AND s.date > COALESCE(%s::date, CURRENT_DATE)
         ORDER BY s.date, s.gameid
-        LIMIT 12
+        LIMIT 14
     """, (as_of,))
-    upcoming = _dedupe_schedule(upcoming)[:6]
+    upcoming = _dedupe_schedule(upcoming)[:7]
     score_cutoff = min(as_of or arizona_today(), arizona_today())
     # Scheduled games from the last two days that ESPN already has as final can join the
     # recent results. Merge on teams and dates first, then look up ranks and logos for
@@ -879,7 +884,7 @@ def overview():
     _attach_watch_options(recent + upcoming)
     from utility.game_broadcasts import merge_final_cards
     aliases = _query("SELECT source_name,canonical_name FROM name_mappings WHERE mapping_type='team'")
-    recent = merge_final_cards(recent, pending, aliases)[:6]
+    recent = merge_final_cards(recent, pending, aliases)[:7]
     shown = [game for game in recent if "away_logo" not in game]
     if shown:
         details = {row["gameid"]: row for row in _query(f"""SELECT s.gameid,
@@ -901,6 +906,16 @@ def overview():
                     "recent_games": recent, "upcoming_games": upcoming,
                     "season": get_season(as_of or date.today()),
                     "preseason": not bool(summary and summary.get("latest_game_date"))})
+
+
+@app.get("/api/timeline")
+def season_timeline():
+    from utility.timeline import timeline
+    today = arizona_today()
+    cutoff = _as_of_arg() if "as_of" in request.args else today
+    if not cutoff or cutoff > today:
+        return jsonify(error="Choose a valid date through today."), 400
+    return jsonify(_normalize(timeline(_query, _dedupe_schedule, cutoff, today, _watch_kenpom)))
 
 
 @app.get("/api/games/calendar")
@@ -1251,7 +1266,8 @@ def game_pivot_live(gameid):
     game = _espn_game_row(gameid)
     if game is None:
         return jsonify({"error": "Game not found"}), 404
-    base = dict(gameid=gameid, away_team=game["away_team"], home_team=game["home_team"], date=str(game["date"])[:10])
+    base = dict(gameid=gameid, away_team=game["away_team"], home_team=game["home_team"], date=str(game["date"])[:10],
+                neutral_site=game.get("neutral_site") is True)
     if game.get('espn_status_state') == 'pre':
         return jsonify(_normalize({"feed": None, "game": base, "reason": "the game has not started",
                                    "scheduled_at": game.get('espn_scheduled_at'), "keys": _pregame_keys(game, base)}))
@@ -1300,6 +1316,39 @@ def team_colors_route():
     with closing(get_db_connection()) as connection:
         return jsonify({"teams": team_colors(connection, names)})
 
+def _attach_ap_ranks(rows):
+    """Sets ``away_rank`` and ``home_rank`` on game rows (``date``, ``away_team``, ``home_team``) from the latest AP
+    poll on or before each game's date: the same answer as ``_ap_rank_sql``, with one query for all the rows."""
+    if not rows:
+        return rows
+    dates = [date.fromisoformat(str(row["date"])[:10]) for row in rows]
+    polls = _query("""SELECT a.poll_id, a.poll_date::date AS poll_date, a.rank,
+            COALESCE(nm.canonical_name, REPLACE(a.team, '–', '-')) AS team
+        FROM ap_polls a
+        LEFT JOIN name_mappings nm ON nm.mapping_type = 'team' AND nm.source = 'ap' AND nm.source_name = a.team
+        WHERE a.poll_date::date <= %s AND a.poll_date::date >= %s""",
+        (max(dates), min(dates) - timedelta(days=400)))
+    logo_names = {row["source_name"]: row["canonical_name"] for row in _query(
+        "SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type = 'team' AND source = 'logo'")}
+    ranks, order = {}, {}
+    for row in polls:
+        ranks.setdefault(row["poll_id"], {}).setdefault(row["team"], row["rank"])
+        order[row["poll_id"]] = date.fromisoformat(str(row["poll_date"])[:10])
+    ordered = sorted(order.items(), key=lambda item: (item[1], item[0]))
+    poll_dates = [day for _, day in ordered]
+    from bisect import bisect_right
+
+    def canonical(team):
+        team = (team or "").replace("–", "-")
+        return logo_names.get(team, team)
+    for row, day in zip(rows, dates):
+        index = bisect_right(poll_dates, day) - 1
+        poll = ranks.get(ordered[index][0], {}) if index >= 0 else {}
+        row["away_rank"] = poll.get(canonical(row["away_team"]))
+        row["home_rank"] = poll.get(canonical(row["home_team"]))
+    return rows
+
+
 @app.get("/api/model/evaluation")
 def model_evaluation():
     from utility.model_evaluation import evaluate
@@ -1321,12 +1370,11 @@ def model_evaluation():
         to_regclass('model_prediction_archive') AS archive,
         to_regclass('game_point_predictions') AS predictions""", one=True)
     if tables['broadcasts']:
-        games.extend(_query(f'''SELECT source_event_id AS gameid,game_date AS date,
-            away_team,home_team,away_points,home_points,'espn'::text AS score_source,
-            {_ap_rank_sql('b.away_team', 'b.game_date')} AS away_rank,
-            {_ap_rank_sql('b.home_team', 'b.game_date')} AS home_rank
+        # Ranks are attached in Python: a per-row AP subquery here took about nine seconds for a season of finals.
+        games.extend(_attach_ap_ranks(_query('''SELECT source_event_id AS gameid,game_date AS date,
+            away_team,home_team,away_points,home_points,'espn'::text AS score_source
             FROM display_broadcasts b WHERE season=%s AND game_date<=%s
-            AND (to_jsonb(b)->>'is_final')::boolean IS TRUE''', (season, cutoff)))
+            AND (to_jsonb(b)->>'is_final')::boolean IS TRUE''', (season, cutoff))))
     forecasts = []
     if tables['archive']:
         forecasts.extend(_query('''SELECT game_date,prediction_json,TRUE AS verified_pregame
@@ -1454,10 +1502,10 @@ def booklet_index():
     with query_connection() as connection:
         division_one = archive.division_one_teams(connection, season) or None
         resolve = _resolver(connection, season)
-    from utility.booklet_worker import enabled, interval_seconds, read_status
+    from utility.booklet_worker import updater_status
     with closing(archive.connect()) as connection:
         book = archive.index(connection, season, division_one, resolve)
-    book['auto_build'] = dict(enabled=enabled(), every_minutes=interval_seconds() // 60, last_run=read_status(season))
+    book['auto_build'] = updater_status(season, get_season(arizona_today()))
     return jsonify(book)
 
 
@@ -1709,6 +1757,26 @@ def teams_directory():
     return jsonify(rows)
 
 
+def _mark_neutral_sites(games, season, cutoff):
+    """Sets ``location`` to "neutral" on matchup rows ESPN lists at a neutral site (box scores record every game as
+    home or away)."""
+    if not games or not _query("SELECT to_regclass('game_broadcasts') AS t", one=True)["t"]:
+        return
+    from utility.game_broadcasts import alias_index, pair_matches
+    by_date = {}
+    for row in _query("""SELECT game_date, away_team, home_team FROM game_broadcasts b
+                         WHERE season=%s AND (to_jsonb(b)->>'neutral_site')::boolean IS TRUE
+                             AND game_date<=%s""", (season, cutoff)):
+        by_date.setdefault(str(row["game_date"])[:10], []).append(row)
+    if not by_date:
+        return
+    index = alias_index(_query("SELECT source_name, canonical_name FROM name_mappings WHERE mapping_type='team'"))
+    for game in games:
+        if any(pair_matches(game["team"], game["opponent"], row["away_team"], row["home_team"], index)
+               for row in by_date.get(str(game["date"])[:10], [])):
+            game["location"] = "neutral"
+
+
 @app.get("/api/teams/<path:team>/analytics")
 def team_advanced_analytics(team):
     as_of = _as_of_arg() or date.today()
@@ -1730,6 +1798,7 @@ def team_advanced_analytics(team):
           AND m.team_pts IS NOT NULL AND m.opponent_pts IS NOT NULL
         ORDER BY m.date, m.gameid
     """, (profile["team"], season, as_of))
+    _mark_neutral_sites(games, season, as_of)
     columns = [f"{side}_{stat}" for side in ("team", "opponent") for stat in FACTOR_STATS]
     totals = {column: sum(float(g[column]) for g in games) if games and all(g.get(column) is not None for g in games) else None
               for column in columns}
@@ -1997,16 +2066,40 @@ def team_detail(team):
         ORDER BY r.player
     """, (team,))
     if official_roster:
+        # Box scores and the roster spell some names differently ("Obinna Ekezie Jr." against "Obinna Ekezie"):
+        # match on the name without accents, punctuation or a generational suffix when the exact name misses.
+        from utility.player_identity import identity_key
+
+        def loose(name):
+            parts = list(identity_key(name))
+            while len(parts) > 1 and parts[-1] in {"jr", "sr", "ii", "iii", "iv", "v"}:
+                parts.pop()
+            return tuple(parts)
+
         production = {row["player"]: row for row in roster}
+        loose_production = {}
+        for row in roster:
+            loose_production.setdefault(loose(row["player"]), []).append(row)
+        def produced(name):
+            if name in production:
+                return production[name]
+            matches = loose_production.get(loose(name), [])
+            return matches[0] if len(matches) == 1 else {}
         roster = [{"gp": 0, "pts": None, "trb": None, "ast": None, "scoring_rank": None,
-                   **production.get(row["player"], {}), **row} for row in official_roster]
+                   **produced(row["player"]), **row} for row in official_roster]
         roster.sort(key=lambda row: (row["pts"] is None, -(row["pts"] or 0), row["player"]))
     for row in upcoming:
         row["away_team"] = row["team"] if row["location"] == "away" else row["opponent"]
         row["home_team"] = row["opponent"] if row["location"] == "away" else row["team"]
     upcoming = _dedupe_schedule(upcoming)[:8]
     _attach_watch_options(recent + upcoming)
-    return jsonify({"team": team_row, "stats": stats, "stat_ranks": stat_ranks, "recent_games": recent, "upcoming_games": upcoming, "roster": roster})
+    record_cutoff = min(_as_of_arg() or arizona_today(), arizona_today())
+    record = next((row for row in _season_standings(get_season(record_cutoff), record_cutoff)
+                   if row["team"] == team_row["team"]), None)
+    return jsonify({"team": team_row, "stats": stats, "stat_ranks": stat_ranks, "recent_games": recent,
+                    "upcoming_games": upcoming, "roster": roster,
+                    "record": {"wins": record["wins"], "losses": record["losses"],
+                               "as_of": record_cutoff.isoformat()} if record else None})
 
 
 @app.get("/api/players")
@@ -2028,7 +2121,8 @@ def players_directory():
           AND c.conference IS NOT NULL AND c.conference <> 'Not D1'
           AND pb.gameid IN (SELECT gameid FROM display_games WHERE season = {season_at_cutoff} AND date <= {cutoff})
         GROUP BY pb.player, pb.team, c.conference
-        ORDER BY gp DESC, pb.player LIMIT 80
+        -- Season points first, so the directory (and a broad search) leads with each team's real contributors.
+        ORDER BY SUM(pb.pts) DESC NULLS LAST, gp DESC, pb.player LIMIT 80
     """, (f"%{query}%", f"%{query}%"))
     return jsonify(rows)
 
@@ -2149,7 +2243,7 @@ def rankings():
                                   WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games)))
             ORDER BY kenpom_rank
         """, (as_of,))
-        rows = _canonicalize_rankings(rows, source="kenpom")
+        rows = _canonicalize_rankings(rows, source="kenpom", site_conferences=True)
     elif source == "trank":
         if not _query("SELECT to_regclass('torvik_ratings') AS ready", one=True)["ready"]:
             return jsonify({"source": source, "through_date": None, "rows": []})
@@ -2173,10 +2267,14 @@ def rankings():
                    {_logo_sql('n.team')} AS logo_url
             FROM net_rankings n
             WHERE ranking_date = (SELECT MAX(ranking_date) FROM net_rankings
-                                  WHERE ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games)))
+                                  WHERE season = %s
+                                    AND ranking_date <= COALESCE(%s::date, (SELECT MAX(date) FROM display_games)))
             ORDER BY net_rank
-        """, (as_of,))
-        rows = _canonicalize_rankings(rows)
+        """, (get_season(as_of or arizona_today()), as_of))
+        rows = _canonicalize_rankings(rows, site_conferences=True)
+        if not rows:
+            # The NCAA first publishes the NET in early December; last season's final list is not this season's.
+            return jsonify({"source": source, "through_date": None, "rows": [], "pending": True})
     else:
         return jsonify({"error": "source must be net, kenpom, trank, or ap"}), 400
     return jsonify({"source": source, "through_date": rows[0]["through_date"] if rows else None, "rows": rows})
@@ -2317,6 +2415,28 @@ def create_watchlist():
         return jsonify({"error": "A watchlist with that name already exists"}), 409
     commit_query_connection()
     return jsonify({"list": {**row, "item_count": 0}}), 201
+
+
+@app.route("/api/watchlists/<int:list_id>", methods=["PATCH", "DELETE"])
+def manage_watchlist(list_id):
+    if not _watch_lists_ready():
+        return jsonify(error="Watchlists are not installed yet"), 503
+    if request.method == "DELETE":
+        row = _query("DELETE FROM watch_lists WHERE id=%s RETURNING id", (list_id,), one=True)
+    else:
+        payload = request.get_json(silent=True)
+        name = payload.get("name") if isinstance(payload, dict) else None
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+            return jsonify(error="List name must be between 1 and 80 characters"), 400
+        try:
+            row = _query("UPDATE watch_lists SET name=%s WHERE id=%s RETURNING id, name",
+                         (name.strip(), list_id), one=True)
+        except (psycopg2.errors.UniqueViolation, sqlite3.IntegrityError):
+            return jsonify(error="A watchlist with that name already exists"), 409
+    if not row:
+        return jsonify(error="Watchlist not found"), 404
+    commit_query_connection()
+    return jsonify({"list": row})
 
 
 @app.get("/api/watchlists/<int:list_id>")
@@ -2475,8 +2595,8 @@ def march_lab():
         return jsonify(error="film_exclude must be a JSON array of notebook game IDs"), 400
     if not isinstance(film_exclude, list) or any(not isinstance(item, str) for item in film_exclude):
         return jsonify(error="film_exclude must be a JSON array of notebook game IDs"), 400
-    film_search = request.args.get("film_search", "")[:200]
-    film_team = request.args.get("film_team", "")[:200]
+    film_search = request.args.get("film_search", "")[:200].strip()
+    film_team = request.args.get("film_team", "")[:200].strip()
     key = (str(cutoff), request.args.get("espn_revision", ""), request.args.get("refresh", ""), film_search, film_team, tuple(sorted(set(film_exclude))))
     def build():
         payload = _march_lab_payload(cutoff, film_search, film_team, film_exclude)
@@ -2526,15 +2646,16 @@ def _march_lab_payload(cutoff, film_search="", film_team="", film_exclude=()):
         FROM matchups m WHERE m.season=%s AND m.date<=%s
           AND EXISTS (SELECT 1 FROM display_games g WHERE g.gameid=m.gameid)""", (season, cutoff))
     kp = _watch_kenpom(cutoff)
-    ap = _query("""SELECT team, rank, season, poll_date FROM ap_polls
+    search_only = bool(film_search or film_team)
+    ap = [] if search_only else _query("""SELECT team, rank, season, poll_date FROM ap_polls
         WHERE poll_id=(SELECT poll_id FROM ap_polls WHERE season=%s AND poll_date::date<=%s
             ORDER BY poll_date::date DESC, poll_id DESC LIMIT 1)""", (season, cutoff))
-    upcoming = _query("""SELECT gameid, date, season, team AS away_team, opponent AS home_team
+    upcoming = [] if search_only else _query("""SELECT gameid, date, season, team AS away_team, opponent AS home_team
         FROM display_schedule WHERE season=%s AND date>%s AND location='away' ORDER BY date, gameid""", (season, cutoff))
     upcoming = _dedupe_schedule(upcoming)
     _attach_watch_options(games + finals)
     return build_march_lab(standings, games, finals, boxes, kp, ap, upcoming, aliases, season, cutoff,
-        film_search=film_search, film_team=film_team, film_exclude=film_exclude)
+        film_search=film_search, film_team=film_team, film_exclude=film_exclude, search_only=search_only)
 
 
 @app.get("/api/market/title-odds")
@@ -2558,10 +2679,10 @@ def bracket_watchlist():
     season = get_season(cutoff)
     net_rows = _query(f"""
         SELECT n.*, {_logo_sql('n.team')} AS logo_url FROM net_rankings n
-        WHERE n.season=%s AND source_through_date=(SELECT MAX(source_through_date)
-            FROM net_rankings WHERE season=%s AND source_through_date<=%s)
+        WHERE n.season=%s AND ranking_date=(SELECT MAX(ranking_date)
+            FROM net_rankings WHERE season=%s AND source_through_date<=%s AND ranking_date<=%s)
         ORDER BY net_rank
-    """, (season, season, cutoff))
+    """, (season, season, cutoff, cutoff))
     net_rows = _canonicalize_rankings(net_rows)
     ranking_source = "NET"
     rows = net_rows
@@ -2645,25 +2766,19 @@ def _fallback_bracket_rankings(season, cutoff, net_rows=()):
     return build_composite_rankings(teams, kenpom, ap, standings, sos, cutoff.isoformat(), net=net_rows or ())
 
 
-def _bracketing_context(season, cutoff):
-    """Schedule and results the bracketing rules need: how often teams meet,
-    who has already played whom, and head-to-head results."""
-    meetings, games_seen = {}, set()
-    # Keyed by date, not gameid: a game stored twice with home/away swapped is still one meeting.
-    for row in _query("SELECT date, team, opponent FROM display_schedule WHERE season=%s", (season,)):
-        pair = frozenset((row["team"], row["opponent"]))
-        if (str(row["date"])[:10], pair) not in games_seen:
-            games_seen.add((str(row["date"])[:10], pair))
-            meetings[pair] = meetings.get(pair, 0) + 1
-    results, played = {}, set()
-    for row in _query("""SELECT away_team, home_team, away_points, home_points FROM display_games
-                         WHERE season=%s AND date<=%s AND away_points IS NOT NULL AND home_points IS NOT NULL""", (season, cutoff)):
-        pair = frozenset((row["away_team"], row["home_team"]))
-        played.add(pair)
-        winner = row["away_team"] if row["away_points"] > row["home_points"] else row["home_team"]
-        results.setdefault(pair, {})
-        results[pair][winner] = results[pair].get(winner, 0) + 1
-    return {"meetings": meetings, "played": played, "results": results}
+def _bracketing_context(inputs):
+    """Count canonical meetings once. Only actual results break ties."""
+    meetings, results = {}, {}
+    for a, b, home_win in inputs["played"]:
+        pair = frozenset((a, b))
+        winner = a if home_win else b
+        wins = results.setdefault(pair, {})
+        wins[winner] = wins.get(winner, 0) + 1
+        meetings[pair] = meetings.get(pair, 0) + 1
+    for a, b in inputs["remaining"]:
+        pair = frozenset((a, b))
+        meetings[pair] = meetings.get(pair, 0) + 1
+    return {"meetings": meetings, "played": set(meetings), "results": results}
 
 
 def _program_history(season):
@@ -2680,10 +2795,10 @@ def _program_history(season):
     return team_history(records, end_year_of(season), resolve)
 
 
-def _preseason_ap_votes(season):
+def _preseason_ap_votes(season, cutoff):
     """{site team: votes} in the season's first AP poll (top 25), the preseason term of the tournament model."""
     rows = _query("""SELECT a.team, a.points FROM ap_polls a
-        WHERE a.poll_id = (SELECT poll_id FROM ap_polls WHERE season=%s ORDER BY poll_date::date, poll_id LIMIT 1)""", (season,))
+        WHERE a.poll_id = (SELECT poll_id FROM ap_polls WHERE season=%s AND poll_date<=%s ORDER BY poll_date::date, poll_id LIMIT 1)""", (season, cutoff))
     if not rows:
         return {}
     aliases = {row["source_name"]: row["canonical_name"] for row in
@@ -2699,12 +2814,22 @@ def _season_inputs(season, cutoff, ranked, kenpom_by_team):
     previous = f"{start}-{str(start + 1)[2:]}"
     played = _query("""SELECT date, home_team, away_team, home_points, away_points FROM games
         WHERE season=%s AND date<=%s AND home_points IS NOT NULL AND away_points IS NOT NULL""", (season, cutoff))
-    # Every scheduled game without a result through the cutoff is still to be played, including ones dated on or
-    # before the cutoff whose result has not come in (today's slate, late scores).
-    remaining = _query("""SELECT s.date, s.team, s.opponent FROM schedule s
-        WHERE s.season=%s AND s.location='home' AND NOT EXISTS (
-            SELECT 1 FROM games g WHERE g.season=s.season AND g.gameid=s.gameid AND g.date<=%s
-              AND g.home_points IS NOT NULL AND g.away_points IS NOT NULL)""", (season, cutoff))
+    from utility.timeline import captured_day, supplemental_finals
+    live = cutoff == arizona_today()
+    if live:
+        played.extend(supplemental_finals(_query, season, cutoff, played))
+        fixtures = _dedupe_schedule(_query("""SELECT date,team AS away_team,opponent AS home_team
+            FROM display_schedule WHERE season=%s AND location='away' AND date>=%s ORDER BY date,gameid""", (season, cutoff)))
+        remaining = [dict(date=g["date"], team=g["home_team"], opponent=g["away_team"]) for g in fixtures]
+    else:
+        # The mutable schedule has no publication timestamp. For a replay,
+        # supplement dated finals only with fixtures captured by the lock.
+        remaining = []
+        if _query("SELECT to_regclass('model_prediction_archive') AS ready", one=True)["ready"]:
+            fixtures = _query("""SELECT game_date AS date,home_team AS team,away_team AS opponent,captured_at
+                FROM model_prediction_archive WHERE game_date>=%s AND game_date<%s ORDER BY game_date,gameid""",
+                (cutoff, date(int(season[:4])+1, 10, 1)))
+            remaining = [r for r in fixtures if r["captured_at"] and captured_day(r["captured_at"]) <= cutoff.isoformat()]
     league = _query("""SELECT c.conference, s.team, COUNT(*) AS games FROM schedule s
         JOIN conferences c ON c.team=s.team AND c.season=s.season
         JOIN conferences o ON o.team=s.opponent AND o.season=s.season AND o.conference=c.conference
@@ -2759,12 +2884,22 @@ def _season_inputs(season, cutoff, ranked, kenpom_by_team):
     neutral = set()
     if _query("SELECT to_regclass('game_broadcasts') AS t", one=True)["t"]:
         for row in _query("""SELECT home_team, away_team FROM game_broadcasts b
-                             WHERE season=%s AND (to_jsonb(b)->>'neutral_site')::boolean IS TRUE""", (season,)):
+                             WHERE season=%s AND (to_jsonb(b)->>'neutral_site')::boolean IS TRUE
+                             AND game_date<=%s""", (season, cutoff)):
             neutral.add((canon(row["home_team"]), canon(row["away_team"])))
     # The latest published NET through the cutoff (none before December), under the rankings' names.
-    published = _query("""SELECT team, net_rank FROM net_rankings WHERE season=%s AND source_through_date=(
-        SELECT MAX(source_through_date) FROM net_rankings WHERE season=%s AND source_through_date<=%s)""", (season, season, cutoff))
-    net = {canon(row["team"]): row["net_rank"] for row in published if row["net_rank"] is not None}
+    net = {name: row["net_rank"] for name, row in ranked.items() if row.get("net_rank")}
+    torvik = {}
+    if _query("SELECT to_regclass('torvik_ratings') AS ready", one=True)["ready"]:
+        torvik = {canon(r["team"]): r for r in _query("""SELECT team,trank,ranking_date FROM torvik_ratings
+            WHERE season=%s AND ranking_date=(SELECT MAX(ranking_date) FROM torvik_ratings
+            WHERE season=%s AND ranking_date<=%s)""", (season, season, cutoff))}
+    for team in teams:
+        name = team["team"]
+        t = torvik.get(name, {})
+        stamp = t.get("ranking_date")
+        team.update(trank=t.get("trank"), trank_date=stamp, trank_age=(cutoff-_date.fromisoformat(stamp)).days if stamp else 0,
+                    ap_rank=ranked[name].get("ap_rank"), kenpom_rank=ranked[name].get("kenpom_rank"))
     return {"teams": teams,
             "neutral": neutral,
             "net": net,
@@ -2779,8 +2914,7 @@ def _field_simulation(inputs, season, champions):
     from utility.field_odds import simulate_field
     from utility.tournament import load_calibration
     form = field_format(season)
-    # The NET feeds only the team sheet's quadrants, which the field simulation does not use.
-    return simulate_field(**{key: value for key, value in inputs.items() if key != "net"}, champions=champions,
+    return simulate_field(**inputs, champions=champions,
                           selection=load_calibration().get("selection"),
                           field={"size": form["size"], "at_large_slots": form["at_large_slots"], "opening": OPENING_GAMES[form["size"]]})
 
@@ -2830,6 +2964,27 @@ def _seed_range(bracket, round_index):
     return [f"{seeds[0]}-{seeds[-1]}" if len(seeds) > 1 else str(seeds[0])] if seeds else []
 
 
+def _forecast_inputs_stamp(season, cutoff):
+    stamp = {}
+    for table, column in (("net_rankings", "ranking_date"), ("torvik_ratings", "ranking_date"),
+                          ("kenpom_rankings", "ranking_date"), ("ap_polls", "poll_date"),
+                          ("games", "date"), ("game_broadcasts", "game_date"), ("schedule", "date"),
+                          ("conference_tournament_winners", "tournament_date")):
+        if not _query("SELECT to_regclass(%s) AS ready", (table,), one=True)["ready"]:
+            continue
+        year = int(season[:4])+1 if table == "conference_tournament_winners" else season
+        where = "season=%s"
+        params = [year]
+        if table != "schedule":
+            where += f" AND {column}<=%s"
+            params.append(cutoff)
+        if table == "game_broadcasts":
+            where += " AND is_final AND source='espn'"
+        stamp[table] = _query(f"SELECT MAX({column}) AS latest, COUNT(*) AS n FROM {table} WHERE {where}",
+                              tuple(params), one=True)
+    return stamp
+
+
 def _tournament_payload():
     from utility.bracket_projection import build_projection, field_format
     from utility.tournament import MODEL_VERSION, _sigmoid, actual_as_of, load_calibration, preseason_margin, simulate_projection
@@ -2837,7 +2992,7 @@ def _tournament_payload():
     from modeling.adjusted_efficiency import AdjustedEfficiencyModel, TOURNAMENT_SETTINGS
     from modeling.data import load_history
 
-    as_of = _as_of_arg() or date.today()
+    as_of = min(_as_of_arg() or arizona_today(), arizona_today())
     season = get_season(as_of)
     tables = _query("SELECT to_regclass('tournament_brackets') AS tournament, to_regclass('bracket_net_snapshots') AS net, to_regclass('bracket_simulations') AS simulations", one=True)
     tournament = _query("SELECT * FROM tournament_brackets WHERE season = %s", (season,), one=True) if tables["tournament"] else None
@@ -2850,6 +3005,13 @@ def _tournament_payload():
                "projection_message": "No ranking data is available on or before this date in the selected season."}
     cached = _query("SELECT projection_json FROM bracket_simulations WHERE season=%s AND cutoff_date=%s AND model_version=%s",
                     (season, cutoff, MODEL_VERSION), one=True) if tables["simulations"] else None
+    # The date alone cannot distinguish this morning's field from a new
+    # publication or a final arriving later on the same day.
+    freshness = None
+    if cutoff == arizona_today():
+        freshness = _forecast_inputs_stamp(season, cutoff)
+        if cached and cached["projection_json"].get("input_stamp") != freshness:
+            cached = None
     if cached:
         payload["projection"] = cached["projection_json"]
         payload["projection_message"] = None
@@ -2865,10 +3027,10 @@ def _tournament_payload():
             SELECT DISTINCT ON (n.team) n.net_rank,n.team,n.conference,n.wins,n.losses,
                    n.source_through_date AS through_date, {_logo_sql('n.team')} AS logo_url
             FROM net_rankings n
-            WHERE n.season=%s AND n.source_through_date=(SELECT MAX(source_through_date)
-                FROM net_rankings WHERE season=%s AND source_through_date<=%s)
+            WHERE n.season=%s AND n.ranking_date=(SELECT MAX(ranking_date)
+                FROM net_rankings WHERE season=%s AND source_through_date<=%s AND ranking_date<=%s)
             ORDER BY n.team,n.ranking_date DESC
-        """, (season, season, cutoff))
+        """, (season, season, cutoff, cutoff))
         rows = _canonicalize_rankings(rows)
     has_net = bool(rows)
     # KenPom and the AP poll order the field; a published NET refines it.
@@ -2905,11 +3067,28 @@ def _tournament_payload():
             profiles = season_projection["teams"]
             # The at-large model picks the field; the seed-list model (the committee's team sheet) orders it.
             field_rows = [{**row, "selection_rank": profiles[name]["selection_rank"], "seed_score": profiles[name]["seed_score"],
+                           "selection_score": profiles[name]["selection_score"],
                            "ranking_basis": "projected season"} for name, row in ranked.items()]
             field_champions = {conf: league["champion"] for conf, league in season_projection["conferences"].items()}
         else:
             field_rows, field_champions = list(ranked.values()), recorded
-        field = build_projection(field_rows, field_champions, size=field_format(season)["size"], context=_bracketing_context(season, cutoff))
+        context = _bracketing_context(season_inputs)
+        if season_projection:
+            # Conference tournament games also count toward the earliest
+            # permitted NCAA rematch. Keep projected results out of head-to-head.
+            for league in season_projection["conferences"].values():
+                if not league["recorded"]:
+                    for stage in league["rounds"]:
+                        for game in stage["games"]:
+                            pair = frozenset(team for _, team in game["teams"])
+                            context["meetings"][pair] = context["meetings"].get(pair, 0) + 1
+                            context["played"].add(pair)
+        field = build_projection(field_rows, field_champions, size=field_format(season)["size"], context=context)
+        plan = None
+        if season == "2026-27":
+            from utility import tournament_sites
+            plan = tournament_sites.assign(field, *tournament_sites.geography(_query, season, cutoff))
+            field["placement"]["sites_assigned"] = bool(plan)
         recorded_teams = set(recorded.values())
 
         def relabel(node):
@@ -2953,7 +3132,7 @@ def _tournament_payload():
                     return 70 + kenpom / 2, 70 - kenpom / 2, None, 0, kenpom
                 used_rank_fallback[0] = True
                 return rank_points.get(team, 70.0), rank_points.get(opponent, 70.0), None, 0, None
-        preseason_votes = _preseason_ap_votes(season)
+        preseason_votes = _preseason_ap_votes(season, cutoff)
         preseason_weight = (load_calibration().get("preseason") or {}).get("points_per_sqrt_vote")
         uncertainty = {}
         if preseason_votes and preseason_weight:
@@ -2991,6 +3170,8 @@ def _tournament_payload():
             path_requests[name] = (slot, outsider_win(name))
         uncertainty["path_odds"] = path_requests
         result = simulate_projection(field, predict, uncertainty=uncertainty)
+        if plan:
+            tournament_sites.attach_games(result, plan)
         field_teams = {team["team"] for game in result["games"] for team in game["teams"]}
         result["preseason_ap_votes"] = {team: preseason_votes[team] for team in sorted(field_teams) if team in preseason_votes}
         # Every Division I team's chance to reach each round: its chance to reach the round of 64 (simulated season,
@@ -3010,7 +3191,10 @@ def _tournament_payload():
                 path = result.get("path_odds", {}).get(name, {})
                 conditional = {key: path.get(number, 0.0) for number, key in enumerate(keys, 1)}
             r64 = sim.get("round_of_64", 0.0)
-            rows.append({"team": name, "conference": row.get("conference"), "rank": row.get("selection_rank") or row.get("net_rank"),
+            sheet = season_projection["teams"][name] if season_projection else {}
+            rows.append({"team": name, "conference": row.get("conference"), "rank": sheet.get("selection_rank") or row.get("selection_rank") or row.get("net_rank"),
+                         **{k: sheet.get(k) for k in ("kenpom_rank", "trank", "trank_date", "ap_rank", "projected_sos",
+                                                      "q1_wins", "q12_wins", "sor_rank", "projected_tournament_wins", "seed_score")},
                          "logo_url": (odds or {}).get("logo_url") or row.get("logo_url"), "seed": (odds or {}).get("seed"), "in_field": odds is not None,
                          "make_field": sim.get("field", 0.0), "auto_bid": sim.get("auto_bid", 0.0), "at_large": sim.get("at_large", 0.0),
                          "opening_round": sim.get("opening_round", 0.0), "round_of_64": r64, **{key: r64 * conditional[key] for key in keys},
@@ -3055,23 +3239,29 @@ def _tournament_payload():
                     margin = (rating_of(a) - rating_of(b)) * 0.68
                 return float(_sigmoid(GAME_SLOPE * (margin + home * HOME_COURT)))
             result["conference_tournaments"] = _conference_brackets(ranked, season_projection, field_sim, conference_p_win)
-            result["season_projection_method"] = ("Every remaining game is played at its expected result, conference tournaments are seeded by "
-                                                   "the projected standings and won by the likelier team in each game, and the field is selected "
-                                                   "and seeded from each team's projected Selection Sunday profile.")
+            result["season_projection_method"] = (
+                "Expected wins use KenPom margins, pace and venue. Missing schedule slots are estimated. "
+                "Conference tournaments add results and award automatic bids. The model combines projected NET, "
+                "KenPom, T-Rank, AP and schedule strength with wins above bubble, strength of record and quadrant wins. "
+                "These weights are estimates of committee behavior.")
+            result["method"] = result["season_projection_method"]
+            result["selection_inputs"] = {"results": len(season_inputs["played"]),
+                "scheduled": len(season_inputs["remaining"]), "net_teams": len(season_inputs["net"]),
+                "trank_date": next((t["trank_date"] for t in season_inputs["teams"] if t["trank_date"]), None)}
         # School history is shown for context; it is not part of the margin (it did not hold up out of sample).
         history_by_team = _program_history(season)
         result["program_history"] = {team: history_by_team[team] for team in sorted(field_teams) if team in history_by_team}
     except ValueError as error:
         payload["projection_message"] = str(error)
         return payload
-    result.update(available=True, cutoff_date=cutoff.isoformat(), season=season, source_url=source_url,
+    result.update(available=True, input_stamp=freshness, cutoff_date=cutoff.isoformat(), season=season, source_url=source_url,
                   ranking_source=ranking_source, has_net=has_net,
                   model_method="Pre-tournament opponent-adjusted model" if tournament else "Opponent-adjusted model",
                   model_version=MODEL_VERSION,
                   model_note=(("The field comes from a projected season: every remaining game at its expected result, projected conference "
-                               "standings seeding each conference tournament in its own format, the likelier team winning each of those games "
+                               "standings seeding each conference tournament in its own format, simulated odds informing the champion "
                                "(its champion takes the automatic bid), and the at-large pool and seed list ordered by each team's projected "
-                               "Selection Sunday profile (wins above bubble and quality, weighted as the committee has since 2013). ")
+                               "Selection Sunday profile. The model uses KenPom, projected NET, T-Rank, AP and schedule strength alongside WAB, strength of record and quadrant wins. The weights are estimates. ")
                               if season_projection else
                               ("Teams are ordered by KenPom and the AP poll, which lead the blend; record and schedule strength only break ties. " +
                                ("The published NET and Quadrant results refine that order. " if has_net else "NET is not yet published, so it is not used. "))) +

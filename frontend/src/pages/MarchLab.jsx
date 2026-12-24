@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { formatDate } from "../lib/api";
 import { useApi } from "../hooks/useApi";
 import { NOTEBOOK_CHANGED, activeNotebook, availableFilm, gameEntry, gameId, readDiscardedFilms, readNotebook, refreshNotebook, updateNotebookEntry } from "../lib/marchNotebook";
 import { ChevronRight, CircleAlert, Info, RefreshCw } from "lucide-react";
-import { DataState, EmptyState, ErrorState, Metric, PageShell, SearchField, SkeletonCards, StatGrid, Tabs } from "../components/ui";
+import { DataState, EmptyState, ErrorState, Metric, PageShell, SearchField, SkeletonCards, PageHeading, StatGrid, Tabs } from "../components/ui";
 import { FilmStudyCard } from "../components/march/StudyCards";
 import SavedGames from "../components/march/SavedGames";
 import WatchedGames from "../components/march/WatchedGames";
@@ -96,11 +97,13 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
         return () => clearTimeout(timer);
     }, [query]);
     const searchingFilm = tab === "film" && Boolean(query.trim() || teamFilter);
-    const { data: filmData, loading: filmLoading, error: filmError } = useApi(
-        searchingFilm ? "/march-lab" : null, { film_search: filmQuery, film_team: teamFilter });
+    const { data: filmData, loading: filmLoading, error: filmError, refresh: refreshFilm } = useApi(
+        searchingFilm && filmQuery === query.trim() ? "/march-lab" : null, { film_search: filmQuery, film_team: teamFilter });
     const waitingForFilm = searchingFilm && (filmLoading || filmQuery !== query.trim());
     const curatedGames = useMemo(() => selectFilmQueue(data, entries, discardedIds).map((game) => hydrateFilm(game, data)), [data, entries, discardedIds]);
-    const film = searchingFilm ? availableFilm(filmData?.film_search_results || [], entries, discardedIds) : curatedGames;
+    const matches = filmData?.film_search_results || [];
+    const film = searchingFilm ? availableFilm(matches, entries, discardedIds, { curated: false }) : curatedGames;
+    const excluded = matches.length - film.length;
     const notebookGames = useMemo(() => [...data.games, ...(data.film_candidates || [])]
         .filter((game) => entries[gameId(game)]).map((game) => hydrateFilm(game, data)), [data, entries]);
     const activeCount = Object.keys(activeNotebook(entries)).length;
@@ -125,10 +128,11 @@ function LabContent({ data, refreshing, dataError, onRefresh }) {
         {tab === "trapezoid" && <TrapezoidPanel data={data} config={trapConfig} setConfig={setTrapConfig} entries={entries} onSave={save} onFilm={studyTeam} />}
         {tab === "film" && <section aria-labelledby="film-title">
             <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><h2 id="film-title" className="text-2xl font-semibold tracking-[-0.02em] text-slate-100">Film room</h2><label className="flex shrink-0 cursor-pointer items-center gap-3 text-[14px] text-slate-300"><input type="checkbox" role="switch" checked={showScores} onChange={(event) => setShowScores(event.target.checked)} className="switch" />Show final scores and stats</label></div>
-            <div className="mb-3 flex flex-wrap items-center gap-2"><SearchField aria-label="Search film matchups" value={query} onChange={(value) => { setQuery(value); setLimit(8); }} placeholder="Search by team, matchup, or date" className="min-w-0 flex-1 sm:max-w-sm" />{teamFilter && <button type="button" onClick={() => setTeamFilter("")} aria-label={`Clear ${teamFilter} filter`} className="chip" data-active="true">{teamFilter} ×</button>}<button type="button" onClick={onRefresh} disabled={refreshing} className="btn btn-ghost btn-sm sm:ml-auto"><RefreshCw aria-hidden="true" size={14} strokeWidth={2} className={refreshing ? "animate-spin" : ""} />{refreshing ? "Loading new games…" : "Refresh games"}</button></div>
+            <div className="mb-3 flex flex-wrap items-center gap-2"><SearchField aria-label="Search film matchups" value={query} onChange={(value) => { setQuery(value); setTeamFilter(""); setLimit(8); }} placeholder="Search by team, matchup, or date" className="min-w-0 flex-1 sm:max-w-sm" />{teamFilter && <button type="button" onClick={() => setTeamFilter("")} aria-label={`Clear ${teamFilter} filter`} className="chip" data-active="true">{teamFilter} ×</button>}<button type="button" onClick={onRefresh} disabled={refreshing} className="btn btn-ghost btn-sm sm:ml-auto"><RefreshCw aria-hidden="true" size={14} strokeWidth={2} className={refreshing ? "animate-spin" : ""} />{refreshing ? "Loading new games…" : "Refresh games"}</button></div>
             {dataError && <p role="alert" className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-negative"><CircleAlert aria-hidden="true" size={14} strokeWidth={2} />Games could not refresh. Try again when the data service is available.</p>}
-            <p className="mb-6 text-[13px] leading-5 text-slate-500">{waitingForFilm ? "Searching this season…" : `${film.length} ${searchingFilm ? "games found across the season" : "available picks"}`}{searchingFilm && !waitingForFilm ? <> · <button type="button" onClick={() => { setQuery(""); setTeamFilter(""); setLimit(8); }} className="link">Back to curated games</button></> : null}</p>
-            <DataState loading={waitingForFilm} skeleton={<SkeletonCards count={2} className="grid gap-3" />} error={searchingFilm ? filmError : null} empty={!film.length ? searchingFilm ? "No available games match this search at the selected date. Try another team or matchup." : "You’ve gone through all available film with both teams in the KenPom top 150. As more qualifying games finish, refresh to refill your queue up to 36." : null}><div className="grid gap-3">{film.slice(0, limit).map((game) => <FilmStudyCard key={`${game.date}-${game.gameid}`} game={game} showScores={showScores} saved={Boolean(entries[gameEntry(game).id])} watched={entries[gameEntry(game).id]?.watched} onSave={save} onDiscard={discard} />)}</div>{film.length > limit && <div className="mt-6 flex justify-center"><button type="button" onClick={() => setLimit((value) => value + 8)} className="btn btn-secondary">Load more assignments <span className="font-normal text-slate-400">· {film.length - limit} remaining</span></button></div>}</DataState>
+            <p className="mb-2 text-sm leading-6 text-slate-300">Search covers completed {data.season} games through {formatDate(data.as_of)}. It skips saved, watched, and discarded games. Curated picks require both teams to rank in the KenPom top 150.</p>
+            <p role="status" className="mb-6 text-sm leading-5 text-slate-300">{waitingForFilm ? "Searching completed games…" : filmError && searchingFilm ? "Search could not finish." : `${film.length} ${searchingFilm ? (film.length === 1 ? "available match" : "available matches") : (film.length === 1 ? "curated pick" : "curated picks")}${searchingFilm && excluded ? ` · ${excluded} already saved, watched, or discarded` : ""}`}{searchingFilm && !waitingForFilm ? <> · <button type="button" onClick={() => { setQuery(""); setTeamFilter(""); setLimit(8); }} className="link">Back to curated games</button></> : null}</p>
+            <DataState loading={waitingForFilm} skeleton={<SkeletonCards count={2} className="grid gap-3" />} error={searchingFilm ? filmError : null} onRetry={refreshFilm} empty={!film.length ? searchingFilm ? (excluded ? "All matching games are saved, watched, or discarded." : "No completed games match. Try another team, matchup, or date.") : "You’ve gone through all available film with both teams in the KenPom top 150. As more qualifying games finish, refresh to refill your queue up to 36." : null}><div className="grid gap-3">{film.slice(0, limit).map((game) => <FilmStudyCard key={`${game.date}-${game.gameid}`} game={game} showScores={showScores} saved={Boolean(entries[gameEntry(game).id])} watched={entries[gameEntry(game).id]?.watched} onSave={save} onDiscard={discard} />)}</div>{film.length > limit && <div className="mt-6 flex justify-center"><button type="button" onClick={() => setLimit((value) => value + 8)} className="btn btn-secondary">Load more assignments <span className="font-normal text-slate-400">· {film.length - limit} remaining</span></button></div>}</DataState>
         </section>}
         {tab === "saved" && <SavedGames entries={refreshNotebook(entries, [...notebookGames, ...(filmData?.film_search_results || [])], data.game_watch || [])} update={update} remove={remove} onExplore={() => switchTab("film")} onWatched={() => switchTab("watched")} />}
         {tab === "watched" && <WatchedGames entries={entries} update={update} onSaved={() => switchTab("saved")} />}
@@ -146,7 +150,7 @@ export default function MarchLab() {
             refresh();
         }
     }, [data, loading, refreshing, refresh]);
-    return <PageShell>{data && error && <div role="status" className="callout callout-caution mb-6"><Info aria-hidden="true" size={17} strokeWidth={2} /><p>The latest data could not load. You can keep reviewing these picks; your choices are saved in this browser.</p></div>}
-        {!data && error ? <EmptyState title="March Lab couldn’t load" action={<button type="button" onClick={refresh} className="btn btn-secondary">Try again</button>}>{error}</EmptyState> : <DataState loading={loading && !data} skeleton={<SkeletonCards count={6} />}>{data && <LabContent key={data.season} data={data} refreshing={Boolean(refreshing || loading)} dataError={error} onRefresh={refresh} />}</DataState>}
+    return <PageShell>{!data && <PageHeading title="March Lab" />}{data && error && <div role="status" className="callout callout-caution mb-6"><Info aria-hidden="true" size={17} strokeWidth={2} /><p>The latest data could not load. You can keep reviewing these picks; your choices are saved in this browser.</p></div>}
+        {!data && error ? <EmptyState title="March Lab couldn’t load" action={<button type="button" onClick={refresh} className="btn btn-secondary">Try again</button>}>{error}</EmptyState> : <DataState loading={loading && !data} loadingMessage="Loading team profiles and Film room picks…" skeleton={<SkeletonCards count={6} />}>{data && <LabContent key={data.season} data={data} refreshing={Boolean(refreshing || loading)} dataError={error} onRefresh={refresh} />}</DataState>}
     </PageShell>;
 }

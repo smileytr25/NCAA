@@ -47,3 +47,36 @@ export function seedLines(field) {
     return [...lines.entries()].sort(([a], [b]) => a - b)
         .map(([seed, teams]) => ({ seed, teams: teams.sort((a, b) => (a.seed_list ?? 999) - (b.seed_list ?? 999)) }));
 }
+
+const SITE_ROUNDS = ["Opening Round", "Round of 64", "Round of 32", "Sweet 16", "Elite Eight", "Final Four", "Championship"];
+
+/**
+ * The projected tournament by host city, in the order they play: ``[{ city, venue, host, days: [{ date, round, games }] }]``.
+ * Empty when the projection has no site assignments.
+ */
+export function tournamentSites(projection) {
+    if (!projection?.placement?.sites_assigned) return [];
+    const games = (projection.games || []).filter((game) => game.site)
+        .sort((a, b) => a.site.date.localeCompare(b.site.date) || a.site.city.localeCompare(b.site.city) || a.slot - b.slot);
+    const cities = new Map();
+    for (const game of games) {
+        const { city, venue, host, date } = game.site;
+        if (!cities.has(city)) cities.set(city, { city, venue, host, days: [] });
+        const { days } = cities.get(city);
+        const round = SITE_ROUNDS[game.round];
+        const day = days.find((item) => item.date === date && item.round === round);
+        if (day) day.games.push(game);
+        else days.push({ date, round, games: [game] });
+    }
+    return [...cities.values()];
+}
+
+/** Where each team plays first (its Opening Round game, when it has one): ``{ [team]: site }``. */
+export function firstSites(projection) {
+    if (!projection?.placement?.sites_assigned) return {};
+    const sites = {};
+    for (const game of [...(projection.games || [])].sort((a, b) => a.round - b.round)) {
+        for (const { team } of game.teams) if (game.site && !sites[team]) sites[team] = game.site;
+    }
+    return sites;
+}

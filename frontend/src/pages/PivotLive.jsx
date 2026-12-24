@@ -155,7 +155,7 @@ function Scoreboard({ feed, event, clock, game }) {
             </p>
             {side("home")}
         </div>
-        {p != null && <div className="mt-3" title="Win probability from Courtside's pregame forecast and the score at this moment">
+        {p != null && <div className="mt-3" title="Win probability from the pregame line (or Courtside's forecast when there is none) and the score at this moment">
             <div className="flex h-1.5 overflow-hidden rounded-full bg-white/[0.06]" role="img" aria-label={`${teams.away?.name} ${pct(p)}, ${teams.home?.name} ${pct(1 - p)}`}>
                 <span className="pivot-bar" style={{ width: `${p * 100}%`, background: SIDE_COLOR.away }} />
                 <span className="pivot-bar flex-1" style={{ background: SIDE_COLOR.home }} />
@@ -380,7 +380,7 @@ export default function PivotLive() {
             <span aria-hidden="true" className="pivot-badge" data-state="idle"><Sparkles size={15} strokeWidth={2.2} /></span>
             <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-semibold leading-tight text-slate-100">Watching with Pivot</p>
-                <p className="truncate text-[12px] text-slate-500">{game ? `${game.away_team} at ${game.home_team}` : "Loading the game…"}</p>
+                <p className="truncate text-[12px] text-slate-500">{game ? `${game.away_team} ${game.neutral_site ? "vs" : "at"} ${game.home_team}` : "Loading the game…"}</p>
             </div>
             {!onTv && <TvButton gameid={gameid} />}
             {!isDesktop() && !onTv && <button type="button" onClick={close} className="btn btn-ghost btn-sm h-8 w-8 px-0" aria-label="Close Pivot"><X size={16} /></button>}

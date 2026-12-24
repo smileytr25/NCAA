@@ -237,7 +237,7 @@ public class CourtsideActivity extends Activity implements Runnable {
 
     private static final String PAGE = "<!doctype html><meta name=viewport content='width=device-width'>"
             + "<body style='margin:0;height:100vh;display:flex;align-items:center;justify-content:center;"
-            + "background:#0b0b0d;color:#e2e8f0;font-family:sans-serif;text-align:center'><div>"
+            + "background:#080c13;color:#e2e8f0;font-family:sans-serif;text-align:center'><div>"
             + "<div style='width:72px;height:72px;margin:0 auto 28px;border-radius:50%;background:#ff8a3d'></div>";
     private static final String WAITING_MAC = PAGE
             + "<h1 style='font-size:32px;font-weight:600;margin:0'>Waiting for Courtside on your Mac</h1>"

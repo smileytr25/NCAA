@@ -21,6 +21,18 @@ def name_key(value):
     return " ".join(unicodedata.normalize("NFKC", value or "").replace("–", "-").replace("’", "'").casefold().split())
 
 
+_SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
+
+
+def player_key(value):
+    """A player's name for matching across sources: box scores and rosters disagree on periods and on generational
+    suffixes ("Mikel Brown Jr." against "Mikel Brown")."""
+    parts = name_key(value).replace(".", "").replace(",", " ").split()
+    while len(parts) > 1 and parts[-1] in _SUFFIXES:
+        parts.pop()
+    return " ".join(parts)
+
+
 def previous_season(season):
     year = int(season[:4]) - 1
     return f"{year}-{str(year + 1)[-2:]}"
@@ -83,20 +95,20 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
     by_id, by_name = defaultdict(list), defaultdict(list)
     for row in prior_rosters:
         by_id[row["player_id"]].append(row)
-        by_name[(team_key(row["team"]), name_key(row["player"]))].append(row)
+        by_name[(team_key(row["team"]), player_key(row["player"]))].append(row)
     names_across_seasons = defaultdict(set)
     for row in prior_rosters + current:
-        names_across_seasons[name_key(row["player"])].add(row["player_id"])
+        names_across_seasons[player_key(row["player"])].add(row["player_id"])
     stats = []
     for raw in prior_stats:
         row = dict(raw)
         row["team_key"] = team_key(row["team"])
-        matches = by_name.get((row["team_key"], name_key(row["player"])), [])
+        matches = by_name.get((row["team_key"], player_key(row["player"])), [])
         ids = {match["player_id"] for match in matches}
         if not ids:
             # A suffix or display name can change between a box score and roster.
             # The current roster's name can still identify the same stable ID.
-            ids = {player_id for player_id in names_across_seasons[name_key(row["player"])]
+            ids = {player_id for player_id in names_across_seasons[player_key(row["player"])]
                    if not by_id.get(player_id) or any(team_key(origin["team"]) == row["team_key"] for origin in by_id[player_id])}
         row["player_id"] = next(iter(ids)) if len(ids) == 1 else None
         stats.append(row)
@@ -107,7 +119,7 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
     for row in stats:
         if row["team_key"] == target and not any(
                 (row.get("player_id") and p.get("player_id") == row["player_id"])
-                or name_key(p["player"]) == name_key(row["player"]) for p in previous):
+                or player_key(p["player"]) == player_key(row["player"]) for p in previous):
             previous.append({"player": row["player"], "team": team,
                              "player_id": row.get("player_id"), "class_year": None})
 
@@ -115,7 +127,7 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
         known_origins = {team_key(row["team"]) for row in by_id.get(player.get("player_id"), [])}
         return [row for row in stats if
                 (player.get("player_id") and row.get("player_id") == player["player_id"])
-                or (not row.get("player_id") and name_key(row["player"]) == name_key(player["player"])
+                or (not row.get("player_id") and player_key(row["player"]) == player_key(player["player"])
                     and (not known_origins or row["team_key"] in known_origins))]
 
     returning, transfers, freshmen, unknown = [], [], [], []
@@ -145,10 +157,10 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
         {"returning": returning, "transfer": transfers, "freshman": freshmen, "unknown": unknown}[status].append(player)
 
     returning_ids = {row["player_id"] for row in returning}
-    returning_names = {name_key(row["player"]) for row in returning}
+    returning_names = {player_key(row["player"]) for row in returning}
     departed = []
     for row in previous:
-        retained = row.get("player_id") in returning_ids if row.get("player_id") else name_key(row["player"]) in returning_names
+        retained = row.get("player_id") in returning_ids if row.get("player_id") else player_key(row["player"]) in returning_names
         if retained or not current:
             continue
         departed.append({**row, "status": "departed", "previous_stats": production([
@@ -158,7 +170,7 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
     own_stats = [row for row in stats if row["team_key"] == target]
     team_production = production(own_stats)
     retained_production = production([row for row in own_stats if
-        row.get("player_id") in returning_ids or (not row.get("player_id") and name_key(row["player"]) in returning_names)])
+        row.get("player_id") in returning_ids or (not row.get("player_id") and player_key(row["player"]) in returning_names)])
     retention = []
     for stat, label in STAT_LABELS.items():
         total = team_production["totals"][stat] if team_production else None
@@ -171,7 +183,7 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
     delta = round(after["average"] - before["average"], 2) if after["average"] is not None and before["average"] is not None else None
     notes = []
     previous_display = [{**row,
-        "status": ("returning" if (row.get("player_id") in returning_ids if row.get("player_id") else name_key(row["player"]) in returning_names)
+        "status": ("returning" if (row.get("player_id") in returning_ids if row.get("player_id") else player_key(row["player"]) in returning_names)
                    else "departed") if current else "unknown",
         "previous_stats": production([stat for stat in compatible_stats(row) if stat["team_key"] == target]),
         "photo_url": photo_url(row["player_id"]) if row.get("player_id") else None,
@@ -198,14 +210,14 @@ def build_transition(team, season, current, prior_rosters, prior_stats, aliases=
                 shares.append({"stat": stat, "label": label, "share": ratio(contributed, total), "rank": rank})
             player["production_roles"].append({"team": source[0]["team"], "shares": shares})
     prior_concentration = concentration(own_stats)
-    departing_names = {name_key(row["player"]) for row in departed}
+    departing_names = {player_key(row["player"]) for row in departed}
     departing_ids = {row["player_id"] for row in departed if row.get("player_id")}
     for metric in prior_concentration:
         leaders = metric["players"][:3]
         for leader in leaders:
             row = next((s for s in own_stats if s["player"] == leader["player"]), {})
             leader["departed"] = ((row.get("player_id") in departing_ids if row.get("player_id")
-                                   else name_key(leader["player"]) in departing_names) if current else None)
+                                   else player_key(leader["player"]) in departing_names) if current else None)
         metric["departed_top_three"] = sum(leader["departed"] is True for leader in leaders) if current else None
         metric["departed_top_three_share"] = round(sum(leader["share"] for leader in leaders if leader["departed"]), 2) if current and metric["total"] else None
     return {"team": team, "season": season, "previous_season": previous_season(season),

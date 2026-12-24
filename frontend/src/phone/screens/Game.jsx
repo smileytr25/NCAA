@@ -8,7 +8,7 @@ import { useApi } from "../../hooks/useApi";
 import { MatchupColors } from "../../context/TeamColorsContext";
 import { formatDate, formatGameTime, formatNumber } from "../../lib/formatters";
 import { lineScoreColumns, periodLabel, rotation, statusLine, teamStatRows } from "../../lib/gameCenter";
-import { gamePhase, latestAwayChance, networks, statusText } from "../../tv/tvGames";
+import { gamePhase, latestAwayChance, networks, statusText, tipoffAwayChance } from "../../tv/tvGames";
 import WinChart from "../../tv/WinChart";
 import { ChanceBar, Empty, Logo, OpenOnTv, Section, Segmented, Skeleton, TopBar } from "../ui";
 
@@ -28,7 +28,8 @@ function Fact({ label, children }) {
 }
 
 function Overview({ game, phase, series, prediction }) {
-    const chance = latestAwayChance(series);
+    // A finished game's line ends at 0 or 100%; show where it started instead.
+    const chance = phase === "final" ? tipoffAwayChance(series) : latestAwayChance(series);
     const forecast = prediction?.prediction;
     const away = forecast?.[game.away_team], home = forecast?.[game.home_team];
     const started = phase !== "upcoming";
@@ -37,15 +38,15 @@ function Overview({ game, phase, series, prediction }) {
     const spread = started ? null : prediction?.metrics?.spread_estimate?.median;
     return <>
         {started && series?.points?.length > 1 ? <section className="ph-card p-4">
-            <div className="flex items-baseline justify-between"><h2 className="ph-heading">Win probability</h2>{chance != null && <span className="text-[14px] font-semibold">{chance >= 0.5 ? game.away_team : game.home_team} {percent(Math.max(chance, 1 - chance))}</span>}</div>
+            <div className="flex items-baseline justify-between"><h2 className="ph-heading court-slash">Win probability</h2>{chance != null && <span className="text-[14px] font-semibold">{chance >= 0.5 ? game.away_team : game.home_team} {percent(Math.max(chance, 1 - chance))}{phase === "final" ? " at tipoff" : ""}</span>}</div>
             <div className="relative mt-3">
                 <WinChart series={series} height={150} />
                 <span className="absolute left-1 top-0 text-[11.5px] font-semibold text-[var(--ph-muted)]">{game.away_team} ↑</span>
                 <span className="absolute bottom-0 left-1 text-[11.5px] font-semibold text-[var(--ph-muted)]">{game.home_team} ↓</span>
             </div>
         </section> : away && home ? <section className="ph-card p-4">
-            <h2 className="ph-heading">Forecast</h2>
-            <p className="mt-3 text-center text-[42px] font-bold tracking-[-0.04em] ph-num">{Math.round(away.median_pts)}<span className="mx-2 opacity-40">–</span>{Math.round(home.median_pts)}</p>
+            <h2 className="ph-heading court-slash">Forecast</h2>
+            <p className="court-display mt-3 text-center text-[58px]">{Math.round(away.median_pts)}<span className="mx-2 opacity-40">–</span>{Math.round(home.median_pts)}</p>
             {pregame != null && <div className="mt-3"><ChanceBar away={pregame} /><div className="mt-2 flex justify-between text-[13px] font-semibold ph-num"><span>{percent(pregame)}</span><span className="font-normal text-[var(--ph-dim)]">chance to win</span><span>{percent(1 - pregame)}</span></div></div>}
         </section> : null}
         <Section title="Game info">
@@ -129,7 +130,7 @@ function LineScore({ teams }) {
 export default function Game() {
     const { gameid } = useParams();
     const id = encodeURIComponent(gameid);
-    const { data, loading, error } = useApi(`/games/${id}`);
+    const { data, loading, error, refresh } = useApi(`/games/${id}`);
     const game = data?.game;
     const phase = gamePhase(game);
     const { data: prediction, loading: predictionLoading } = useApi(game ? `/games/${id}/prediction` : null);
@@ -139,7 +140,7 @@ export default function Game() {
     const center = espn?.center;
 
     if (loading && !game) return <><TopBar /><Skeleton height={240} /><Skeleton height={200} className="mt-4" /></>;
-    if (error || !game) return <><TopBar /><Empty title="Couldn’t load this game">{error}</Empty></>;
+    if (!game) return <><TopBar /><Empty title="Couldn’t load this game" onRetry={refresh}>{error}</Empty></>;
 
     const away = center?.teams?.away, home = center?.teams?.home;
     const shownPhase = center ? (center.live && !center.status?.completed ? "live" : center.status?.completed ? "final" : phase) : phase;
@@ -152,14 +153,14 @@ export default function Game() {
     return <MatchupColors a={game.away_team} b={game.home_team} className="block"
         fallback={{ [game.away_team]: away && { primary: away.color, secondary: away.alternate_color }, [game.home_team]: home && { primary: home.color, secondary: home.alternate_color } }}>
         <TopBar label="Back" />
-        <section className="ph-hero">
+        <section className="ph-hero court-matchup">
             <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2">
                 <Side name={game.away_team} logo={game.away_logo} rank={game.away_rank} record={away?.record} dim={homeWon} />
                 <div className="flex min-w-[118px] flex-col items-center pt-3 text-center">
                     {(shownPhase !== "upcoming" || game.espn_scheduled_at) && <p className={`text-[12.5px] font-semibold ${shownPhase === "live" ? "ph-live" : "text-[var(--ph-muted)]"}`}>{shownPhase === "live" && <span aria-hidden="true" className="ph-live-dot" />}{shownPhase === "upcoming" ? formatDate(game.date) : status}</p>}
                     {shownPhase === "upcoming"
-                        ? <p className="mt-1 text-[26px] font-bold tracking-[-0.02em]">{game.espn_scheduled_at ? formatGameTime(game.espn_scheduled_at).replace(/ [A-Z]{3}$/, "") : formatDate(game.date)}</p>
-                        : <p className="ph-hero-score mt-1"><span className={homeWon ? "opacity-50" : ""}>{awayPoints}</span><span className="mx-1 opacity-40">–</span><span className={awayWon ? "opacity-50" : ""}>{homePoints}</span></p>}
+                        ? <p className="court-display mt-1.5 text-[38px]">{game.espn_scheduled_at ? formatGameTime(game.espn_scheduled_at).replace(/ [A-Z]{3}$/, "") : formatDate(game.date)}</p>
+                        : <p className="ph-hero-score court-display mt-1"><span className={homeWon ? "opacity-50" : ""}>{awayPoints}</span><span className="mx-1 opacity-40">–</span><span className={awayWon ? "opacity-50" : ""}>{homePoints}</span></p>}
                     {shownPhase === "upcoming" && networks(game) && <p className="mt-1 text-[12.5px] text-[var(--ph-muted)]">{networks(game)}</p>}
                 </div>
                 <Side name={game.home_team} logo={game.home_logo} rank={game.home_rank} record={home?.record} dim={awayWon} />

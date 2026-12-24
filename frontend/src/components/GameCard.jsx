@@ -1,7 +1,7 @@
 import { useTeamColors } from "../context/TeamColorsContext";
 import { vizVars } from "../lib/matchupColors";
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { DetailLink } from "./DetailNavigation";
 import { ChartNoAxesColumn, ChevronRight, X } from "lucide-react";
 import WatchOptions from "./WatchOptions";
 import WatchlistControl from "./WatchlistControl";
@@ -65,7 +65,7 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
     const matchupWord = gamePayload.neutral_site ? "vs" : "at";
     // Live and just-finished games open on ESPN's feed before the next-day box score arrives.
     const linked = !scheduled;
-    const CardLink = linked ? Link : "div";
+    const CardLink = linked ? DetailLink : "div";
     const cardLinkProps = linked ? { to: `/games/${encodeURIComponent(gamePayload.gameid)}`, "aria-label": `${away_team} ${matchupWord} ${home_team} ${live ? "live game" : "box score"}` } : {};
     const status = liveStatus || (scheduled ? "On calendar" : pendingBox ? "Final · ESPN" : "Final");
     const awayDim = final && Number(away_points) < Number(home_points);
@@ -99,7 +99,7 @@ function GameCard({ gamePayload, isUpset, isMarquee, watchlistAction }) {
                 <WatchOptions game={gamePayload} compact showTime={false} className="px-4 pb-3.5" />
                 <div className="mt-auto flex min-h-11 items-center gap-1 border-t border-line px-2">
                     {live && pills && <div className="flex items-center gap-1.5 px-2">{pills}</div>}
-                    {!scheduled && <Link to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="btn btn-accent-ghost btn-sm gap-0.5 pr-2">{live ? "Live game" : "Box score"}<ChevronRight aria-hidden="true" size={15} strokeWidth={2} /></Link>}
+                    {!scheduled && <DetailLink to={`/games/${encodeURIComponent(gamePayload.gameid)}`} className="btn btn-accent-ghost btn-sm gap-0.5 pr-2">{live ? "Live game" : "Box score"}<ChevronRight aria-hidden="true" size={15} strokeWidth={2} /></DetailLink>}
                     <div className="ml-auto flex items-center gap-0.5">
                         {watchlistAction ?? <WatchlistControl game={gamePayload} />}
                         <button ref={toggleRef} inert={predictionOpen} type="button" aria-expanded={predictionOpen} aria-controls={drawerId} onClick={() => { setPredictionLoaded(true); setPredictionOpen(true); }} className="btn btn-ghost btn-sm">
