@@ -7,6 +7,8 @@ import { Play } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
 import { MatchupColors } from "../../context/TeamColorsContext";
+import ScoreDigits from "../../components/ui/ScoreDigits";
+import { scorePlaces } from "../../lib/scorePlaces";
 import { sortGames } from "../../lib/gameSort";
 import { formatDate } from "../../lib/formatters";
 import { featuredGame, gamePhase, networks, statusText, steadyFeatured, stillToCome } from "../tvGames";
@@ -40,7 +42,11 @@ function Hero({ game }) {
                 <div className="flex min-w-[220px] flex-col items-center gap-2 text-center">
                     {phase === "upcoming"
                         ? <span className="court-display text-[58px]">{statusText(game).replace(/ [A-Z]{3}$/, "") || formatDate(game.date)}</span>
-                        : <span className="tv-hero-score court-display">{game.away_points}<span className="mx-3 opacity-40">–</span>{game.home_points}</span>}
+                        : <p className="tv-board court-board" data-places={scorePlaces(game.away_points, game.home_points)}>
+                              <ScoreDigits value={game.away_points} places={scorePlaces(game.away_points, game.home_points)} />
+                              <span aria-hidden="true" className="court-colon" />
+                              <ScoreDigits value={game.home_points} places={scorePlaces(game.away_points, game.home_points)} />
+                          </p>}
                     <span className={`text-[14px] font-semibold ${phase === "live" ? "text-[var(--tv-live)]" : "text-[var(--tv-muted)]"}`}>
                         {[phase !== "upcoming" ? statusText(game) : game.espn_scheduled_at ? formatDate(game.date) : null, network].filter(Boolean).join(" · ")}
                     </span>

@@ -95,7 +95,11 @@ a.ph-row:active, button.ph-row:active, .ph-press:active { background: var(--ph-s
 /* ---------- Hero ---------- */
 .ph-hero { border-radius: 16px; padding: 18px 16px 16px; }
 .ph-hero-score { font-size: 58px; font-variant-numeric: tabular-nums; line-height: .88; white-space: nowrap; }
+.ph-board .score-digits { height: 40px; }
+.ph-board[data-places="3"] .score-digits { height: 29px; }
 @media (max-width: 360px) {
+    .ph-board .score-digits { height: 31px; }
+    .ph-board[data-places="3"] .score-digits { height: 22px; }
     .ph-hero { padding-inline: 12px; }
     .ph-hero-score { font-size: 42px; }
     .ph-hero .line-clamp-2 { font-size: 13px; letter-spacing: -.02em; }

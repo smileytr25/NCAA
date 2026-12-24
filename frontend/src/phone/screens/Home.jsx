@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { useApi } from "../../hooks/useApi";
 import { MatchupColors } from "../../context/TeamColorsContext";
+import ScoreDigits from "../../components/ui/ScoreDigits";
+import { scorePlaces } from "../../lib/scorePlaces";
 import { sortGames } from "../../lib/gameSort";
 import { formatDate } from "../../lib/formatters";
 import { featuredGame, gamePhase, networks, statusText, steadyFeatured, stillToCome } from "../../tv/tvGames";
@@ -27,7 +29,11 @@ function Hero({ game }) {
                 <div className="text-center">
                     {phase === "upcoming"
                         ? <p className="court-display text-[38px]">{statusText(game).replace(/ [A-Z]{3}$/, "") || formatDate(game.date)}</p>
-                        : <p className="ph-hero-score court-display">{game.away_points}<span className="mx-1.5 opacity-40">–</span>{game.home_points}</p>}
+                        : <p className="ph-board court-board" data-places={scorePlaces(game.away_points, game.home_points)}>
+                              <ScoreDigits value={game.away_points} places={scorePlaces(game.away_points, game.home_points)} />
+                              <span aria-hidden="true" className="court-colon" />
+                              <ScoreDigits value={game.home_points} places={scorePlaces(game.away_points, game.home_points)} />
+                          </p>}
                     {detail && <p className={`mt-1.5 text-[12.5px] font-semibold ${phase === "live" ? "ph-live" : "text-[var(--ph-muted)]"}`}>{detail}</p>}
                 </div>
                 <div className="flex min-w-0 flex-col items-center gap-2 text-center"><Logo name={game.home_team} src={game.home_logo} size={58} plate /><span className="line-clamp-2 text-[14.5px] font-semibold leading-tight">{game.home_team}</span></div>

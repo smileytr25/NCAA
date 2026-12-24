@@ -54,13 +54,26 @@
         radial-gradient(ellipse 48% 65% at 43% 42%,#ff591455,transparent 76%),
         radial-gradient(ellipse 44% 57% at 60% 57%,#2156a556,transparent 82%);
     }
-    .arena svg { height:100%; width:100%; position:absolute; filter:drop-shadow(0 0 5px #ff742888); }
-    .game-ball { height:65%; aspect-ratio:1; position:absolute; top:16%; border-radius:50%;
+    .arena .ball-seams { height:100%; width:100%; position:absolute; }
+    .game-ball { height:62%; aspect-ratio:1; position:absolute; top:7%; border-radius:50%;
         background:radial-gradient(circle at 30% 20%,#ffbd79,#ed5919 35%,#521806 66%,#162540);
         box-shadow:-8px -5px 38px #ff712838, 16px 20px 60px #080c13a6;
         animation:float-ball 6s ease-in-out infinite;
     }
     .game-ball canvas { width:100%; height:100%; border-radius:50%; }
+    /* The scoreboard hangs in front of the ball; its digits are the app icon's (components/ui/ScoreDigits). */
+    .arena { container-type:size; }
+    .hero-board { position:absolute; bottom:9%; padding:2.6cqh 3.4cqw 3.6cqh; border-radius:16px; transform:perspective(1100px) rotateY(-13deg) rotateX(3deg);
+        background:linear-gradient(#26282e,#0c0d10); box-shadow:inset 0 0 0 1px #ffffff26,inset 0 1px #ffffff2e,0 24px 50px -12px #000c,0 0 60px -14px var(--edge); }
+    .hero-board p { font:600 12px/1.4 var(--font-sans); text-align:center; }
+    .board-status { color:var(--color-slate-400); padding-bottom:1.6cqh; }
+    .board-score { display:flex; gap:3.4cqw; }
+    .board-score > div { color:var(--color-accent); display:grid; justify-items:center; gap:1.4cqh; }
+    .board-score p { font:var(--display); font-size:clamp(15px,4.6cqh,22px); text-transform:uppercase; color:var(--color-slate-100); width:0; min-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .board-score .trailing p { color:var(--color-slate-400); }
+    .board-score .trailing .score-digits { opacity:.55; }
+    .hero-board .score-digits { height:min(23cqh,16.5cqw); filter:drop-shadow(0 0 9px var(--edge)); }
+    .hero-board[data-places="3"] .score-digits { height:min(18cqh,12cqw); }
     .latest-score { display:flex; flex-direction:column; }
     .latest-score > p { color:var(--color-accent); padding:7px 16px; background:var(--flare); border-radius:12px 12px 0 0; }
     .latest-score .game-card { border-radius:0 0 12px 12px; flex:1; }
@@ -122,12 +135,12 @@
     .court-desktop .court-brand { margin-right:4px; font-size:23px; }
 }
 @media screen and (max-width: 900px) {
-    .arena .game-ball { height:auto; width:47%; top:auto; }
+    .arena .game-ball { height:auto; width:44%; top:9%; }
     .court-hero .hero-copy { width:53%; }
 }
 @media screen and (max-width: 680px) {
     .court-hero .arena { width:100%; height:245px; top:0; right:0; }
-    .court-hero .game-ball { width:154px; }
+    .court-hero .game-ball { width:140px; }
     .court-hero .hero-copy { padding-top:210px; width:100%; }
 }
 
@@ -289,8 +302,6 @@
             linear-gradient(90deg,#9ccaff24 1px,transparent 1px) center center / 32px 17px;
         mask-image:radial-gradient(ellipse closest-side,#000,transparent);
         transform:perspective(135px) rotateX(59deg); z-index:-1; }
-    .arena svg > g:nth-of-type(1) > circle:not(:last-child) { transform-origin:380px 261px; animation:sideline 80s linear infinite; }
-    .arena svg > g:nth-of-type(1) > circle:nth-child(2) { animation-direction:reverse; }
     .home-feed { display:grid; grid-template-columns:minmax(0,1fr) minmax(265px,29%); gap:28px; }
     .home-feed .section-heading { align-items:center; }
     .home-feed .section-heading > a { font-size:13px; }
@@ -358,7 +369,6 @@
     .slate-options .segmented:last-child { margin-left:0; }
     .home-games .latest-score > p { position:static; translate:none; padding:0 0 8px; }
 }
-@keyframes sideline { to { transform:rotate(360deg); } }
 
 /* Keep the inspector in its own column, so the camera can fit the entire tree. */
 @media screen {

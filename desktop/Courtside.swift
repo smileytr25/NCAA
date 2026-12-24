@@ -466,7 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         webView.loadHTMLString(html, baseURL: nil)
     }
 
-    /// The branded launch screen: the Courtside ball draws in over faint court lines, the wordmark rises, and a slim
+    /// The branded launch screen: the scoreboard C lights up over faint court lines, the wordmark rises, and a slim
     /// progress line runs while plain-language stages (read from the API log, never shown raw) say what is happening.
     func showSplash(message: String? = nil) {
         let initial = (try? JSONEncoder().encode(message ?? "")).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
@@ -487,13 +487,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         main { position: relative; display: flex; flex-direction: column; align-items: center; transition: opacity .42s ease, transform .42s var(--ease), filter .42s ease; }
         main.out { opacity: 0; transform: scale(1.04); filter: blur(6px); }
         .logo { width: min(112px, 21vh); margin-bottom: 25px; overflow: visible; }
-        .logo path { transform-box: fill-box; transform-origin: center; animation: fold .95s var(--ease) backwards; }
-        .logo .top { --offset: -90px; --angle: -62deg; animation-delay: .1s; }
-        .logo .bottom { --offset: 90px; --angle: 62deg; animation-delay: .16s; }
-        @keyframes fold {
-          from { opacity: 0; transform: perspective(800px) translateY(var(--offset, 0px)) rotateX(var(--angle, 0deg)) scale(.76); }
-          to { opacity: 1; transform: perspective(800px) translateY(0) rotateX(0deg) scale(1); }
-        }
+        .logo .dark { fill: #fff; opacity: .13; animation: switch .5s .1s backwards; }
+        .logo .lit, .logo .test { fill: #ff6a2b; }
+        .logo .lit { animation: light .5s calc(.1s + var(--i) * 45ms) linear backwards; }
+        .logo .test { opacity: 0; animation: lamp 1.05s calc(.1s + var(--i) * 45ms) linear; }
+        /* A scoreboard switching on: every segment lights, one dip each, then the three the C doesn't need go out. */
+        @keyframes switch { from { opacity: 0; } }
+        @keyframes light { 0% { opacity: 0; } 35% { opacity: 1; } 55% { opacity: .5; } 100% { opacity: 1; } }
+        @keyframes lamp { 0% { opacity: 0; } 17% { opacity: 1; } 26% { opacity: .5; } 48%, 72% { opacity: 1; } 100% { opacity: 0; } }
         h1 { margin: 0; font-size: 46px; font-weight: 650; letter-spacing: -0.035em; line-height: 1; display: flex; overflow: hidden; padding-bottom: 4px; }
         h1 span { display: inline-block; opacity: 0; transform: translateY(105%); animation: rise .8s calc(.75s + var(--i) * 45ms) var(--ease) forwards; }
         .tag { margin: 12px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: rgb(255 255 255 / .68);
@@ -535,10 +536,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
           </svg>
         </div>
         <main id="main">
-          <svg class="logo" viewBox="-300 -300 600 600" aria-hidden="true">
-            <path fill="#b93e18" d="M-236 -146 L-90 -64 V64 L-236 146Z"/>
-            <path class="bottom" fill="#ff692c" d="M-236 146 L14 288 264 146 118 63 14 122 -90 63Z"/>
-            <path class="top" fill="#ff9952" d="M-236 -146 L14 -288 264 -146 118 -63 14 -122 -90 -63Z"/>
+          <svg class="logo" viewBox="-41 -41 82 82" aria-hidden="true">
+            <g transform="skewX(-10)">
+              <path class="dark" d="M21 -31.5l5.5 5.5v19l-5.5 5.5 -5.5 -5.5v-19zM-19.5 0l5.5 -5.5h28l5.5 5.5 -5.5 5.5h-28zM21 1.5l5.5 5.5v19l-5.5 5.5 -5.5 -5.5v-19z"/>
+              <path class="lit" style="--i:0" d="M-19.5 -33l5.5 -5.5h28l5.5 5.5 -5.5 5.5h-28z"/>
+              <path class="test" style="--i:1" d="M21 -31.5l5.5 5.5v19l-5.5 5.5 -5.5 -5.5v-19z"/>
+              <path class="lit" style="--i:2" d="M-21 -31.5l5.5 5.5v19l-5.5 5.5 -5.5 -5.5v-19z"/>
+              <path class="test" style="--i:3" d="M-19.5 0l5.5 -5.5h28l5.5 5.5 -5.5 5.5h-28z"/>
+              <path class="lit" style="--i:4" d="M-21 1.5l5.5 5.5v19l-5.5 5.5 -5.5 -5.5v-19z"/>
+              <path class="test" style="--i:5" d="M21 1.5l5.5 5.5v19l-5.5 5.5 -5.5 -5.5v-19z"/>
+              <path class="lit" style="--i:6" d="M-19.5 33l5.5 -5.5h28l5.5 5.5 -5.5 5.5h-28z"/>
+            </g>
           </svg>
           <h1 aria-label="Courtside">\(letters)</h1>
           <p class="tag">College basketball, studied</p>

@@ -154,6 +154,8 @@
 /* ---------- Hero (home and game) ---------- */
 .tv-hero { border-radius: 16px; }
 .tv-hero-score { font-size: 86px; font-variant-numeric: tabular-nums; line-height: .86; }
+.tv-board .score-digits { height: 74px; }
+.tv-board .court-colon { margin-inline: 12px; }
 .tv-hero-team { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; min-width: 0; }
 .tv-hero-team .tv-name { font-size: 21px; font-weight: 660; letter-spacing: -0.01em; max-width: 240px; }
 .tv-logo-plate { display: flex; align-items: center; justify-content: center; border-radius: 999px; background: rgb(255 255 255 / 0.92); box-shadow: 0 8px 26px rgb(0 0 0 / 0.35); }

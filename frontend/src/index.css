@@ -597,3 +597,7 @@ html:not([data-favorite-team="default"]):not([data-favorite-team=""]) :where(inp
     .pivot-comment-fresh { animation: none; }
     .pivot-bar { transition: none; }
 }
+
+/* Seven-segment scores (components/ui/ScoreDigits): set a height where they are used. */
+.score-digits { display: inline-block; flex: none; }
+.score-digits svg { display: block; height: 100%; width: auto; }

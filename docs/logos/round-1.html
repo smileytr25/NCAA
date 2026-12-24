@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Courtside logo sheet</title>
+<meta name="claude:search" content="A logo style sheet of twenty separate app icon concepts for Courtside, a college basketball app. Each numbered concept is shown large, at home-screen size and in one color, with a line on its idea. White page with graphite, orange, navy and off-white icon tiles; three picks are set beside the wordmark.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:#0e1118;font:16px/1.45 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1400px;margin:auto;padding:clamp(24px,4vw,56px) max(4vw,16px)}
+h1,h2{font:italic 700 clamp(36px,5vw,52px)/1 "Barlow Condensed","Arial Narrow",sans-serif;margin:0}
+header p{margin:10px 0 clamp(24px,3vw,40px);max-width:62ch;color:#4a4f5a}
+ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:40px 24px}
+@media(max-width:520px){ol{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 16px}}
+svg{display:block;width:100%;height:auto}
+.big{border-radius:22.5%;overflow:hidden}
+.row{display:flex;align-items:center;gap:10px;margin:14px 0 8px}
+.row b{font:italic 700 34px/1 "Barlow Condensed","Arial Narrow",sans-serif;margin-right:auto}
+.row span{flex:none;overflow:hidden}.s{width:44px;border-radius:10px}.xs{width:24px;border-radius:5.5px}.m{width:36px}
+h3{font-size:17px;line-height:1.2;margin:0 0 3px;font-weight:600}
+li p{margin:0;font-size:14px;color:#4a4f5a}
+.picks{background:#0a0e16;color:#f4f2ed}
+.picks>div{max-width:1400px;margin:auto;padding:clamp(32px,5vw,64px) max(4vw,16px)}
+.picks ul{list-style:none;margin:32px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:36px}
+.lock{display:flex;align-items:center;gap:14px;font:italic 700 52px/1 "Barlow Condensed","Arial Narrow",sans-serif}.lock span{width:84px;flex:none}
+.picks p{color:#b4b9c4;margin:14px 0 0;max-width:42ch}
+</style></head><body>
+<main><header><h1>Courtside logo sheet</h1>
+<p>Twenty separate ideas. Beside each number: home-screen size, notification size, and one color.</p></header>
+<ol id="sheet"></ol></main>
+<section class="picks"><div><h2>Three I would develop</h2><ul id="picks"></ul></div></section>
+<script>
+{
+const O='#ff6a2b',W='#f4f2ed',K='#12151c',N='#0b1f3f',P='#f1eee7';
+const line=(d,c,w,x='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${x}/>`;
+const dot=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const R='stroke-linecap="round" stroke-linejoin="round"';
+const range=n=>[...Array(n).keys()];
+const hex=(x,y,r,c,o=1)=>`<polygon fill="${c}" opacity="${o}" points="${range(6).map(i=>{const t=Math.PI/3*i+Math.PI/6;return (x+r*Math.cos(t)).toFixed(2)+','+(y+r*Math.sin(t)).toFixed(2)}).join(' ')}"/>`;
+// Each mark takes accent, second color and ground, so the one-color version is the same drawing.
+const L=[
+['Top of the key','The half court from above: three-point arc and lane.',K,O,W,(a,b,k)=>line('M17 84V52A33 33 0 0 1 83 52V84',b,8)+`<path d="M37 84V54A13 13 0 0 1 63 54V84Z" fill="${a}"/>`],
+['Net','A rim and a net, drawn as a data mesh.',O,W,K,(a,b,k)=>{const h=[29,21,16,14],y=[27,46,65,84],P=(r,u)=>(50+h[r]*u).toFixed(1)+' '+y[r];let s='M'+[0,1,2,3].map(r=>P(r,-1)).join('L')+'M'+[0,1,2,3].map(r=>P(r,1)).join('L');for(let r=0;r<3;r++)for(const o of [-.5,.5])for(const e of [o-.5,o+.5])s+='M'+(r%2?P(r,o)+'L'+P(r+1,e):P(r,e)+'L'+P(r+1,o));return line(s,b,4.4,R)+line('M15 24H85',a,9,R)}],
+['Swish','The ball dropping out of the rim, nothing but air.',N,O,W,(a,b,k)=>line('M13 31A37 13 0 0 1 87 31',b,7)+dot(50,57,27,a)+line('M50 30V84M23 57H77M31 37Q46 57 31 77M69 37Q54 57 69 77',k,3.6)+`<path d="M13 31A37 13 0 0 0 87 31L87 20H13Z" fill="${k}"/>`+line('M13 31A37 13 0 0 1 87 31',b,7)+line('M13 31A37 13 0 0 0 87 31',k,15)+line('M13 31A37 13 0 0 0 87 31A37 13 0 0 0 13 31',b,7)],
+['Release','A jump shot tracked frame by frame.',K,O,W,(a,b,k)=>range(7).map(i=>{const t=i/6;return dot(15+63*t,82-118*t+70*t*t,2.6+11.4*t**1.7,i===6?a:b)}).join('')],
+['Breakdown','A ball taken apart, one piece pulled out to study.',P,O,K,(a,b,k)=>[[1,-1],[-1,-1],[-1,1],[1,1]].map(([x,y],i)=>{const d=i?2.5:9;return `<g transform="translate(${47+x*d} ${53+y*d}) scale(${x} ${-y})"><path d="M0 0V-32A32 32 0 0 1 32 0Z" fill="${i?b:a}"/>${line('M15 1A30 30 0 0 1 29 -27',k,4.5)}</g>`}).join('')],
+['Bracket','Four teams, two games, one left.',O,W,K,(a,b,k)=>line('M14 21H35V43H14M14 57H35V79H14M35 32H58V68H35',b,7,'stroke-linejoin="round"')+line('M58 50H72',a,7)+dot(78,50,11,a)],
+['Shot clock','Thirty ticks, one per second of the college shot clock.',K,O,W,(a,b,k)=>range(30).map(i=>`<path d="M50 11V25" stroke="${i<21?b:a}" stroke-width="4.4" transform="rotate(${i*12+6} 50 50)"/>`).join('')+dot(50,50,10,a)],
+['Front row','The ball rising over the floorboards from a courtside seat.',N,O,W,(a,b,k)=>`<path d="M20 53A30 30 0 0 1 80 53Z" fill="${a}"/>`+line('M50 22V53M29 30Q41 41 40 54M71 30Q59 41 60 54',k,3.6)+range(5).map(i=>`<polygon fill="${b}" points="${50+(i-2.5)*13+1.5},60 ${50+(i-1.5)*13-1.5},60 ${50+(i-1.5)*18-2},82 ${50+(i-2.5)*18+2},82"/>`).join('')],
+['Momentum','Runs for each side, above and below even.',P,O,K,(a,b,k)=>[14,27,37,20,-13,-30,-20,16,32].map((h,i)=>line(`M${14+i*9} ${h>0?46:54}V${50-h}`,h>0?a:b,5.6,R)).join('')],
+['Jump ball','Two players reaching for the opening tip.',K,O,W,(a,b,k)=>line('M22 84L39 48M78 84L61 48',b,14,R)+dot(50,23,13,a)],
+['Glass','Backboard, shooter’s square and rim.',O,K,W,(a,b,k)=>`<rect x="14" y="18" width="72" height="50" rx="7" fill="none" stroke="${b}" stroke-width="7"/>`+line('M37 68V40H63V68',b,6)+line('M30 82H70',a,9,R)],
+['Crossover','Two dribble paths, one going under the other.',N,O,W,(a,b,k)=>line('M78 84C78 48 22 52 22 16',b,13,R)+line('M22 84C22 48 78 52 78 16',k,22)+line('M22 84C22 48 78 52 78 16',a,13,R)],
+['Pivot','Four turns around a planted foot.',P,O,K,(a,b,k)=>range(4).map(i=>`<path d="M52 47V10A18.5 18.5 0 0 1 52 47Z" fill="${i?b:a}" transform="rotate(${i*90} 50 50)"/>`).join('')],
+['Scoreboard','A C lit up on a seven-segment score display.',K,O,W,(a,b,k)=>{const h=(y,on)=>`<polygon points="32,${y} 37,${y-5} 65,${y-5} 70,${y} 65,${y+5} 37,${y+5}" fill="${on?a:b}" opacity="${on?1:.16}"/>`,v=(x,y,on)=>`<polygon points="${x},${y} ${x+5},${y+5} ${x+5},${y+25} ${x},${y+30} ${x-5},${y+25} ${x-5},${y+5}" fill="${on?a:b}" opacity="${on?1:.16}"/>`;return `<g transform="translate(9 0) skewX(-10)">`+h(17,1)+h(50,0)+h(83,1)+v(30,18.5,1)+v(30,51.5,1)+v(72,18.5,0)+v(72,51.5,0)+'</g>'}],
+['Shot chart','Hexagons sized by attempts, colored by makes.',N,O,W,(a,b,k)=>{const s=[4,6,4,6,9.4,8,4,4,8,9.4,9.4,6,6,9.4,8,4,4,6,4],hot=[4,9,10,13,8];let n=0,t='';[3,4,5,4,3].forEach((c,r)=>{for(let i=0;i<c;i++,n++)t+=hex(50+(i-(c-1)/2)*17.5,50+(r-2)*15.2,s[n],hot.includes(n)?a:b)});return t}],
+['Whistle','The referee’s whistle, cut to circles and a bar.',O,K,W,(a,b,k)=>`<path d="M40 36H88V53H62.500A24 24 0 1 1 40 36Z" fill="${b}"/>`+dot(40,60,11.5,k)+dot(40,60,5.5,a)+line('M40 27V15M26 29L20 19M54 27L60 17',a,5.500,R)],
+['Court vision','An eye with the ball as its iris.',P,O,K,(a,b,k)=>line('M9 50Q50 4 91 50Q50 96 9 50Z',b,7,'stroke-linejoin="round"')+dot(50,50,17,a)+line('M50 32V68M32 50H68M38 36Q46 50 38 64M62 36Q54 50 62 64',k,2.8)],
+['The play','X, O and the cut to the basket.',K,O,W,(a,b,k)=>`<circle cx="25" cy="73" r="10.500" fill="none" stroke="${b}" stroke-width="7"/>`+line('M64 63L82 81M82 63L64 81',b,7,R)+line('M27 51C27 27 48 25 76 25M63 12L77 25L63 38',a,8,R)],
+['Fast break','Three lanes filled, the ball in the middle.',O,K,W,(a,b,k)=>line('M34 24H70M14 50H54M26 76H62',b,12,R)+dot(76,50,13,a)],
+['The bowl','The arena from the rafters, floor lit in the middle.',N,O,W,(a,b,k)=>`<g fill="none" stroke="${b}" stroke-width="8"><rect x="11" y="17" width="78" height="66" rx="30"/><rect x="25" y="31" width="50" height="38" rx="16"/></g>`+line('M50 8V92M4 50H96',k,6)+`<rect x="37" y="42" width="26" height="16" rx="2" fill="${a}"/>`],
+];
+const svg=(l,mono)=>{const [n,,g,a,b,f]=l;return `<svg viewBox="0 0 100 100" ${mono===undefined?`role="img" aria-label="${n}"`:'aria-hidden="true"'}>`+(mono?f('#0e1118','#0e1118','#fff'):`<rect width="100" height="100" fill="${g}"/><g transform="translate(50 50) scale(.76) translate(-50 -50)">${f(a,b,g)}</g>`)+'</svg>'};
+document.getElementById('sheet').innerHTML=L.map((l,i)=>`<li><div class="big">${svg(l)}</div><div class="row"><b>${i+1}</b><span class="s">${svg(l,0)}</span><span class="xs">${svg(l,0)}</span><span class="m">${svg(l,1)}</span></div><h3>${l[0]}</h3><p>${l[1]}</p></li>`).join('');
+const pick=[[0,'The simplest shape here. It says court rather than ball, and it stays sharp at the smallest size.'],[2,'The quickest to read as basketball, with a natural launch animation: the ball drops through.'],[6,'The most technical of the set. The ticks could count down while the app loads.']];
+document.getElementById('picks').innerHTML=pick.map(([i,t])=>`<li><div class="lock"><span><svg viewBox="0 0 100 100" aria-hidden="true">${L[i][5](O,W,'#0a0e16')}</svg></span>Courtside</div><p>${i+1}, ${L[i][0]}. ${t}</p></li>`).join('');
+}
+</script></body></html>

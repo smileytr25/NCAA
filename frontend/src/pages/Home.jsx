@@ -19,7 +19,7 @@ function Home() {
     return (
         <PageShell>
             <section className="court-hero">
-                <CourtHero />
+                <CourtHero game={games[0]} />
                 <div className="hero-copy">
                     <p className="eyebrow mb-4">{data?.season ? `${data.season} season` : "College basketball"}</p>
                     <h1 className="max-w-2xl text-[2.75rem] font-semibold leading-[1.02] tracking-[-0.035em] text-slate-100 sm:text-6xl lg:text-[4.25rem]">Every game, <em>in context.</em></h1>

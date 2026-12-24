@@ -68,3 +68,8 @@
 .court-stripe + .court-stripe::before { background: var(--viz-home); }
 
 @media (prefers-reduced-motion: reduce) { .banner-art .trace-highlight { animation: none; } }
+
+/* The home hero's score, on the app icon's scoreboard digits. The colon is two unlit lamps. */
+.court-board { display: inline-flex; align-items: center; color: var(--color-accent); }
+.court-colon { width: 4px; height: 20px; margin-inline: 6px; transform: skewX(-10deg); opacity: .3;
+    background: linear-gradient(#fff 0 4px, transparent 4px 16px, #fff 16px); }

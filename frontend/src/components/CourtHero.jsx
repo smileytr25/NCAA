@@ -1,4 +1,7 @@
 import { useEffect, useRef } from "react";
+import { formatDate } from "../lib/api";
+import ScoreDigits from "./ui/ScoreDigits";
+import { scorePlaces } from "../lib/scorePlaces";
 
 // Orthographic sphere. Rotate the surface coordinates while the arena lights stay fixed.
 const surface = `
@@ -72,7 +75,24 @@ function sphere(canvas) {
     };
 }
 
-export default function CourtHero() {
+/** The game on the board: the latest final, or the next game with its digits still dark. */
+function Scoreboard({ game }) {
+    const final = game?.away_points != null && game?.home_points != null;
+    const places = scorePlaces(game?.away_points, game?.home_points);
+    const side = (name, points, other) => <div className={final && points < other ? "trailing" : ""}>
+        <p>{name || "\u00a0"}</p>
+        <ScoreDigits value={final ? points : null} places={places} />
+    </div>;
+    return <div className="hero-board" data-places={places}>
+        <p className="board-status">{game ? `${final ? "Final" : "Next up"} · ${formatDate(game.date)}` : "\u00a0"}</p>
+        <div className="board-score">
+            {side(game?.away_team, game?.away_points, game?.home_points)}
+            {side(game?.home_team, game?.home_points, game?.away_points)}
+        </div>
+    </div>;
+}
+
+export default function CourtHero({ game }) {
     const ref = useRef(null);
     useEffect(() => {
         const canvas = ref.current;
@@ -109,30 +129,12 @@ export default function CourtHero() {
         };
     }, []);
     return <div className="arena" aria-hidden="true">
-        <svg viewBox="0 0 760 540" fill="none">
-            <defs>
-                <linearGradient id="trail"><stop stopColor="#ff6420" stopOpacity="0"/><stop offset=".48" stopColor="#ff792e"/><stop offset="1" stopColor="#fff2c3"/></linearGradient>
-                <pattern id="dust" width="97" height="83" patternUnits="userSpaceOnUse">
-                    <circle cx="24" cy="25" r="1.1" fill="#ffb073"/><circle cx="67" cy="70" r=".8" fill="#fff"/>
-                </pattern>
-            </defs>
-            <circle cx="380" cy="267" r="300" fill="url(#dust)" opacity=".55"/>
-            <g stroke="url(#trail)">
-                {[195,210,240].map(r=><circle key={r} cx="380" cy="261" r={r} opacity=".36" strokeDasharray={r===210?"1 6":"340 50 90 240"} strokeWidth={r===210?9:1}/>)}
-                <g transform="rotate(-22 380 260)">
-                    {[69,84,115].map(r=><ellipse key={r} cx="380" cy="260" rx={245+r} ry={r} opacity=".6"/>)}
-                    <circle cx="709" cy="260" r="4" fill="#fff"/>
-                </g>
-            </g>
-            <g stroke="#81caff" opacity=".52">
-                {[1,2,3,4].map(i=><ellipse key={i} cx="380" cy="469" rx={80+i*i*10} ry={8+i*i} strokeDasharray={i===3?"2 5":"none"}/>)}
-            </g>
-        </svg>
         <div className="game-ball">
             <canvas ref={ref} width="800" height="800"/>
             <svg className="ball-seams" viewBox="0 0 100 100" fill="none" stroke="#230f0b" strokeWidth="1.8">
                 <path transform="rotate(-32 50 50)" d="M0 50Q47 37 100 50 M44 0Q27 50 44 100 M15 14Q34 50 15 86 M82 10Q36 50 82 90"/>
             </svg>
         </div>
+        <Scoreboard game={game} />
     </div>;
 }

@@ -1,4 +1,4 @@
-// Render the launch scene as a 1024px macOS icon. Usage: swift make_icon.swift out.png
+// Render the scoreboard C as a 1024px macOS icon (tv/make_art.swift draws the same mark for the TV and phone). Usage: swift make_icon.swift out.png
 import AppKit
 
 let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024,
@@ -27,16 +27,32 @@ g.setStrokeColor(color(0xffffff, 0.15))
 g.setLineWidth(5)
 g.strokePath()
 
-// Folded C, in the same centered coordinates as the splash SVG.
-g.scaleBy(x: 1, y: -1)
-func facet(_ hex: Int, _ points: [(Int, Int)]) {
-    g.addLines(between: points.map { CGPoint(x: $0.0, y: $0.1) })
-    g.closePath()
-    g.setFillColor(color(hex))
-    g.fillPath()
+/// The scoreboard C, ``height`` tall, centered on ``center``: a seven-segment digit leaning like the app's display type,
+/// with the C's four segments lit and the other three switched off.
+func mark(_ g: CGContext, center: CGPoint, height: CGFloat) {
+    g.saveGState()
+    g.translateBy(x: center.x, y: center.y)
+    g.scaleBy(x: height / 77, y: height / 77)
+    g.concatenate(CGAffineTransform(a: 1, b: 0, c: tan(10 * .pi / 180), d: 1, tx: 0, ty: 0))
+    func segment(from a: CGPoint, to b: CGPoint, lit: Bool) {
+        let t: CGFloat = 5.5, across = a.y == b.y
+        let points = across
+            ? [a, CGPoint(x: a.x + t, y: a.y + t), CGPoint(x: b.x - t, y: b.y + t), b, CGPoint(x: b.x - t, y: b.y - t), CGPoint(x: a.x + t, y: a.y - t)]
+            : [a, CGPoint(x: a.x + t, y: a.y + t), CGPoint(x: b.x + t, y: b.y - t), b, CGPoint(x: b.x - t, y: b.y - t), CGPoint(x: a.x - t, y: a.y + t)]
+        g.addLines(between: points)
+        g.closePath()
+        g.setFillColor(lit ? color(0xff6a2b) : color(0xffffff, 0.13))
+        g.fillPath()
+    }
+    for (y, lit) in [(33, true), (0, false), (-33, true)] as [(CGFloat, Bool)] {
+        segment(from: CGPoint(x: -19.5, y: y), to: CGPoint(x: 19.5, y: y), lit: lit)
+    }
+    for (x, lit) in [(-21, true), (21, false)] as [(CGFloat, Bool)] {
+        segment(from: CGPoint(x: x, y: 1.5), to: CGPoint(x: x, y: 31.5), lit: lit)
+        segment(from: CGPoint(x: x, y: -31.5), to: CGPoint(x: x, y: -1.5), lit: lit)
+    }
+    g.restoreGState()
 }
-facet(0xb93e18, [(-236,-146), (-90,-64), (-90,64), (-236,146)])
-facet(0xff692c, [(-236,146), (14,288), (264,146), (118,63), (14,122), (-90,63)])
-facet(0xff9952, [(-236,-146), (14,-288), (264,-146), (118,-63), (14,-122), (-90,-63)])
+mark(g, center: .zero, height: 500)
 context.flushGraphics()
 try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
